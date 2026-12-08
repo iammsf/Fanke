@@ -5,6 +5,8 @@
   "version": "1.2.0",
   "date": "2026.12.09",
   "description": "轻量隐私友好的站点访问统计仪表盘：过滤爬虫、IP/CIDR、域名与路径规则及窗口去重，不存明文 IP；支持每日 PV/UV 趋势图、停留时长与阅读深度分布、单篇文章分布钻取、热门文章阅读量校准及数据留存清理。",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",
   "request": ["store.ensure_table", "store.get", "store.save", "analytics.track", "analytics.report", "analytics.manage"]
 }

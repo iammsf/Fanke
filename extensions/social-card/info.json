@@ -5,6 +5,8 @@
   "version": "1.0.0",
   "date": "2026.12.08",
   "description": "在文章与可视化页面中插入精致的社交账号与开源项目信息卡（支持 GitHub、酷安、Bilibili、微博、微信公众号、X、Facebook 与通用网页），自动适配亮暗双色与「栖墨」主题；停用或卸载时自动回落为标准语义链接卡。",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",
   "request": ["editor.register", "link.unfurl", "site.style"],
   "fallback": {
