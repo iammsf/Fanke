@@ -9,36 +9,41 @@
   * { box-sizing: border-box; }
   body {
     margin: 0; padding: 22px;
-    font: 14px/1.6 -apple-system, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
-    color: #263238; background: #f4f6fb;
+    font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #23272f; background: #f6f7fa;
   }
-  .card { background: #fff; border: 1px solid #e2e8f2; border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; }
-  h2 { font-size: 15px; margin: 0 0 12px; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-  label { color: #6b7a8c; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .card { background: #fff; border: 1px solid #e4e7ee; border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+  .card:last-of-type { margin-bottom: 0; }
+  h2 { font-size: 15.5px; margin: 0 0 12px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .row:last-child { margin-bottom: 0; }
+  label { color: #7a8394; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
   select, input[type="text"], input[type="number"] {
-    height: 34px; padding: 0 10px; border: 1px solid #e2e8f2; border-radius: 8px;
-    background: #f6f8fc; font: inherit; color: inherit;
+    height: 34px; padding: 0 10px; border: 1px solid #e4e7ee; border-radius: 8px;
+    background: #fff; font: inherit; color: #23272f;
   }
-  input[type="color"] { width: 40px; height: 34px; padding: 2px; border: 1px solid #e2e8f2; border-radius: 8px; background: #f6f8fc; }
+  input[type="color"] { width: 40px; height: 34px; padding: 2px; border: 1px solid #e4e7ee; border-radius: 8px; background: #fff; }
   input[type="number"] { width: 84px; }
+  input[type="checkbox"] { accent-color: #4a7dff; margin: 0; }
   button {
-    height: 36px; padding: 0 18px; border: 0; border-radius: 999px; cursor: pointer;
-    background: #4f7cff; color: #fff; font: inherit;
+    padding: 7px 14px; border: 1px solid #4a7dff; border-radius: 8px; cursor: pointer;
+    background: #4a7dff; color: #fff; font: inherit;
   }
-  button.ghost { background: #fff; color: #263238; border: 1px solid #e2e8f2; }
+  button:hover { opacity: 0.92; }
+  button.ghost { background: #fff; color: #23272f; border: 1px solid #e4e7ee; }
+  button.ghost:hover { border-color: #4a7dff; color: #4a7dff; opacity: 1; }
   .sty-str { width: 100%; font-family: Consolas, monospace; }
   .preview-box { border: 1px dashed #c9d4e5; border-radius: 10px; padding: 16px; background: #fafbfe; }
-  .pv-fig { margin: 0; display: inline-block; max-width: 100%; }
+  .pv-fig { margin: 0; display: inline-flex; flex-direction: column; max-width: 100%; }
   .pv-fig img { display: block; width: 220px; height: 130px; object-fit: cover; background: linear-gradient(135deg,#c7d6ff,#eef2ff); border-radius: 8px; }
-  .pv-cap { font-size: 13px; color: #6b7a8c; padding: 4px 2px; }
+  .pv-cap { font-size: 13px; color: #7a8394; padding: 4px 2px; }
   .pv-top .pv-cap { order: -1; }
-  .pv-fig { display: inline-flex; flex-direction: column; }
-  code { background: #eef1f8; border-radius: 5px; padding: 1px 6px; font-size: 12.5px; }
-  .muted { color: #6b7a8c; font-size: 12.5px; }
+  code { background: #eaf0ff; color: #4a7dff; border-radius: 6px; padding: 1px 6px; font-size: 12.5px; }
+  .muted { color: #7a8394; font-size: 13px; }
   table.toks { border-collapse: collapse; width: 100%; }
-  table.toks td, table.toks th { border: 1px solid #e2e8f2; padding: 6px 10px; font-size: 13px; text-align: left; }
-  table.toks th { background: #eef1f8; }
+  table.toks td, table.toks th { border: 1px solid #e4e7ee; padding: 6px 10px; font-size: 13px; text-align: left; }
+  table.toks th { background: #f6f7fa; }
+  @media (max-width: 650px) { body { padding: 12px; } .card { padding: 14px 16px; } }
 </style>
 </head>
 <body>

@@ -6,106 +6,108 @@
 <title>SEO 优化器</title>
 <style>
   :root {
-    --surface-0: #05070C;
-    --surface-1: #0A0D12;
-    --surface-2: #0F131C;
-    --surface-3: #161D2B;
-    --surface-4: #1E2636;
-    --accent: #38BDF8;
-    --accent-dim: #1E4A6F;
-    --text: #E8EDF4;
-    --text-muted: #8B95A8;
-    --ok: #6EE7B7;
-    --warn: #FCD34D;
-    --danger: #F87171;
-  }
-  * { box-sizing: border-box; margin: 0; }
-  body {
-    padding: clamp(1rem, 3vw, 2rem);
-    font: clamp(0.875rem, 1.5vw, 0.9375rem)/1.65 -apple-system, "Segoe UI", "PingFang SC", sans-serif;
-    color: var(--text);
-    background: var(--surface-0);
-  }
-  body.panel-mode {
-    padding: 0;
-    background: transparent;
-    --surface-0: #ffffff;
+    --surface-0: #f6f7fa;
     --surface-1: #f8fafc;
     --surface-2: #ffffff;
-    --surface-3: #e2e8f0;
+    --surface-3: #e4e7ee;
     --surface-4: #cbd5e1;
-    --accent: #2563eb;
-    --accent-dim: #dbeafe;
-    --text: #1e293b;
+    --accent: #4a7dff;
+    --accent-dim: #eaf0ff;
+    --text: #23272f;
     --text-muted: #64748b;
     --ok: #16a34a;
     --warn: #d97706;
     --danger: #dc2626;
   }
-  body.panel-mode .card {
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    padding: 22px;
+    font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    background: var(--surface-0);
+  }
+  @media (max-width: 650px) {
+    body { padding: 12px; }
+  }
+  body.panel-mode {
+    padding: 0;
+    background: transparent;
+  }
+  .card {
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
-  body.panel-mode .primary { color: #ffffff; }
+  .primary { color: #ffffff; }
   body.panel-mode .toast { display: none; }
-  h1 { font-size: clamp(1.25rem, 2.5vw, 1.5rem); font-weight: 600; margin-bottom: 0.5rem; letter-spacing: -0.02em; }
-  h2 { font-size: clamp(0.9375rem, 2vw, 1.0625rem); font-weight: 500; margin-bottom: 1rem; }
-  .subtitle { color: var(--text-muted); margin-bottom: clamp(1.5rem, 3vw, 2rem); }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 15.5px; font-weight: 600; margin-bottom: 12px; }
+  .subtitle { color: var(--text-muted); margin-bottom: 16px; font-size: 13.5px; }
   .card {
     background: var(--surface-2);
     border: 1px solid var(--surface-3);
-    border-radius: 1rem;
-    padding: clamp(1rem, 2.5vw, 1.5rem);
-    margin-bottom: 1rem;
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
   }
-  .setting-group { display: grid; gap: 1rem; }
+  .card:last-child { margin-bottom: 0; }
+  .setting-group { display: grid; gap: 10px; }
   .setting-item {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
     gap: 1rem;
-    padding: 0.75rem;
+    padding: 10px 12px;
     background: var(--surface-1);
-    border-radius: 0.625rem;
+    border: 1px solid var(--surface-3);
+    border-radius: 9px;
   }
-  .setting-label { display: flex; flex-direction: column; gap: 0.25rem; }
+  .setting-label { display: flex; flex-direction: column; gap: 2px; }
   .setting-label strong { font-weight: 500; }
-  .setting-label small { color: var(--text-muted); font-size: 0.8125rem; }
+  .setting-label small { color: var(--text-muted); font-size: 12.5px; }
   input[type="number"] {
-    width: 80px;
-    padding: 0.5rem 0.75rem;
-    background: var(--surface-3);
+    width: 86px;
+    padding: 6px 10px;
+    background: #ffffff;
     border: 1px solid var(--surface-4);
-    border-radius: 999px;
+    border-radius: 8px;
     color: var(--text);
     font: inherit;
+    text-align: center;
   }
   input[type="number"]:focus { outline: none; border-color: var(--accent); }
-  .actions { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
+  .actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--surface-3);
+  }
   button {
-    padding: 0.625rem 1.25rem;
-    border-radius: 999px;
+    padding: 7px 14px;
+    border-radius: 8px;
     border: 1px solid var(--surface-4);
-    background: var(--surface-3);
+    background: #ffffff;
     color: var(--text);
     font: inherit;
+    font-size: 13.5px;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.18s;
   }
-  button:hover { border-color: var(--accent); background: var(--accent-dim); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface-0); font-weight: 500; }
-  button.primary:hover { opacity: 0.9; }
-  button:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+  button:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 500; }
+  button.primary:hover { opacity: 0.92; color: #ffffff; background: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
   .toast {
-    position: fixed; top: 1rem; right: 1rem;
-    padding: 0.75rem 1.25rem;
-    background: var(--surface-3);
+    position: fixed; top: 14px; right: 14px;
+    padding: 8px 14px;
+    background: #ffffff;
     border: 1px solid var(--surface-4);
-    border-radius: 999px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    border-radius: 10px;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
     opacity: 0;
     pointer-events: none;
     transform: translateX(calc(100% + 2rem));
-    transition: transform 0.3s, opacity 0.2s;
+    transition: transform 0.25s, opacity 0.2s;
     z-index: 10;
   }
   .toast.show { opacity: 1; pointer-events: auto; transform: translateX(0); }
@@ -256,11 +258,10 @@
         <input type="number" id="maxDescLength" min="1" max="500" />
       </div>
     </div>
-  </div>
-
-  <div class="actions">
-    <button class="primary" id="saveBtn">保存配置</button>
-    <button id="resetBtn">恢复默认</button>
+    <div class="actions">
+      <button class="primary" id="saveBtn">保存配置</button>
+      <button id="resetBtn">恢复默认</button>
+    </div>
   </div>
 
   <div class="card">

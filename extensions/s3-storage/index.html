@@ -5,17 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>S3 对象存储 · 配置</title>
 <style>
-:root { color-scheme: light; font: 14px/1.7 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #243247; background: #f5f7fb; }
-* { box-sizing: border-box; } body { margin: 0; padding: 24px; } main { width: 100%; }
-.card { background: white; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; margin-bottom: 18px; }
-h1 { margin: 0; font-size: 23px; } h2 { margin: 0; font-size: 17px; } p { margin: 8px 0; }
-.muted { color: #66758b; font-size: 13px; } .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.toolbar { justify-content: space-between; } .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; margin: 18px 0; }
-label { display: block; font-weight: 500; } input:not([type=checkbox]):not([type=radio]), select { display: block; width: 100%; padding: 10px 12px; border: 1px solid #d6deea; border-radius: 8px; background: #fff; color: inherit; font: inherit; margin-top: 5px; }
-input:focus, select:focus { outline: 2px solid #c7d9ff; border-color: #6996ed; } input[type=checkbox], input[type=radio] { accent-color: #386cdb; }
-button { border: 1px solid #d6deea; background: #fff; color: #334766; border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; } button.primary { background: #386cdb; border-color: #386cdb; color: #fff; } button.danger { color: #bc364b; } button:disabled { opacity: .5; cursor: not-allowed; }
-.status { white-space: pre-wrap; overflow-wrap: anywhere; color: #286546; margin-top: 12px; } .status.error { color: #b72d43; } .wide { grid-column: 1 / -1; }
-@media(max-width: 650px) { body { padding: 12px; } .card { padding: 16px; } .grid { grid-template-columns: 1fr; } }
+:root { color-scheme: light; --primary: #4a7dff; --text: #23272f; --muted: #7a8394; --border: #e4e7ee; --danger: #d64545; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 22px; background: #f6f7fa; color: var(--text); font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+main { width: 100%; }
+.card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+main > .card:last-child { margin-bottom: 0; }
+h1 { margin: 0 0 4px; font-size: 19px; }
+h2 { margin: 0 0 8px; font-size: 15.5px; }
+p { margin: 8px 0; }
+.muted { color: var(--muted); font-size: 13px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toolbar { justify-content: space-between; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 16px 0; }
+label { display: block; font-weight: 500; }
+input:not([type=checkbox]):not([type=radio]), select { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; margin-top: 5px; }
+input:focus, select:focus { outline: none; border-color: var(--primary); }
+input[type=checkbox], input[type=radio] { accent-color: var(--primary); vertical-align: middle; margin: 0 4px 0 0; }
+button { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 8px; padding: 7px 14px; font: inherit; cursor: pointer; }
+button:hover { border-color: var(--primary); color: var(--primary); }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary:hover { opacity: 0.92; color: #fff; }
+button.danger { color: var(--danger); border-color: #f0c9c9; }
+button.danger:hover { border-color: var(--danger); color: var(--danger); }
+button:disabled { opacity: .55; cursor: not-allowed; pointer-events: none; }
+.status { white-space: pre-wrap; overflow-wrap: anywhere; color: #2f9e6e; margin: 0; }
+.status.error { color: var(--danger); }
+.wide { grid-column: 1 / -1; }
+@media (max-width: 650px) { body { padding: 12px; } .card { padding: 14px 16px; } .grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body><main>
