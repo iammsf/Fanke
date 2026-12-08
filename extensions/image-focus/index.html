@@ -91,16 +91,23 @@
   </p>
 </div>
 
-<!-- 首次使用:扫描媒体库初始化 -->
+<!-- 批量智能选焦点 -->
 <div class="card" id="scanCard">
-  <h2>① 初始化:扫描媒体库</h2>
+  <h2>① 批量智能选焦点（自动识别主体与构图）</h2>
   <p class="muted" style="margin-top: 0">
-    首次安装后,请扫描一次媒体库,为所有已存在的图片写入默认焦点(正中心)。已存在焦点数据的图片不受影响。
+    使用离屏画布分析图片边缘梯度、肤色、饱和度与构图先验，自动计算最佳中心点与 1:1 / 16:9 / 9:16 裁切框。
   </p>
-  <div class="row">
-    <button class="primary" id="scanBtn">扫描媒体库并初始化</button>
-    <span class="muted" id="scanMsg"></span>
+  <div class="row" style="margin-bottom: 10px">
+    <button class="primary" id="smartMissingBtn">智能识别未设焦点图片</button>
+    <button id="smartAllBtn">全部图片重新智能选焦点</button>
+    <button class="danger hidden" id="stopSmartBtn">停止</button>
   </div>
+  <label class="row muted" style="font-size: 13px; cursor: pointer; user-select: none">
+    <input type="checkbox" id="includeManualChk" />
+    <span>包含已手动精调的图片（默认跳过，保护手工标注）</span>
+  </label>
+  <div class="progress hidden" id="smartProgWrap"><i id="smartProg"></i></div>
+  <div class="muted" id="smartMsg" style="margin-top: 6px"></div>
 </div>
 
 <!-- 统计 -->

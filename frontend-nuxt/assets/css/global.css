@@ -664,57 +664,6 @@ textarea.input {
   color: var(--muted);
 }
 
-/* ========== image-viewer 插件:文章图片说明组件(文章页与编辑器预览共用) ========== */
-.iv-img {
-  margin: 18px 0;
-  max-width: 100%;
-}
-.iv-img img {
-  display: block;
-  width: 100%;
-  border-radius: 8px;
-}
-.iv-img .iv-cap {
-  font-size: 13.5px;
-  color: var(--muted);
-  padding: 6px 2px;
-  line-height: 1.5;
-}
-.iv-img.iv-pos-top {
-  display: flex;
-  flex-direction: column;
-}
-.iv-img.iv-pos-top .iv-cap {
-  order: -1;
-}
-.iv-img.iv-align-left .iv-cap {
-  text-align: left;
-}
-.iv-img.iv-align-mid .iv-cap {
-  text-align: center;
-}
-.iv-img.iv-align-right .iv-cap {
-  text-align: right;
-}
-/* 未设置 src 的占位块 */
-.iv-skeleton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 160px;
-  border: 2px dashed var(--border);
-  border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-  user-select: none;
-}
-.iv-skeleton:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
 /* ========== 插件标签回落:插件停用/卸载/文件损坏时按安装时登记的模板渲染 ==========
    模板由插件在 info.json 的 fallback 里声明(见 doc/plugins.md),这里只给中性排版,
    保证任何插件的回落结果都不会撑破正文。 */

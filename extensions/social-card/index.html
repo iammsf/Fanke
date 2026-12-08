@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>社交与项目信息卡 · social-card</title>
+  <style>
+    :root { --bg: #faf9f6; --surface: #fff; --surface-2: #f2f0eb; --text: #141413; --muted: #66645e; --primary: #1d4e4f; --border: #e6e3dc; }
+    body { font-family: system-ui, -apple-system, "PingFang SC", sans-serif; margin: 0; padding: 24px; color: var(--text); background: var(--bg); line-height: 1.65; }
+    .box { max-width: 740px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px 28px; }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    .muted { color: var(--muted); font-size: 13.5px; margin: 0 0 18px; }
+    .row { display: flex; gap: 10px; }
+    input { flex: 1; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--surface); color: var(--text); }
+    button { padding: 9px 16px; border: 1px solid var(--primary); border-radius: 8px; background: var(--primary); color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+    button.sec { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .err { color: #b8432e; font-size: 13px; margin-top: 10px; }
+    .sc-preview { margin-top: 18px; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 10px; display: flex; gap: 12px; align-items: flex-start; text-decoration: none; color: inherit; }
+    .sc-av { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--surface-2); border: 1px solid var(--border); flex-shrink: 0; }
+    .sc-title { font-weight: 600; font-size: 15px; }
+    .sc-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(29,78,79,0.1); color: var(--primary); margin-left: 6px; }
+    .sc-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .sc-desc { font-size: 13px; color: var(--muted); margin-top: 6px; }
+    .code-box { margin-top: 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    pre { margin: 0; white-space: pre-wrap; word-break: break-all; font-size: 12.5px; }
+    .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>社交与项目信息卡（social-card）</h1>
+    <p class="muted">输入 GitHub、酷安、Bilibili、微博、微信公众号、X、Facebook 或任意网页链接，自动抓取公开资料并生成可嵌入的 <code>&lt;social-card&gt;</code> 标签。</p>
+
+    <div class="row">
+      <input id="urlInput" type="url" placeholder="https://github.com/iammsf/fanke" value="https://github.com/iammsf/fanke" />
+      <button id="fetchBtn" type="button">抓取并预览</button>
+    </div>
+    <div id="errMsg" class="err" hidden></div>
+
+    <a id="previewCard" class="sc-preview" target="_blank" rel="noopener noreferrer" hidden>
+      <img id="pvAvatar" class="sc-av" alt="" hidden />
+      <div>
+        <div><span id="pvTitle" class="sc-title"></span><span id="pvBadge" class="sc-badge"></span></div>
+        <div id="pvSub" class="sc-sub"></div>
+        <div id="pvDesc" class="sc-desc"></div>
+      </div>
+    </a>
+
+    <div id="codeBox" class="code-box" hidden>
+      <div class="bar">
+        <span>生成标签代码</span>
+        <button id="copyBtn" type="button" class="sec">复制代码</button>
+      </div>
+      <pre id="codeOut"></pre>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var urlInput = document.getElementById('urlInput');
+      var fetchBtn = document.getElementById('fetchBtn');
+      var errMsg = document.getElementById('errMsg');
+      var previewCard = document.getElementById('previewCard');
+      var pvAvatar = document.getElementById('pvAvatar');
+      var pvTitle = document.getElementById('pvTitle');
+      var pvBadge = document.getElementById('pvBadge');
+      var pvSub = document.getElementById('pvSub');
+      var pvDesc = document.getElementById('pvDesc');
+      var codeBox = document.getElementById('codeBox');
+      var codeOut = document.getElementById('codeOut');
+      var copyBtn = document.getElementById('copyBtn');
+
+      function escAttr(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      fetchBtn.addEventListener('click', async function () {
+        var url = (urlInput.value || '').trim();
+        errMsg.hidden = true;
+        if (!url) return;
+        if (!window.Fanke || typeof window.Fanke.callHook !== 'function') {
+          errMsg.textContent = '请在 Fanke 后台插件详情页中使用抓取能力。';
+          errMsg.hidden = false;
+          return;
+        }
+        fetchBtn.disabled = true;
+        fetchBtn.textContent = '抓取中…';
+        try {
+          var data = await window.Fanke.callHook('link.unfurl', { url: url });
+          previewCard.href = data.url || url;
+          pvTitle.textContent = data.title || '未命名链接';
+          pvBadge.textContent = data.badge || data.platform || 'Web';
+          pvSub.textContent = data.subtitle || '';
+          pvDesc.textContent = data.description || '';
+          if (data.avatar) {
+            pvAvatar.src = data.avatar;
+            pvAvatar.hidden = false;
+          } else {
+            pvAvatar.hidden = true;
+          }
+          previewCard.hidden = false;
+
+          var attrs = ['platform', 'url', 'title', 'subtitle', 'description', 'avatar', 'badge', 'stat1', 'stat2']
+            .filter(function (k) { return data[k]; })
+            .map(function (k) { return k + '="' + escAttr(data[k]) + '"'; })
+            .join(' ');
+          codeOut.textContent = '<social-card ' + attrs + '></social-card>';
+          codeBox.hidden = false;
+        } catch (e) {
+          errMsg.textContent = (e && e.message) ? e.message : '抓取失败';
+          errMsg.hidden = false;
+        } finally {
+          fetchBtn.disabled = false;
+          fetchBtn.textContent = '抓取并预览';
+        }
+      });
+
+      copyBtn.addEventListener('click', async function () {
+        try {
+          await navigator.clipboard.writeText(codeOut.textContent || '');
+          copyBtn.textContent = '已复制 ✓';
+          setTimeout(function () { copyBtn.textContent = '复制代码'; }, 1500);
+        } catch (_) {}
+      });
+    })();
+  </script>
+</body>
+</html>

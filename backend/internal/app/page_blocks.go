@@ -40,7 +40,7 @@ var (
 	pluginNodeTagRe     = regexp.MustCompile(`^[a-z][a-z0-9]*-[a-z0-9-]+$`)
 	pluginNodeAttrKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 	pluginNodeURLAttrs  = map[string]bool{
-		"src": true, "href": true, "poster": true,
+		"src": true, "href": true, "poster": true, "url": true, "avatar": true,
 		"data-orig": true, "data-src": true, "data-lazy-src": true, "data-original": true,
 	}
 )

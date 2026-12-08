@@ -20,6 +20,8 @@ const (
 	// EditorRegister 声明后,后台编辑器会加载插件的 editor.js,
 	// 插件通过 window.FankeEditor.registerNode() 接管自定义标签的渲染与属性面板。
 	EditorRegister = "editor.register"
+	// SiteStyle 声明后,前台与可视化编辑器会按需注入插件根目录的 site.css。
+	SiteStyle = "site.style"
 )
 
 var declarativeEvents = map[string]bool{
@@ -27,6 +29,7 @@ var declarativeEvents = map[string]bool{
 	AddUploadMediaMenuItem: true,
 	AddEditorPanel:         true,
 	EditorRegister:         true,
+	SiteStyle:              true,
 }
 
 type MediaUploadContext struct {

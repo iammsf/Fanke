@@ -45,10 +45,13 @@ const setFontScale = (scale: FontScale) => {
 
 // image-viewer 插件:启用时转换正文中的图片说明标签
 const iv = useImageViewer()
+// social-card 插件:启用时转换社交与项目信息卡标签
+const sc = useSocialCard()
 // 插件停用/卸载/文件损坏时,正文里它声明过的标签按安装时登记的模板回落渲染
 const fb = useTagFallbacks()
 onMounted(() => {
   iv.load()
+  sc.load()
   fb.load()
   try {
     const saved = localStorage.getItem('fanke-font-size') as FontScale | null
@@ -59,7 +62,7 @@ onMounted(() => {
     // 忽略
   }
 })
-const contentHtml = computed(() => iv.transform(fb.render(post.value?.content_html || '')))
+const contentHtml = computed(() => sc.transform(iv.transform(fb.render(post.value?.content_html || ''))))
 const isBuilderPost = computed(
   () => post.value?.editor_mode === 'builder' && Array.isArray(post.value?.page_blocks?.blocks) && post.value.page_blocks.blocks.length > 0,
 )
@@ -313,7 +316,7 @@ const viewerIndex = ref(0)
 const viewerUrls = ref<string[]>([])
 const openViewer = (e: MouseEvent) => {
   const target = e.target as HTMLElement
-  if (target?.tagName !== 'IMG') return
+  if (target?.tagName !== 'IMG' || target.closest('.sc-card')) return
   const scope = e.currentTarget as HTMLElement
   const imgs = Array.from(scope.querySelectorAll('img')).filter((i) => i.getAttribute('src')) as HTMLImageElement[]
   if (!imgs.length) return

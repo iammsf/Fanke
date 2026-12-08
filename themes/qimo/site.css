@@ -305,6 +305,30 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     border-bottom: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
     padding-bottom: 2px;
   }
+
+  /* 落单尾卡横跨兜底：除头条外剩余奇数篇时，最后一张卡片横跨 2 列消除右侧空洞 */
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 0;
+    align-items: stretch;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child.no-cover {
+    grid-template-columns: 1fr;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child .cover-link {
+    height: 100%;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child .mask {
+    padding: 26px 30px;
+    justify-content: center;
+  }
 }
 
 @media (max-width: 768px) {

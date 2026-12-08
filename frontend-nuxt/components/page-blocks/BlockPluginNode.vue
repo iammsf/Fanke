@@ -64,10 +64,12 @@ const emit = defineEmits<{
 
 const { nodes, ensureLoaded } = useEditorRegistry()
 const iv = useImageViewer()
+const sc = useSocialCard()
 const fb = useTagFallbacks()
 
 onMounted(() => {
   iv.load()
+  sc.load()
   fb.load()
   if (props.editable) void ensureLoaded()
 })
@@ -120,7 +122,7 @@ const editorHtml = computed(() => {
 
 const publicHtml = computed(() => {
   if (!rawTagHtml.value) return ''
-  return iv.transform(fb.render(rawTagHtml.value))
+  return sc.transform(iv.transform(fb.render(rawTagHtml.value)))
 })
 
 // 画布双击原地编辑描述文字（走 CanvasBlockList inline-change 协议，实时同步 v-model 并禁用父级拖拽）
@@ -171,7 +173,7 @@ const viewerUrls = ref<string[]>([])
 
 function onPublicClick(e: MouseEvent) {
   const target = e.target as HTMLElement
-  if (target?.tagName !== 'IMG') return
+  if (target?.tagName !== 'IMG' || target.closest('.sc-card')) return
   const scope = e.currentTarget as HTMLElement
   const imgs = Array.from(scope.querySelectorAll('img')).filter((i) => i.getAttribute('src')) as HTMLImageElement[]
   if (!imgs.length) return

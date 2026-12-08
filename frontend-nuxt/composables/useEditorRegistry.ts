@@ -41,6 +41,8 @@ export interface NodeRegistration {
   fromEditor: (el: HTMLElement) => { attrs: Record<string, string>; caption: string }
   /** 属性面板 schema */
   panel?: { sections: PanelSection[] }
+  /** 可选抓取 hook 声明（如 'link.unfurl'），供通用属性面板渲染一键抓取按钮 */
+  fetchHook?: string | { hook: string; label?: string; slug?: string }
   /** 从画布节点读取面板值 */
   read: (el: HTMLElement) => Record<string, any>
   /** 把面板值写回画布节点 */
@@ -48,6 +50,7 @@ export interface NodeRegistration {
 }
 
 const registry = new Map<string, NodeRegistration>()
+const registrySlugs = new Map<string, string>()
 
 /** 供插件 editor.js 调用 */
 export function registerNode(reg: NodeRegistration) {
@@ -63,12 +66,14 @@ export function installEditorHost() {
 
 export function useEditorRegistry() {
   const nodes = useState<Record<string, NodeRegistration>>('fanke_editor_nodes', () => ({}))
+  const tagSlugs = useState<Record<string, string>>('fanke_editor_tag_slugs', () => ({}))
   const loading = useState<boolean>('fanke_editor_loading', () => false)
   const loadedOnce = useState<boolean>('fanke_editor_loaded', () => false)
-  const { ensurePublic, editors } = useExtensions()
+  const { ensurePublic, editors, syncExtensionStyles } = useExtensions()
 
   function sync() {
     nodes.value = Object.fromEntries(registry.entries())
+    tagSlugs.value = Object.fromEntries(registrySlugs.entries())
   }
 
   // 按声明了 editor.register 的在线插件注入 editor.js;拉不到的直接跳过
@@ -84,22 +89,24 @@ export function useEditorRegistry() {
     try {
       const base = (useRuntimeConfig().public.apiBase || '/api/v1').replace(/\/+$/, '')
       await ensurePublic()
-      await Promise.all(
-        editors.value.map(
-          (slug) =>
-            new Promise<void>((resolve) => {
-              const s = document.createElement('script')
-              s.src = `${base}/ext/${encodeURIComponent(slug)}/page/editor.js`
-              s.async = false
-              s.onload = () => resolve()
-              s.onerror = () => {
-                s.remove()
-                resolve()
-              }
-              document.head.appendChild(s)
-            }),
-        ),
-      )
+      syncExtensionStyles()
+      for (const slug of editors.value) {
+        const before = new Set(registry.keys())
+        await new Promise<void>((resolve) => {
+          const s = document.createElement('script')
+          s.src = `${base}/ext/${encodeURIComponent(slug)}/page/editor.js`
+          s.async = false
+          s.onload = () => resolve()
+          s.onerror = () => {
+            s.remove()
+            resolve()
+          }
+          document.head.appendChild(s)
+        })
+        for (const tag of registry.keys()) {
+          if (!before.has(tag)) registrySlugs.set(tag, slug)
+        }
+      }
     } catch {
       /* 插件加载失败不影响编辑器本体 */
     } finally {
@@ -109,5 +116,5 @@ export function useEditorRegistry() {
     }
   }
 
-  return { nodes, ensureLoaded, sync }
+  return { nodes, tagSlugs, ensureLoaded, sync }
 }

@@ -786,11 +786,12 @@ func (a *App) ListEnabledExtensions(w http.ResponseWriter, r *http.Request) {
 	type publicExt struct {
 		Enabled   []string         `json:"enabled"`
 		Editors   []string         `json:"editors"`
+		Styles    []string         `json:"styles"`
 		Unhealthy []string         `json:"unhealthy"`
 		Fallbacks []publicFallback `json:"fallbacks"`
 	}
 	out, err := cachedPublicJSON(r.Context(), &a.publicCache, cacheEnabledExtensions, func() (publicExt, error) {
-		res := publicExt{Enabled: []string{}, Editors: []string{}, Unhealthy: []string{}, Fallbacks: []publicFallback{}}
+		res := publicExt{Enabled: []string{}, Editors: []string{}, Styles: []string{}, Unhealthy: []string{}, Fallbacks: []publicFallback{}}
 		items, err := a.DB.ListExtensions(r.Context())
 		if err != nil {
 			return res, err
@@ -804,10 +805,14 @@ func (a *App) ListEnabledExtensions(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			res.Enabled = append(res.Enabled, e.Slug)
+			hasEditor, hasStyle := false, false
 			for _, h := range e.Hooks {
-				if h == EditorRegister {
+				if h == EditorRegister && !hasEditor {
 					res.Editors = append(res.Editors, e.Slug)
-					break
+					hasEditor = true
+				} else if h == SiteStyle && !hasStyle {
+					res.Styles = append(res.Styles, e.Slug)
+					hasStyle = true
 				}
 			}
 		}
@@ -820,6 +825,7 @@ func (a *App) ListEnabledExtensions(w http.ResponseWriter, r *http.Request) {
 		}
 		sort.Strings(res.Enabled)
 		sort.Strings(res.Editors)
+		sort.Strings(res.Styles)
 		sort.Strings(res.Unhealthy)
 		sort.Slice(res.Fallbacks, func(i, j int) bool { return res.Fallbacks[i].Tag < res.Fallbacks[j].Tag })
 		return res, nil

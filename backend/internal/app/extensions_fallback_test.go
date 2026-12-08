@@ -93,6 +93,16 @@ func TestExtensionHealthy(t *testing.T) {
 	if !a.extensionHealthy("demo", []string{EditorRegister}) {
 		t.Fatal("editor.ts present must be healthy")
 	}
+	// 声明了 site.style 但缺失 site.css → 不在线
+	if a.extensionHealthy("demo", []string{EditorRegister, SiteStyle}) {
+		t.Fatal("missing site.css must be unhealthy")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "site.css"), []byte(".sc-card{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !a.extensionHealthy("demo", []string{EditorRegister, SiteStyle}) {
+		t.Fatal("site.css present must be healthy")
+	}
 	// 整个目录被手动删掉(卸载残留启用记录)→ 不在线
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)

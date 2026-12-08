@@ -93,6 +93,7 @@ var hookRateLimits = map[string]int{
 	"store.stats":        120,
 	"media.list":         60,
 	"http.check_url":     30,
+	"link.unfurl":        30,
 	"ai.chat":            20,
 	"notify.send":        60,
 }

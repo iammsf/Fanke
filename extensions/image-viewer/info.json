@@ -8,7 +8,7 @@
   "url": "https://boke.masi.fan",
   "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",
-  "request": ["store.ensure_table", "store.save", "store.get", "store.get_batch", "beforePostCreate", "beforePostUpdate", "editor.register"],
+  "request": ["store.ensure_table", "store.save", "store.get", "store.get_batch", "beforePostCreate", "beforePostUpdate", "editor.register", "site.style"],
   "fallback": {
     "fanke-img": "<figure class=\"fanke-fallback\"><img src=\"{{src}}\" alt=\"{{caption}}\" loading=\"lazy\"><figcaption>{{caption}}</figcaption></figure>"
   }

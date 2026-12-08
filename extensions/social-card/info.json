@@ -1,0 +1,13 @@
+{
+  "name": "社交与项目信息卡",
+  "slug": "social-card",
+  "author": "Fanke UI",
+  "version": "1.0.0",
+  "date": "2026.12.08",
+  "description": "在文章与可视化页面中插入精致的社交账号与开源项目信息卡（支持 GitHub、酷安、Bilibili、微博、微信公众号、X、Facebook 与通用网页），自动适配亮暗双色与「栖墨」主题；停用或卸载时自动回落为标准语义链接卡。",
+  "favico": "favico.svg",
+  "request": ["editor.register", "link.unfurl", "site.style"],
+  "fallback": {
+    "social-card": "<a class=\"sc-card sc-fallback\" href=\"{{url}}\" target=\"_blank\" rel=\"noopener noreferrer\" data-platform=\"{{platform}}\"><span class=\"sc-inner\"><span class=\"sc-body\"><span class=\"sc-head\"><span class=\"sc-title\">{{title}}</span><span class=\"sc-badge\">{{platform}}</span></span><span class=\"sc-sub\">{{subtitle}}</span><span class=\"sc-desc\">{{description}}</span></span><span class=\"sc-ext\">↗</span></span></a>"
+  }
+}

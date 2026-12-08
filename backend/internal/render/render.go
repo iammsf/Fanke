@@ -3,6 +3,7 @@ package render
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -12,9 +13,11 @@ import (
 	html "golang.org/x/net/html"
 )
 
+var safeSocialURLRe = regexp.MustCompile(`^((?i)https?://[^\s"'<>]+|/([^/\\\s"'<>][^\s"'<>]*)?)$`)
+
 var policy = func() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
-	p.AllowElements("pre", "code", "table", "thead", "tbody", "tr", "th", "td", "figure", "figcaption", "del", "s", "sup", "sub", "hr", imageBridgeTag, fankeImgTag)
+	p.AllowElements("pre", "code", "table", "thead", "tbody", "tr", "th", "td", "figure", "figcaption", "del", "s", "sup", "sub", "hr", imageBridgeTag, fankeImgTag, socialCardTag)
 	p.AllowAttrs("class").OnElements("code", "pre", "span", "div", "table", "th", "td", "figure", "img", fankeImgTag, "a", "p", "h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("id").OnElements("h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("src", "alt", "title", "loading", "decoding", "width", "height", "srcset", "sizes", "data-orig").OnElements("img", fankeImgTag)
@@ -24,6 +27,9 @@ var policy = func() *bluemonday.Policy {
 	// 图片插入/展示组件(image-viewer 插件):插件标签 fanke-img 与原生 img 分开;
 	// des* 说明属性在两种标签上都保留,便于历史内容兼容。
 	p.AllowAttrs("des_pos", "des_sty", "des").OnElements("img", fankeImgTag)
+	// 社交与项目信息卡(social-card 插件):放行语义属性，url/avatar 强校验协议白名单，禁止 style/on*。
+	p.AllowAttrs("platform", "title", "subtitle", "description", "desc", "badge", "stat1", "stat2").OnElements(socialCardTag)
+	p.AllowAttrs("url", "avatar").Matching(safeSocialURLRe).OnElements(socialCardTag)
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
 	p.AllowAttrs("start", "reversed").OnElements("ol")
 	p.AddTargetBlankToFullyQualifiedLinks(true)
@@ -53,6 +59,9 @@ const imageBridgeTag = "fanke-image"
 
 // fankeImgTag 是 image-viewer 插件的正文标签,与原生 img 区分,避免样式/语义互相干扰。
 const fankeImgTag = "fanke-img"
+
+// socialCardTag 是 social-card 插件的正文标签。
+const socialCardTag = "social-card"
 
 func sanitize(src string) string {
 	bridged := bridgeImages(src)

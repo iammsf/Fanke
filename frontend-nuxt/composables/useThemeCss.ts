@@ -9,9 +9,11 @@ const themeSeq: Record<'site' | 'admin', number> = {
 
 export function useThemeCss() {
   const api = usePublicApi()
+  const siteTheme = useState<string>('fanke_site_theme', () => '')
 
   function clear(target: 'site' | 'admin') {
     themeSeq[target]++
+    if (target === 'site') siteTheme.value = ''
     if (!import.meta.client) return
     document.getElementById(`runtime-theme-${target}`)?.remove()
     if (target === 'site') delete document.documentElement.dataset.siteTheme
@@ -22,6 +24,7 @@ export function useThemeCss() {
     const id = `runtime-theme-${target}`
     const slug = (name || '').trim()
     if (BUILTIN.has(slug)) {
+      if (target === 'site') siteTheme.value = ''
       if (import.meta.client) {
         document.getElementById(id)?.remove()
         if (target === 'site') delete document.documentElement.dataset.siteTheme
@@ -39,7 +42,10 @@ export function useThemeCss() {
     let el = document.getElementById(id) as HTMLStyleElement | null
     if (!css) {
       el?.remove()
-      if (target === 'site') delete document.documentElement.dataset.siteTheme
+      if (target === 'site') {
+        siteTheme.value = ''
+        delete document.documentElement.dataset.siteTheme
+      }
       return
     }
     if (!el) {
@@ -48,8 +54,11 @@ export function useThemeCss() {
       document.head.append(el)
     }
     el.textContent = css
-    if (target === 'site') document.documentElement.dataset.siteTheme = slug
+    if (target === 'site') {
+      siteTheme.value = slug
+      document.documentElement.dataset.siteTheme = slug
+    }
   }
 
-  return { apply, clear }
+  return { apply, clear, siteTheme }
 }

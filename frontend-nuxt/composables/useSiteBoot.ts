@@ -21,12 +21,14 @@ export function useSiteBoot(injectPlugins = false) {
   const { load } = useSettings()
   const api = usePublicApi()
   const { apply, clear } = useThemeCss()
+  const { ensurePublic, syncExtensionStyles, clearExtensionStyles } = useExtensions()
   let disposed = false
 
   onMounted(async () => {
     clear('admin')
-    const s = await load()
+    const [s] = await Promise.all([load(), ensurePublic()])
     if (disposed) return
+    syncExtensionStyles()
     // 站点主题:只作用于文章页;后台主题在 admin 布局里单独注入
     await apply('site', s?.theme_site || s?.theme?.name || '')
     if (disposed) return
@@ -61,6 +63,7 @@ export function useSiteBoot(injectPlugins = false) {
   onBeforeUnmount(() => {
     disposed = true
     clear('site')
+    clearExtensionStyles()
     if (injectPlugins) clearPluginStyles()
   })
 }

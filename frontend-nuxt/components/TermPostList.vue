@@ -9,6 +9,7 @@ const route = useRoute()
 const router = useRouter()
 // 术语列表与总览页共用缓存:从总览点进来时标题和胶囊立即就位,不会先塌成骨架
 const { terms, ensure: ensureTerms } = useTermCache(props.type)
+const { siteTheme } = useThemeCss()
 
 const data = ref<Page<PostSummary> | null>(null)
 const loading = ref(true)
@@ -17,6 +18,7 @@ const switching = ref(false)
 const error = ref<any>(null)
 
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+const per = computed(() => (siteTheme.value === 'qimo' ? 9 : 10))
 const name = computed(() => terms.value.find((t) => t.slug === props.slug)?.name || props.slug)
 let seq = 0
 
@@ -32,8 +34,8 @@ const loadPosts = async () => {
   loading.value = true
   error.value = null
   const res = props.type === 'category'
-    ? await api.posts({ page: page.value, per: 10, category: props.slug })
-    : await api.posts({ page: page.value, per: 10, tag: props.slug })
+    ? await api.posts({ page: page.value, per: per.value, category: props.slug })
+    : await api.posts({ page: page.value, per: per.value, tag: props.slug })
   if (my !== seq) return // 连点切换时丢弃过期结果
   if (res) data.value = res
   else error.value = new Error('加载失败')
@@ -55,6 +57,9 @@ watch([() => props.slug, page], ([slug, p], [oldSlug, oldPage]) => {
   if (slug === oldSlug && p === oldPage) return
   loadPosts()
   if (p !== oldPage) window.scrollTo({ top: 0 })
+})
+watch(per, (next, prev) => {
+  if (next !== prev) loadPosts()
 })
 onMounted(load)
 </script>

@@ -11,6 +11,7 @@ export function useExtensions() {
   // 于是它声明过的标签会自动走 fallbacks 账本渲染。
   const enabled = useState<string[]>('fanke_ext_enabled', () => [])
   const editors = useState<string[]>('fanke_ext_editors', () => [])
+  const styles = useState<string[]>('fanke_ext_styles', () => [])
   const fallbacks = useState<TagFallbackRec[]>('fanke_ext_fallbacks', () => [])
   const loaded = useState<boolean>('fanke_ext_loaded', () => false)
   const contributions = useState<MediaContributions | null>('fanke_media_contributions', () => null)
@@ -27,6 +28,7 @@ export function useExtensions() {
         if (!Array.isArray(j?.enabled)) return
         enabled.value = j.enabled
         editors.value = Array.isArray(j?.editors) ? j.editors : []
+        styles.value = Array.isArray(j?.styles) ? j.styles : []
         fallbacks.value = Array.isArray(j?.fallbacks) ? j.fallbacks : []
         loaded.value = true
       } catch {
@@ -44,6 +46,36 @@ export function useExtensions() {
 
   function isEnabled(slug: string) {
     return enabled.value.includes(slug)
+  }
+
+  /** 按需同步声明了 site.style 的已启用插件样式表到 document.head（幂等）。 */
+  function syncExtensionStyles() {
+    if (!import.meta.client) return
+    const active = new Set(styles.value)
+    document.head.querySelectorAll('link[data-ext-style]').forEach((node) => {
+      const slug = (node as HTMLLinkElement).dataset.extStyle || ''
+      if (!active.has(slug)) node.remove()
+    })
+    for (const slug of styles.value) {
+      const href = `${base}/ext/${encodeURIComponent(slug)}/site.css`
+      const existing = Array.from(document.head.querySelectorAll('link[data-ext-style]')).find(
+        (node) => (node as HTMLLinkElement).dataset.extStyle === slug,
+      ) as HTMLLinkElement | undefined
+      if (existing) {
+        if (existing.getAttribute('href') !== href) existing.href = href
+        continue
+      }
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.dataset.extStyle = slug
+      link.href = href
+      document.head.appendChild(link)
+    }
+  }
+
+  function clearExtensionStyles() {
+    if (!import.meta.client) return
+    document.head.querySelectorAll('link[data-ext-style]').forEach((node) => node.remove())
   }
 
   async function refreshContributions() {
@@ -70,5 +102,20 @@ export function useExtensions() {
     return res.items || []
   }
 
-  return { enabled, editors, fallbacks, loaded, refreshPublic, ensurePublic, isEnabled, listAdmin, contributions, contributionsLoaded, refreshContributions }
+  return {
+    enabled,
+    editors,
+    styles,
+    fallbacks,
+    loaded,
+    refreshPublic,
+    ensurePublic,
+    isEnabled,
+    syncExtensionStyles,
+    clearExtensionStyles,
+    listAdmin,
+    contributions,
+    contributionsLoaded,
+    refreshContributions,
+  }
 }

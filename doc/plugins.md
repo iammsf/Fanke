@@ -72,7 +72,7 @@ my-plugin.zip
 公开接口 `GET /api/v1/ext` 的 `enabled` 口径是「已启用 + 已初始化 + 插件文件完好」：
 
 - 手动禁用 / 卸载 → 不在 `enabled` 里；
-- 文件损坏(详情页 `index.html` 丢失,或声明了 `editor.register` 却没有 `editor.js`/`editor.ts`)→ 不在 `enabled` 里,同时列进 `unhealthy`；
+- 文件损坏(详情页 `index.html` 丢失,或声明了 `editor.register` 却没有 `editor.js`/`editor.ts`,或声明了 `site.style` 却没有 `site.css`)→ 不在 `enabled` 里,同时列进 `unhealthy`；
 - 只要某个已登记标签的插件不在 `enabled` 里,渲染端就自动改用账本模板。
 
 这套判定对**任何插件**都成立,核心里没有针对具体插件的回落分支。
@@ -226,6 +226,7 @@ func init() {
 | 数据存储 | `store.*` | **每插件隔离的 KV 数据表**:表名由 slug 自动派生(`ext_data_<slug>`),`k` 为 TEXT UNIQUE 主键,`v` 为任意 JSON。插件之间互不可见,也碰不到系统表 |
 | 媒体库 | `media.list` | 读媒体库文件列表(扫描类功能的基础) |
 | 网络 | `http.check_url` | 服务端探测 url 可达性(带 SSRF 白名单) |
+| 网络 | `link.unfurl` | 抓取外部链接公开资料用于生成信息卡(带 SSRF 防护与 15 分钟缓存) |
 | AI | `ai.chat` | 按后台配置的 AI 连接/分组调用对话,提示词与结果解析都在插件里 |
 | 通知 | `notify.send` | 让宿主在指定范围显示通知：全局通知、插件区域内提示、弹出式通知 |
 
@@ -415,6 +416,14 @@ var dead = list.filter(u => !d.reachable[u])
 
 > 清理无效链接的推荐做法：浏览器侧用 `new Image()` 探测一遍，服务端 `http.check_url` 再探测一遍，**两侧都不可达**才认定无效（或运算保真，避免误删）。
 
+#### `link.unfurl`
+
+抓取外部链接公开资料用于生成信息卡（仅支持 `http(s)://` 外部地址，内网/回环/云元数据 IP 一律拦截，单次超时 8s，响应体上限 512KB，内置 15 分钟内存缓存）。
+
+参数：`{ url: string }`
+
+返回：`{ url, platform, title, subtitle, description, avatar, badge, stat1, stat2 }`
+
 ---
 
 ### AI（1 个）
@@ -503,6 +512,7 @@ await Fanke.callHook('notify.send', {
 | `store.import` | 12 |
 | `store.export` | 20 |
 | `http.check_url` | 30 |
+| `link.unfurl` | 30 |
 | `store.list` / `store.delete` / `media.list` / `notify.send` | 60 |
 | `store.save` / `store.get_batch` / `store.stats` | 120 |
 | `store.get` | 300 |
@@ -727,6 +737,7 @@ window.FankeEditor.registerNode({
 - `toEditor` 返回的根元素必须带 `data-fanke-node="<tag>"`，核心据此在保存时回写给 `fromEditor`。
 - 面板字段类型支持 `text` / `number` / `color` / `select` / `checkbox`；`color` 自动渲染取色器。
 - 插件是否被加载由后端 /api/v1/ext 的 editors 列表决定：**只有 `info.json` 的 `request` 里声明了 `editor.register` 的启用插件才会注入**；只放 `editor.ts` 而不声明不会生效。
+- 若插件需要在前台与编辑器画布加载自定义样式，请在 `request` 中声明 `"site.style"` 并在插件根目录提供 `site.css`，宿主会根据 `/api/v1/ext` 的 `styles` 列表按需注入 `<link data-ext-style="<slug>">`（停用或卸载时自动移除）。
 
 ### 12. 标签回落（1.7 起）
 

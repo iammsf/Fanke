@@ -364,7 +364,19 @@
 
             <template v-else-if="block.type === 'plugin_node'">
               <el-form-item label="插件节点">
-                <el-tag size="small" type="info" effect="plain">{{ pluginReg?.label || d.tag || 'plugin_node' }}</el-tag>
+                <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px">
+                  <el-tag size="small" type="info" effect="plain">{{ pluginReg?.label || d.tag || 'plugin_node' }}</el-tag>
+                  <el-button
+                    v-if="fetchHookCfg && hasUrlPanelField"
+                    type="primary"
+                    plain
+                    size="small"
+                    :loading="fetchingHook"
+                    @click="runFetchHook"
+                  >
+                    {{ fetchHookCfg.label }}
+                  </el-button>
+                </div>
               </el-form-item>
               <el-form-item v-if="d.attrs && Object.prototype.hasOwnProperty.call(d.attrs, 'src')" label="媒体图片">
                 <MediaPickerField :model-value="d.attrs.src || ''" @update:model-value="setPluginAttr('src', $event)" />
@@ -598,7 +610,10 @@ watch(
 const d = computed(() => draftData.value)
 const s = computed<PageBlockStyle>(() => draftStyle.value as PageBlockStyle)
 
-const { nodes: editorNodes, ensureLoaded: ensureEditorRegistry } = useEditorRegistry()
+const { nodes: editorNodes, tagSlugs, ensureLoaded: ensureEditorRegistry } = useEditorRegistry()
+const { api: adminApi } = useAuth()
+const { push: toast } = useToast()
+const fetchingHook = ref(false)
 onMounted(() => {
   void ensureEditorRegistry()
 })
@@ -608,6 +623,64 @@ const pluginReg = computed(() => {
   const t = String(d.value.tag || '').trim().toLowerCase()
   return t ? editorNodes.value[t] : undefined
 })
+
+const fetchHookCfg = computed(() => {
+  const fh = pluginReg.value?.fetchHook
+  if (!fh) return null
+  const hook = typeof fh === 'string' ? fh : fh.hook
+  if (!hook) return null
+  const tagKey = String(d.value.tag || '').trim().toLowerCase()
+  const slug = (typeof fh === 'object' && fh.slug) || tagSlugs.value[tagKey] || ''
+  const label = (typeof fh === 'object' && fh.label) || '抓取链接信息'
+  return slug ? { hook, slug, label } : null
+})
+
+const hasUrlPanelField = computed(() =>
+  Boolean(pluginReg.value?.panel?.sections?.some((sec) => sec.fields.some((f) => f.key === 'url'))),
+)
+
+async function runFetchHook() {
+  const cfg = fetchHookCfg.value
+  const reg = pluginReg.value
+  if (!cfg || !reg || !import.meta.client) return
+  const targetUrl = String(pluginPanelValues.value.url ?? d.value.attrs?.url ?? '').trim()
+  if (!targetUrl) {
+    toast('请先填写目标链接 URL', false)
+    return
+  }
+  fetchingHook.value = true
+  try {
+    const res = await adminApi<Record<string, any>>(
+      `/admin/extensions/${encodeURIComponent(cfg.slug)}/hook/${encodeURIComponent(cfg.hook)}`,
+      { method: 'POST', body: JSON.stringify({ url: targetUrl }) },
+    )
+    const nextValues: Record<string, any> = { ...pluginPanelValues.value }
+    for (const k of ['url', 'platform', 'title', 'subtitle', 'description', 'avatar', 'badge', 'stat1', 'stat2']) {
+      if (res && res[k] !== undefined && res[k] !== null && String(res[k]).trim() !== '') {
+        nextValues[k] = String(res[k]).trim()
+      }
+    }
+    const html = reg.toEditor({ ...(d.value.attrs || {}) }, String(d.value.caption || ''))
+    const wrap = document.createElement('div')
+    wrap.innerHTML = html
+    const el = wrap.firstElementChild as HTMLElement | null
+    if (el) {
+      reg.apply(el, nextValues)
+      const parsed = reg.fromEditor(el)
+      draftData.value = {
+        ...draftData.value,
+        attrs: parsed.attrs,
+        caption: String(nextValues.description || parsed.caption || ''),
+      }
+      emitCurrent()
+    }
+    toast('已抓取链接信息', true)
+  } catch (e: any) {
+    toast(e?.message || '抓取链接信息失败', false)
+  } finally {
+    fetchingHook.value = false
+  }
+}
 
 const pluginPanelValues = computed<Record<string, any>>(() => {
   const reg = pluginReg.value

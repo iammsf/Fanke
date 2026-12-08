@@ -38,6 +38,7 @@
 | `store.stats` | 能力 API | 否 | 120 | 返回记录总数 |
 | `media.list` | 能力 API | 否 | 60 | 列出媒体库文件，可按 mime 前缀过滤 |
 | `http.check_url` | 能力 API | 否 | 30 | 服务端探测一组 url 的可达性 |
+| `link.unfurl` | 能力 API | 否 | 30 | 抓取外部链接公开资料用于生成信息卡 |
 | `ai.chat` | 能力 API | 否 | 20 | 调用后台配置的 AI 连接对话 |
 | `notify.send` | 能力 API | 否 | 60 | 请求宿主显示通知 |
 | `beforePostCreate` | 生命周期事件 | — | 不适用 | 文章创建保存前 |
@@ -54,6 +55,7 @@
 | `addUploadMediaMenuItem` | 声明式扩展点 | — | 不适用 | 在媒体上传菜单挂存储选项 |
 | `addEditorPanel` | 声明式扩展点 | — | 不适用 | 在文章编辑器挂插件面板（iframe） |
 | `editor.register` | 声明式扩展点 | — | 不适用 | 让后台编辑器加载插件 `editor.js` 注册自定义标签 |
+| `site.style` | 声明式扩展点 | — | 不适用 | 按需在前台与编辑器页面注入插件根目录 `site.css` |
 
 > “公开”只对能力 API 有意义：公开 hook 可由匿名请求经 `POST /api/v1/ext/{slug}/hook/{name}` 调用，且要求插件已启用。生命周期事件与声明式扩展点不经过 hook 调用通道，没有限流值。
 
@@ -613,6 +615,39 @@ const dead = urls.filter(u => d.reachable[u] === false)
 - 外部地址仅允许 `http://` / `https://` 且 host 非空；其他 scheme、空串、超长（>2048）直接判 `false`。
 - 探测流程：先 `HEAD`；返回 405 / 501 时回退 `GET`（带 `Range: bytes=0-0`）；状态码 `< 400` 判可达；单条超时 5 秒（HTTP 客户端 6 秒），整体并发上限 8。
 - **严格禁止探测内网**：字面量回环、私网、链路本地（含云元数据 `169.254.169.254`）、CGNAT、组播、保留/文档网段直接判 `false`；域名在**建立连接时**解析并逐个校验真实 IP（防 DNS 重绑定），每次重定向也重新校验。探测客户端不读取环境代理，避免经代理绕过校验。
+
+---
+
+### 4.4 链接信息抓取 `link.unfurl`
+
+**用途**：抓取外部链接的公开资料（GitHub 仓库/用户、酷安用户、Bilibili/微博/公众号/X/Facebook 与通用 OG 网页），返回结构化信息用于生成信息卡。
+
+**参数**：
+
+| 字段 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `url` | string | 是 | — | 仅允许 `http://` / `https://` 外部链接 |
+
+**返回**：
+
+```json
+{
+  "url": "https://github.com/iammsf/fanke",
+  "platform": "github",
+  "title": "fanke",
+  "subtitle": "iammsf/fanke",
+  "description": "Modern blog engine",
+  "avatar": "https://avatars.githubusercontent.com/...",
+  "badge": "GitHub",
+  "stat1": "★ 128",
+  "stat2": "Go · 15 Forks"
+}
+```
+
+**注意**：
+
+- 仅允许 `http://` / `https://` 外部链接，通过 `netutil.SafeDialContext` 与重定向逐跳校验拦截内网/回环/云元数据 IP（防 SSRF）；单次超时 8 秒，响应体上限 512KB；
+- 内置 15 分钟内存缓存（最多 256 条）。
 - 返回是 map：重复 URL 会被覆盖；非法 URL 也以 `false` 出现在结果里，便于前端对齐。
 - 插件侧建议与浏览器 `new Image()` 探测做“双端都不可达才判无效”，避免服务端网络策略造成误删。
 
@@ -996,6 +1031,18 @@ window.FankeEditor.registerNode({
 
 ---
 
+### 6.5 `site.style`
+
+**用途**：插件在自身根目录提供 `site.css` 时，声明本扩展点即可由宿主在前台布局与编辑器画布按需注入 `<link rel="stylesheet" data-ext-style="<slug>" href="/api/v1/ext/<slug>/site.css">`，避免插件样式污染核心 `global.css`。
+
+**契约与机制**：
+
+- 插件需在 `info.json` 的 `request` 中声明 `"site.style"`，并在插件根目录提供 `site.css`（缺失时 `extensionHealthy` 判定为不健康并归入 `unhealthy`）；
+- `GET /api/v1/ext` 的 `styles` 数组返回所有已启用、已初始化且健康并声明了 `site.style` 的插件 `slug`；
+- 插件停用、卸载或离开前台布局时，宿主自动移除对应 `<link data-ext-style>` 节点。
+
+---
+
 ## 七、附录
 
 ### 7.1 限流表（完整）
@@ -1010,6 +1057,7 @@ window.FankeEditor.registerNode({
 | `store.export` | 20 |
 | `ai.chat` | 20 |
 | `http.check_url` | 30 |
+| `link.unfurl` | 30 |
 | `store.list` | 60 |
 | `store.delete` | 60 |
 | `media.list` | 60 |

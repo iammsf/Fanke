@@ -1,0 +1,198 @@
+/* social-card 插件专用样式（仅作用于 .sc-card，不覆盖任何全局样式/变量） */
+.sc-card {
+  display: block;
+  max-width: 680px;
+  width: 100%;
+  margin: 1.5em auto;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sc-accent, var(--primary));
+  color: var(--text);
+  text-decoration: none !important;
+  position: relative;
+  box-sizing: border-box;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sc-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(20, 20, 19, 0.06);
+  text-decoration: none !important;
+}
+
+[data-theme='dark'] .sc-card:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+.sc-card[data-platform='github'] { --sc-accent: #24292f; }
+[data-theme='dark'] .sc-card[data-platform='github'] { --sc-accent: #e6edf3; }
+.sc-card[data-platform='coolapk'] { --sc-accent: #11ab60; }
+.sc-card[data-platform='bilibili'] { --sc-accent: #fb7299; }
+.sc-card[data-platform='weibo'] { --sc-accent: #e6162d; }
+.sc-card[data-platform='wechat'] { --sc-accent: #07c160; }
+.sc-card[data-platform='x'] { --sc-accent: #0f1419; }
+[data-theme='dark'] .sc-card[data-platform='x'] { --sc-accent: #e7e9ea; }
+.sc-card[data-platform='facebook'] { --sc-accent: #1877f2; }
+.sc-card[data-platform='web'] { --sc-accent: var(--primary); }
+
+.sc-card .sc-inner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.sc-card .sc-avatar {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sc-accent, var(--primary));
+  background: color-mix(in srgb, var(--sc-accent, var(--primary)) 10%, var(--surface-2));
+}
+
+.sc-card[data-platform='coolapk'] .sc-avatar,
+.sc-card[data-platform='bilibili'] .sc-avatar,
+.sc-card[data-platform='weibo'] .sc-avatar,
+.sc-card[data-platform='wechat'] .sc-avatar,
+.sc-card[data-platform='x'] .sc-avatar,
+.sc-card[data-platform='facebook'] .sc-avatar {
+  border-radius: 999px;
+}
+
+.sc-card .sc-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  border: none;
+  display: block;
+}
+
+.sc-card .sc-avatar svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.sc-card .sc-body {
+  flex: 1;
+  min-width: 0;
+  padding-right: 22px;
+  display: block;
+}
+
+.sc-card .sc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sc-card .sc-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.sc-card .sc-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--sc-accent, var(--primary));
+  background: color-mix(in srgb, var(--sc-accent, var(--primary)) 11%, transparent);
+}
+
+.sc-card .sc-sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-card .sc-desc {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-top: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sc-card .sc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sc-card .sc-stat {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-card .sc-ext {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.sc-card:hover .sc-ext {
+  transform: translate(2px, -2px);
+  color: var(--sc-accent, var(--primary));
+}
+
+@media (max-width: 640px) {
+  .sc-card {
+    padding: 13px 14px;
+  }
+  .sc-card .sc-inner {
+    gap: 12px;
+  }
+  .sc-card .sc-avatar {
+    width: 42px;
+    height: 42px;
+  }
+  .sc-card .sc-title {
+    font-size: 14.5px;
+  }
+  .sc-card .sc-desc {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-card,
+  .sc-card .sc-ext {
+    transition: none;
+  }
+  .sc-card:hover {
+    transform: none;
+  }
+  .sc-card:hover .sc-ext {
+    transform: none;
+  }
+}

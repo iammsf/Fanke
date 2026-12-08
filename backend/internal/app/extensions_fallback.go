@@ -125,8 +125,8 @@ func registerTagFallbacks(ctx context.Context, db *repo.DB, slug, version string
 }
 
 // extensionHealthy 判定插件文件是否完好:详情页 index.html 必须在;声明了编辑器能力的
-// 必须有 editor.js 或 editor.ts。文件损坏或被手动删掉时视为不在线,渲染端自动走回落,
-// 后台插件页也能据此提示,而不是让编辑器加载一个 404 的脚本。
+// 必须有 editor.js 或 editor.ts;声明了 site.style 的必须有 site.css。
+// 文件损坏或被手动删掉时视为不在线,渲染端自动走回落,后台插件页也能据此提示。
 func (a *App) extensionHealthy(slug string, hooks []string) bool {
 	dir := a.extDir(slug)
 	fi, err := os.Stat(filepath.Join(dir, "index.html"))
@@ -134,15 +134,24 @@ func (a *App) extensionHealthy(slug string, hooks []string) bool {
 		return false
 	}
 	for _, h := range hooks {
-		if h != EditorRegister {
-			continue
-		}
-		for _, name := range []string{"editor.js", "editor.ts"} {
-			if fi, err := os.Stat(filepath.Join(dir, name)); err == nil && !fi.IsDir() {
-				return true
+		switch h {
+		case EditorRegister:
+			hasEditor := false
+			for _, name := range []string{"editor.js", "editor.ts"} {
+				if fi, err := os.Stat(filepath.Join(dir, name)); err == nil && !fi.IsDir() {
+					hasEditor = true
+					break
+				}
+			}
+			if !hasEditor {
+				return false
+			}
+		case SiteStyle:
+			fi, err := os.Stat(filepath.Join(dir, "site.css"))
+			if err != nil || fi.IsDir() {
+				return false
 			}
 		}
-		return false
 	}
 	return true
 }
