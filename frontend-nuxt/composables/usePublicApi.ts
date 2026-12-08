@@ -78,10 +78,15 @@ export function usePublicApi() {
       }
       return result
     },
-    post: (slug: string) =>
-      getWithStatus<{ post: Post; comments: number; prev?: PostNavItem | null; next?: PostNavItem | null }>(
-        `/posts/${encodeURIComponent(slug)}`,
-      ),
+    post: (slug: string, scope?: { category?: string; tag?: string }) => {
+      const u = new URLSearchParams()
+      if (scope?.category) u.set('category', scope.category)
+      else if (scope?.tag) u.set('tag', scope.tag)
+      const qs = u.toString()
+      return getWithStatus<{ post: Post; comments: number; prev?: PostNavItem | null; next?: PostNavItem | null }>(
+        `/posts/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
+      )
+    },
     terms: (type: 'category' | 'tag') => get<TermWithCount[]>(`/terms?type=${type}`),
     settings: () => get<SiteSettings>('/settings'),
     comments: (slug: string) =>

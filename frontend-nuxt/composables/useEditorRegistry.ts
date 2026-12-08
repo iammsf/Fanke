@@ -6,6 +6,8 @@
 //
 // 没装插件 → 注册表为空 → 编辑器只有「普通图片」。装了多个 → 各注册各的 tag。
 
+import { registerBlockConverter } from '~/components/page-blocks/htmlToPageBlocks'
+
 export type FieldType = 'text' | 'number' | 'color' | 'select' | 'checkbox'
 
 export interface PanelField {
@@ -56,7 +58,7 @@ export function registerNode(reg: NodeRegistration) {
 /** 宿主 API，注入到 window 供插件脚本使用 */
 export function installEditorHost() {
   if (!import.meta.client) return
-  ;(window as any).FankeEditor = { registerNode }
+  ;(window as any).FankeEditor = { registerNode, registerBlockConverter }
 }
 
 export function useEditorRegistry() {

@@ -7,12 +7,12 @@ import (
 )
 
 func TestAdjacentPostSQL(t *testing.T) {
-	prevSQL := adjacentPostSQL(true)
+	prevSQL := adjacentPostSQL(true, false)
 	for _, want := range []string{
-		"status = 'published'",
-		"is_public = TRUE",
-		"(COALESCE(published_at, created_at), id) < ($1, $2)",
-		"ORDER BY COALESCE(published_at, created_at) DESC, id DESC",
+		"p.status = 'published'",
+		"p.is_public = TRUE",
+		"(COALESCE(p.published_at, p.created_at), p.id) < ($1, $2)",
+		"ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC",
 		"LIMIT 1",
 	} {
 		if !strings.Contains(prevSQL, want) {
@@ -20,16 +20,18 @@ func TestAdjacentPostSQL(t *testing.T) {
 		}
 	}
 
-	nextSQL := adjacentPostSQL(false)
+	nextSQL := adjacentPostSQL(false, true)
 	for _, want := range []string{
-		"status = 'published'",
-		"is_public = TRUE",
-		"(COALESCE(published_at, created_at), id) > ($1, $2)",
-		"ORDER BY COALESCE(published_at, created_at) ASC, id ASC",
+		"p.status = 'published'",
+		"p.is_public = TRUE",
+		"(COALESCE(p.published_at, p.created_at), p.id) > ($1, $2)",
+		"JOIN terms t ON t.id = pt.term_id",
+		"t.type = $3 AND t.slug = $4",
+		"ORDER BY COALESCE(p.published_at, p.created_at) ASC, p.id ASC",
 		"LIMIT 1",
 	} {
 		if !strings.Contains(nextSQL, want) {
-			t.Fatalf("next SQL missing %q:\n%s", want, nextSQL)
+			t.Fatalf("scoped next SQL missing %q:\n%s", want, nextSQL)
 		}
 	}
 }

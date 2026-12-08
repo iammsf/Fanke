@@ -98,6 +98,30 @@ const togglePublic = async (p: AdminPost, val: boolean) => {
   }
 }
 
+const createVisualPage = async () => {
+  const ts = Date.now()
+  try {
+    const p = await run('创建可视化页面中…', () =>
+      api<AdminPost>('/admin/posts', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: '未命名可视化页面',
+          slug: `visual-${ts}`,
+          status: 'draft',
+          type: 'standard',
+          editor_mode: 'builder',
+          is_public: true,
+          allow_comments: false,
+          page_blocks: { version: 1, theme: { maxWidth: '1120px', bgColor: '#ffffff' }, blocks: [] },
+        }),
+      }),
+    )
+    navigateTo(`/admin/builder/${p.id}`)
+  } catch (e: any) {
+    push(e?.message || '创建失败', false)
+  }
+}
+
 // ---------- 置顶 ----------
 const stickyList = ref<AdminPost[]>([])
 const stickyOpen = ref(false)
@@ -239,7 +263,10 @@ useHead({ title: '文章 · fanke 后台' })
       </el-select>
       <el-input v-model="qInput" placeholder="搜索标题/摘要/正文…" style="width: 220px" @keydown.enter="search" />
       <el-button @click="search">搜索</el-button>
-      <el-button type="primary" style="margin-left: auto" @click="navigateTo('/admin/posts/new')">+ 新文章</el-button>
+      <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap">
+        <el-button type="primary" plain @click="navigateTo('/admin/posts/new')">+ 新文章</el-button>
+        <el-button type="primary" @click="createVisualPage">+ 新建可视化页面</el-button>
+      </div>
     </div>
 
     <!-- 置顶排序面板 -->
@@ -340,9 +367,10 @@ useHead({ title: '文章 · fanke 后台' })
             <el-switch :model-value="p.sticky > 0" @update:model-value="toggleSticky(p, $event)" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="168" fixed="right" align="right">
+        <el-table-column label="操作" width="236" fixed="right" align="right">
           <template #default="{ row: p }">
             <div class="ops">
+              <el-button link type="primary" @click="navigateTo(`/admin/builder/${p.id}`)">可视化搭建</el-button>
               <el-button link type="primary" @click="navigateTo(`/admin/posts/${p.id}`)">编辑</el-button>
               <el-button v-if="p.status !== 'published'" link type="primary" :disabled="busyIds.has(p.id)" @click="publish(p)">发布</el-button>
               <el-button v-else link @click="navigateTo(`/posts/${encodeURIComponent(p.slug)}`)">查看</el-button>

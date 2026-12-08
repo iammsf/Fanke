@@ -1,6 +1,9 @@
 package repo
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type User struct {
 	ID           int64      `json:"id"`
@@ -36,6 +39,8 @@ type Post struct {
 	Views        int64      `json:"views"`
 	Type         string     `json:"type"`  // standard / moment
 	Sticky       int        `json:"sticky"` // 0=非置顶;>0 置顶权重,小的靠前
+	EditorMode    string          `json:"editor_mode,omitempty"`
+	PageBlocks    json.RawMessage `json:"page_blocks,omitempty"`
 	PublishedAt  *time.Time `json:"published_at"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`

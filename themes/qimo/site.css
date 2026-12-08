@@ -1,0 +1,700 @@
+/* 栖墨 · Qimo — 当代东方极简出版物 × 瑞士建筑感网格
+   亮色：美术馆白昼 (#FAF9F6)；暗色：美术馆深夜 (#0E0F10) */
+
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-2: #f2f0eb;
+  --text: #141413;
+  --muted: #66645e;
+  --primary: #1d4e4f;
+  --primary-soft: rgba(29, 78, 79, 0.09);
+  --accent: #b8432e;
+  --border: #e6e3dc;
+  --shadow: 0 2px 10px rgba(20, 20, 19, 0.04), 0 10px 28px rgba(20, 20, 19, 0.04);
+  --shadow-hover: 0 8px 24px rgba(20, 20, 19, 0.07), 0 18px 40px rgba(20, 20, 19, 0.06);
+  --radius: 10px;
+  --maxw: 1120px;
+  --font: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", system-ui, -apple-system, sans-serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, serif;
+
+  /* Element Plus 亮色桥接 */
+  --el-color-primary: #1d4e4f;
+  --el-color-primary-light-3: #457273;
+  --el-color-primary-light-5: #6f9596;
+  --el-color-primary-light-7: #9eb9ba;
+  --el-color-primary-light-8: #bfd2d3;
+  --el-color-primary-light-9: #e4ecec;
+  --el-color-primary-dark-2: #153c3d;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-font-family: var(--font);
+}
+
+[data-theme='dark'] {
+  --bg: #0e0f10;
+  --surface: #161719;
+  --surface-2: #1f2124;
+  --text: #eceae4;
+  --muted: #96948d;
+  --primary: #76b5b0;
+  --primary-soft: rgba(118, 181, 176, 0.14);
+  --accent: #df7a63;
+  --border: #282a2e;
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.36), 0 14px 36px rgba(0, 0, 0, 0.26);
+  --shadow-hover: 0 10px 28px rgba(0, 0, 0, 0.46), 0 20px 44px rgba(0, 0, 0, 0.34);
+
+  /* Element Plus 暗色桥接 */
+  --el-color-primary: #76b5b0;
+  --el-color-primary-light-3: #5d9590;
+  --el-color-primary-light-5: #46736f;
+  --el-color-primary-light-7: #32524f;
+  --el-color-primary-light-8: #253d3b;
+  --el-color-primary-light-9: #1b2c2b;
+  --el-color-primary-dark-2: #94c7c3;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+.card,
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+/* ========== 1. 全宽极简杂志报头（Masthead） ========== */
+html[data-site-theme='qimo'] header.site-header.card {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  max-width: 100%;
+  border-radius: 0;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  border-bottom: 1px solid var(--border);
+  box-shadow: none;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+html[data-site-theme='qimo'] header.site-header .header-inner {
+  padding: 12px 20px;
+}
+
+html[data-site-theme='qimo'] header.site-header .brand-title {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+html[data-site-theme='qimo'] header.site-header .nav a,
+html[data-site-theme='qimo'] header.site-header .nav-btn {
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 14px;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+html[data-site-theme='qimo'] header.site-header .nav a:hover,
+html[data-site-theme='qimo'] header.site-header .nav-btn:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+  text-decoration: none;
+}
+
+/* ========== 2. 顶部阅读进度条 ========== */
+html[data-site-theme='qimo'] .reading-progress {
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
+}
+
+/* ========== 3. 首页当代独立杂志封面流 ========== */
+html[data-site-theme='qimo'] .post-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card.card {
+  position: relative;
+  aspect-ratio: auto;
+  height: auto;
+  margin-bottom: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(20, 20, 19, 0.04), 0 6px 18px rgba(20, 20, 19, 0.03);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card.card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  box-shadow: var(--shadow-hover);
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .cover-link {
+  position: relative;
+  inset: auto;
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 0;
+  overflow: hidden;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card:hover .cover {
+  transform: scale(1.03);
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .mask {
+  position: static;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--text);
+  padding: 18px 20px 20px;
+}
+
+/* 无封面文章：专属纯文排印卡（顶部 2px 细装饰线，无色块） */
+html[data-site-theme='qimo'] .post-grid > article.post-card.no-cover {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--primary);
+  border-radius: 12px;
+  padding: 24px 24px 20px;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card.no-cover .mask {
+  padding: 0;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card.no-cover .m-title {
+  font-size: 21px;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .m-title {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0 0 8px;
+  -webkit-line-clamp: 2;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .m-summary {
+  font-size: 14px;
+  line-height: 1.68;
+  color: var(--muted);
+  margin: 0 0 14px;
+  -webkit-line-clamp: 2;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .m-meta {
+  margin-top: auto;
+  padding-right: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  gap: 8px;
+}
+
+html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
+  position: static;
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 桌面端第 1 篇：7fr : 5fr 非对称头条展区 */
+@media (min-width: 769px) {
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    gap: 0;
+    align-items: stretch;
+    padding: 0;
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child.no-cover {
+    grid-template-columns: 1fr;
+    padding: 32px 36px;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .cover-link {
+    aspect-ratio: 16 / 10;
+    height: 100%;
+    border-radius: 0;
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .mask {
+    padding: 30px 34px;
+    justify-content: center;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .mask::before {
+    content: "LATEST / 最新刊";
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .m-title {
+    font-size: clamp(1.5rem, 2.4vw, 1.9rem);
+    line-height: 1.32;
+    margin-bottom: 14px;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .m-summary {
+    font-size: 15px;
+    line-height: 1.75;
+    -webkit-line-clamp: 3;
+    margin-bottom: 18px;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .mask::after {
+    content: "阅读全文 →";
+    display: inline-block;
+    align-self: flex-start;
+    margin-top: 16px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--primary);
+    border-bottom: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+    padding-bottom: 2px;
+  }
+}
+
+@media (max-width: 768px) {
+  html[data-site-theme='qimo'] .post-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card .cover-link {
+    aspect-ratio: 16 / 10;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card .mask {
+    height: auto;
+    overflow: visible;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card .m-tags {
+    max-height: none;
+    overflow: visible;
+    gap: 6px;
+  }
+}
+
+/* ========== 4. 文章页：非对称 5:7 杂志刊头 ========== */
+html[data-site-theme='qimo'] .post-hero {
+  max-width: 1080px;
+  margin: 12px auto 40px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+
+html[data-site-theme='qimo'] .post-hero .p-terms {
+  justify-content: center;
+  margin: 0 0 14px;
+}
+
+html[data-site-theme='qimo'] .post-hero .p-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.85rem, 3.2vw, 2.45rem);
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0 auto 14px;
+  max-width: 22em;
+}
+
+html[data-site-theme='qimo'] .post-hero .p-meta {
+  font-size: 13.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+html[data-site-theme='qimo'] .post-hero .cover {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 26px rgba(20, 20, 19, 0.08);
+  margin: 0;
+}
+
+html[data-theme='dark'][data-site-theme='qimo'] .post-hero .cover {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+}
+
+@media (min-width: 960px) {
+  html[data-site-theme='qimo'] .post-hero.has-cover {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 40px;
+    align-items: center;
+    text-align: left;
+  }
+
+  html[data-site-theme='qimo'] .post-hero.has-cover .p-terms {
+    justify-content: flex-start;
+  }
+
+  html[data-site-theme='qimo'] .post-hero.has-cover .p-title {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 959px) {
+  html[data-site-theme='qimo'] .post-hero.has-cover .post-hero-media {
+    margin-top: 22px;
+  }
+}
+
+/* ========== 5. 下方两栏阅读布局（720px 正文 + 220px Sticky 伴侣栏） ========== */
+html[data-site-theme='qimo'] .post-body-grid {
+  max-width: 996px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 720px) 220px;
+  gap: 56px;
+  align-items: start;
+}
+
+html[data-site-theme='qimo'] .post-body-grid.no-toc {
+  max-width: 720px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-site-theme='qimo'] .post-full.card {
+  padding: 0 0 28px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 标签胶囊 */
+.tag {
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 16%, transparent);
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.tag:hover {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  text-decoration: none;
+}
+
+[data-theme='dark'] .tag:hover {
+  color: #0e0f10;
+}
+
+/* ========== 6. 出版物级正文排印 ========== */
+html[data-site-theme='qimo'] .prose {
+  font-size: var(--prose-size, 17px);
+  line-height: 1.92;
+  letter-spacing: 0.012em;
+  color: var(--text);
+}
+
+html[data-site-theme='qimo'] .prose p {
+  margin: 1.28em 0;
+}
+
+html[data-site-theme='qimo'] .prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary) 38%, transparent);
+  text-underline-offset: 4px;
+}
+
+html[data-site-theme='qimo'] .prose a:hover {
+  text-decoration-color: var(--primary);
+}
+
+/* H2：彻底去掉 border-left，干净衬线体 + 底部 1px 细线 */
+html[data-site-theme='qimo'] .prose h2 {
+  font-family: var(--font-serif);
+  font-size: 1.46em;
+  font-weight: 700;
+  line-height: 1.38;
+  margin: 2.3em 0 0.9em;
+  padding: 0 0 10px 0;
+  padding-left: 0;
+  border-left: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  scroll-margin-top: 88px;
+}
+
+html[data-site-theme='qimo'] .prose h3 {
+  font-size: 1.18em;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 1.8em 0 0.65em;
+  padding-left: 0;
+  border-left: none;
+  color: var(--text);
+  scroll-margin-top: 88px;
+}
+
+html[data-site-theme='qimo'] .prose blockquote {
+  margin: 1.65em 0;
+  padding: 12px 20px;
+  border-left: 2px solid var(--primary);
+  background: transparent;
+  border-radius: 0;
+  color: var(--muted);
+}
+
+html[data-site-theme='qimo'] .prose blockquote > p:first-child {
+  margin-top: 0;
+}
+
+html[data-site-theme='qimo'] .prose blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+html[data-site-theme='qimo'] .prose code {
+  background: var(--surface-2);
+  color: var(--primary);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.87em;
+  border: 1px solid var(--border);
+}
+
+/* 精密仪器感双层代码块窗口 */
+html[data-site-theme='qimo'] .prose .code-window {
+  margin: 1.6em 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #fbfaf7;
+}
+
+html[data-theme='dark'][data-site-theme='qimo'] .prose .code-window {
+  background: #111315;
+}
+
+html[data-site-theme='qimo'] .prose .code-bar {
+  height: 34px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  padding: 0 14px;
+}
+
+html[data-site-theme='qimo'] .prose .code-scroll > pre,
+html[data-site-theme='qimo'] .prose .code-scroll > pre.shiki-code {
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent;
+  padding: 14px 16px;
+  font-size: 13.8px;
+  line-height: 1.66;
+}
+
+html[data-site-theme='qimo'] .prose .code-scroll > pre code {
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+}
+
+html[data-site-theme='qimo'] .prose img {
+  border-radius: 8px;
+  border: none;
+}
+
+html[data-site-theme='qimo'] .prose .iv-cap,
+html[data-site-theme='qimo'] .prose figcaption {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 8px;
+  text-align: center;
+}
+
+html[data-site-theme='qimo'] .prose table {
+  border-collapse: collapse;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+html[data-site-theme='qimo'] .prose th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+html[data-site-theme='qimo'] .p-terms.tags {
+  margin: 34px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+/* ========== 7. 右侧 Sticky 阅读伴侣栏 ========== */
+html[data-site-theme='qimo'] .post-toc {
+  position: sticky;
+  top: 88px;
+  border-left: 1px solid var(--border);
+  padding-left: 16px;
+}
+
+html[data-site-theme='qimo'] .post-toc .post-toc-title {
+  font-family: var(--font-serif);
+  color: var(--text);
+}
+
+html[data-site-theme='qimo'] .post-toc .post-toc-link.is-active {
+  color: var(--primary);
+  border-left-color: var(--accent);
+  background: var(--primary-soft);
+  font-weight: 600;
+}
+
+/* ========== 8. 邻篇导航、评论区与页脚 ========== */
+html[data-site-theme='qimo'] .post-nav {
+  margin-top: 24px;
+  gap: 16px;
+}
+
+html[data-site-theme='qimo'] .post-nav-item.card {
+  border-radius: 10px;
+  padding: 18px 20px;
+  box-shadow: none;
+}
+
+html[data-site-theme='qimo'] .post-nav-item.card:hover {
+  border-color: var(--primary);
+}
+
+html[data-site-theme='qimo'] .post-nav-title {
+  font-family: var(--font-serif);
+}
+
+html[data-site-theme='qimo'] section.comments.card {
+  margin-top: 28px;
+  padding: 28px 32px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html[data-site-theme='qimo'] section.comments h3 {
+  font-family: var(--font-serif);
+  font-size: 19px;
+}
+
+html[data-site-theme='qimo'] section.comments .cform .el-button--primary {
+  border-radius: 999px;
+}
+
+.pager,
+.el-pagination {
+  margin-top: 34px !important;
+}
+
+footer.site-footer.site-footer {
+  margin-top: 48px;
+  border-top: 1px solid var(--border);
+  padding: 30px 16px 40px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* ========== 9. 响应式与无障碍 ========== */
+@media (max-width: 1179px) {
+  html[data-site-theme='qimo'] .post-body-grid {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 720px;
+  }
+}
+
+@media (max-width: 768px) {
+  html[data-site-theme='qimo'] .post-hero {
+    text-align: left;
+    margin-bottom: 28px;
+    padding-bottom: 24px;
+  }
+
+  html[data-site-theme='qimo'] .post-hero .p-terms {
+    justify-content: flex-start;
+  }
+
+  html[data-site-theme='qimo'] .post-hero .p-title {
+    margin-left: 0;
+    font-size: 1.7rem;
+  }
+
+  html[data-site-theme='qimo'] section.comments.card {
+    padding: 22px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  html[data-site-theme='qimo'] .post-grid > article.post-card:hover .cover {
+    transform: none !important;
+  }
+}

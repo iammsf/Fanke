@@ -105,10 +105,14 @@ func (a *App) Router() http.Handler {
 				r.Post("/admin/terms", a.CreateTerm)
 				r.Get("/admin/extensions/contributions", a.MediaCapabilities)
 				r.Get("/admin/extensions/editor-panels", a.ListEditorPanels)
+				r.Get("/admin/page-templates", a.ListPageTemplates)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(a.requireRole("admin"))
 				r.Use(a.dedupeWrites)
+				// 全局页面模板增删影响全站作者复用且共享上限,收归管理员;作者保留只读选用。
+				r.Post("/admin/page-templates", a.CreatePageTemplate)
+				r.Delete("/admin/page-templates/{id}", a.DeletePageTemplate)
 				// 全局重排会把未包含的置顶一律取消,是站点级操作,作者调它会抹掉他人置顶。
 				r.Put("/admin/posts-sticky", a.SetStickyOrder)
 				// 博客本体版本检查与升级(升级只替换 bin/web,插件目录不受影响)

@@ -27,6 +27,7 @@ export interface PostSummary {
   views: number
   type: 'standard' | 'moment' | string
   sticky: number
+  editor_mode?: 'richtext' | 'builder' | string
   published_at: string | null
   created_at: string
   updated_at: string
@@ -35,6 +36,7 @@ export interface PostSummary {
 
 export interface Post extends PostSummary {
   content_html: string
+  page_blocks?: any
   cover_url?: string
 }
 
@@ -141,6 +143,8 @@ export interface AdminPost {
   status: 'draft' | 'published' | string
   type: 'standard' | 'moment' | string
   sticky: number
+  editor_mode?: 'richtext' | 'builder' | string
+  page_blocks?: any
   author_id: number
   author_name?: string
   cover_media_id: number | null

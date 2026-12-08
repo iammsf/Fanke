@@ -7,14 +7,19 @@ import type { PostSummary } from '~/types'
 // 直接写在模板上会被编译成 e.COVER_SIZES → 运行时 undefined,sizes 属性整条丢失。
 import { COVER_SIZES, COVER_WIDTHS } from '~/utils/thumb'
 
-const props = defineProps<{ post: PostSummary; priority?: boolean }>()
+const props = defineProps<{ post: PostSummary; priority?: boolean; postQuery?: Record<string, string> }>()
 const cats = computed(() => props.post.terms?.filter((t) => t.type === 'category') ?? [])
 const tags = computed(() => props.post.terms?.filter((t) => t.type === 'tag') ?? [])
+const postTo = computed(() =>
+  props.postQuery && Object.keys(props.postQuery).length
+    ? { path: `/posts/${props.post.slug}`, query: props.postQuery }
+    : `/posts/${props.post.slug}`,
+)
 </script>
 
 <template>
   <article class="post-card card" :class="{ 'no-cover': !post.cover_url }">
-    <NuxtLink v-if="post.cover_url" class="cover-link" :to="`/posts/${post.slug}`">
+    <NuxtLink v-if="post.cover_url" class="cover-link" :to="postTo">
       <FocusImg
         img-class="cover"
         :src="post.cover_url"
@@ -28,7 +33,7 @@ const tags = computed(() => props.post.terms?.filter((t) => t.type === 'tag') ??
     </NuxtLink>
     <div class="mask">
       <h3 class="m-title">
-        <NuxtLink class="stretched" :to="`/posts/${post.slug}`">{{ post.title }}</NuxtLink>
+        <NuxtLink class="stretched" :to="postTo">{{ post.title }}</NuxtLink>
       </h3>
       <h4 v-if="post.summary" class="m-summary">{{ post.summary }}</h4>
       <h5 class="m-meta">

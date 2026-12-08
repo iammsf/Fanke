@@ -9,6 +9,7 @@ withDefaults(
     error?: any
     page: number
     emptyText?: string
+    postQuery?: Record<string, string>
   }>(),
   { emptyText: '还没有文章。' },
 )
@@ -31,12 +32,15 @@ const EAGER_CARDS = 3
   <ErrorBox v-else-if="error" :error="error" retry @retry="emit('retry')" />
   <template v-else-if="data">
     <p v-if="!data.items.length" class="muted">{{ emptyText }}</p>
-    <PostCard
-      v-for="(p, i) in data.items"
-      :key="p.id"
-      :post="p"
-      :priority="i < EAGER_CARDS"
-    />
+    <div v-else class="post-grid">
+      <PostCard
+        v-for="(p, i) in data.items"
+        :key="p.id"
+        :post="p"
+        :priority="i < EAGER_CARDS"
+        :post-query="postQuery"
+      />
+    </div>
     <el-pagination
       background
       hide-on-single-page

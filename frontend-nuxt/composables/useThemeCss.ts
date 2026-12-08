@@ -14,6 +14,7 @@ export function useThemeCss() {
     themeSeq[target]++
     if (!import.meta.client) return
     document.getElementById(`runtime-theme-${target}`)?.remove()
+    if (target === 'site') delete document.documentElement.dataset.siteTheme
   }
 
   async function apply(target: 'site' | 'admin', name?: string | null) {
@@ -21,7 +22,10 @@ export function useThemeCss() {
     const id = `runtime-theme-${target}`
     const slug = (name || '').trim()
     if (BUILTIN.has(slug)) {
-      if (import.meta.client) document.getElementById(id)?.remove()
+      if (import.meta.client) {
+        document.getElementById(id)?.remove()
+        if (target === 'site') delete document.documentElement.dataset.siteTheme
+      }
       return
     }
     let css = ''
@@ -35,6 +39,7 @@ export function useThemeCss() {
     let el = document.getElementById(id) as HTMLStyleElement | null
     if (!css) {
       el?.remove()
+      if (target === 'site') delete document.documentElement.dataset.siteTheme
       return
     }
     if (!el) {
@@ -43,6 +48,7 @@ export function useThemeCss() {
       document.head.append(el)
     }
     el.textContent = css
+    if (target === 'site') document.documentElement.dataset.siteTheme = slug
   }
 
   return { apply, clear }

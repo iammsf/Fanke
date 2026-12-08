@@ -1,0 +1,3 @@
+ALTER TABLE posts
+  ADD COLUMN IF NOT EXISTS editor_mode TEXT NOT NULL DEFAULT 'richtext',
+  ADD COLUMN IF NOT EXISTS page_blocks JSONB;

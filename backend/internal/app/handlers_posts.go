@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -79,19 +80,21 @@ func validSlug(s string) bool {
 }
 
 type postReq struct {
-	Slug          string         `json:"slug"`
-	Title         string         `json:"title"`
-	Summary       string         `json:"summary"`
-	ContentMD     string         `json:"content_md"`
-	ContentHTML   string         `json:"content_html"`
-	Status        string         `json:"status"`
-	Type          string         `json:"type"`
-	CoverMediaID  *int64         `json:"cover_media_id"`
-	AllowComments *bool          `json:"allow_comments"`
-	IsPublic      *bool          `json:"is_public"`
-	PublishedAt   *string        `json:"published_at"`
-	Categories    []repo.TermRef `json:"categories"`
-	Tags          []repo.TermRef `json:"tags"`
+	Slug          string          `json:"slug"`
+	Title         string          `json:"title"`
+	Summary       string          `json:"summary"`
+	ContentMD     string          `json:"content_md"`
+	ContentHTML   string          `json:"content_html"`
+	Status        string          `json:"status"`
+	Type          string          `json:"type"`
+	EditorMode    string          `json:"editor_mode"`
+	PageBlocks    json.RawMessage `json:"page_blocks"`
+	CoverMediaID  *int64          `json:"cover_media_id"`
+	AllowComments *bool           `json:"allow_comments"`
+	IsPublic      *bool           `json:"is_public"`
+	PublishedAt   *string         `json:"published_at"`
+	Categories    []repo.TermRef  `json:"categories"`
+	Tags          []repo.TermRef  `json:"tags"`
 }
 
 func normPostType(t string) string {
@@ -195,7 +198,13 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 	a.enrichPostImages(r.Context(), p)
 	out := map[string]any{"post": p, "comments": n}
 	if p.IsPublic {
-		prev, next, err := a.DB.AdjacentPublicPosts(r.Context(), p.ID, postRefTime(p))
+		var termType, termSlug string
+		if cat := strings.TrimSpace(r.URL.Query().Get("category")); cat != "" {
+			termType, termSlug = "category", cat
+		} else if tag := strings.TrimSpace(r.URL.Query().Get("tag")); tag != "" {
+			termType, termSlug = "tag", tag
+		}
+		prev, next, err := a.DB.AdjacentPublicPosts(r.Context(), p.ID, postRefTime(p), termType, termSlug)
 		if err != nil {
 			log.Printf("adjacent posts lookup failed: %v", err)
 		} else {
@@ -214,6 +223,21 @@ func postRefTime(p *repo.Post) time.Time {
 		return *p.PublishedAt
 	}
 	return p.CreatedAt
+}
+
+// resolveUpdateEditorState 在旧版详细表单未回传 editor_mode 与 page_blocks 时保留原值，避免静默清空可视化排版。
+func resolveUpdateEditorState(reqMode string, reqBlocks json.RawMessage, old *repo.Post) (string, json.RawMessage) {
+	if strings.TrimSpace(reqMode) == "" && len(bytes.TrimSpace(reqBlocks)) == 0 && old != nil {
+		mode := old.EditorMode
+		if mode != "builder" {
+			mode = "richtext"
+		}
+		return mode, old.PageBlocks
+	}
+	if reqMode == "builder" {
+		return "builder", reqBlocks
+	}
+	return "richtext", reqBlocks
 }
 
 // enrichPostImages 只在读取接口改写 HTML，不落库。
@@ -287,6 +311,12 @@ func (a *App) CreatePost(w http.ResponseWriter, r *http.Request) {
 	if req.Status != "draft" && req.Status != "published" {
 		req.Status = "draft"
 	}
+	editorMode, rawBlocks := resolveUpdateEditorState(req.EditorMode, req.PageBlocks, nil)
+	cleanedBlocks, err := sanitizePageBlocks(rawBlocks)
+	if err != nil {
+		a.fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	htmlOut, contentMD := req.ContentHTML, req.ContentMD
 	if strings.TrimSpace(htmlOut) == "" {
 		var err error
@@ -301,6 +331,7 @@ func (a *App) CreatePost(w http.ResponseWriter, r *http.Request) {
 	in := repo.PostInput{
 		Slug: req.Slug, Title: req.Title, Summary: req.Summary,
 		ContentMD: contentMD, ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
+		EditorMode: editorMode, PageBlocks: cleanedBlocks,
 		AuthorID: currentUser(r).ID, CoverMediaID: req.CoverMediaID,
 		AllowComments: req.AllowComments == nil || *req.AllowComments,
 		IsPublic:      req.IsPublic == nil || *req.IsPublic,
@@ -375,8 +406,17 @@ func (a *App) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	if req.Status != "draft" && req.Status != "published" {
 		req.Status = old.Status
 	}
+	editorMode, rawBlocks := resolveUpdateEditorState(req.EditorMode, req.PageBlocks, oldFull)
+	cleanedBlocks, err := sanitizePageBlocks(rawBlocks)
+	if err != nil {
+		a.fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	htmlOut, contentMD := req.ContentHTML, req.ContentMD
-	if strings.TrimSpace(htmlOut) == "" {
+	if editorMode == "builder" && strings.TrimSpace(htmlOut) == "" && strings.TrimSpace(contentMD) == "" {
+		htmlOut = oldFull.ContentHTML
+		contentMD = oldFull.ContentMD
+	} else if strings.TrimSpace(htmlOut) == "" {
 		var err error
 		htmlOut, err = renderPostMarkdown(contentMD)
 		if err != nil {
@@ -390,6 +430,7 @@ func (a *App) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	in := repo.PostInput{
 		Slug: req.Slug, Title: req.Title, Summary: req.Summary,
 		ContentMD: contentMD, ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
+		EditorMode: editorMode, PageBlocks: cleanedBlocks,
 		AuthorID: old.AuthorID, CoverMediaID: req.CoverMediaID,
 		AllowComments: req.AllowComments == nil || *req.AllowComments,
 		IsPublic:      req.IsPublic == nil || *req.IsPublic,

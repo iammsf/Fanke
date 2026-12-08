@@ -78,6 +78,7 @@ onMounted(load)
       :data="data"
       :loading="loading && !data"
       :error="error"
+      :post-query="{ [type]: slug }"
       :page="page"
       :empty-text="`这个${type === 'category' ? '分类' : '标签'}下暂时没有文章。`"
       @go="go"

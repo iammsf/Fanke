@@ -71,6 +71,10 @@ func (a *App) PutSetting(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusForbidden, "请使用管理员专用对象存储配置接口")
 		return
 	}
+	if key == pageBuilderTemplatesSettingKey {
+		a.fail(w, http.StatusForbidden, "请使用管理员专用页面模板接口")
+		return
+	}
 	var v json.RawMessage
 	if err := decodeJSON(r, &v); err != nil {
 		a.fail(w, http.StatusBadRequest, "invalid json")

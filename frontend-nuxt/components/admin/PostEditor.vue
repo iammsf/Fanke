@@ -5,6 +5,8 @@
 import { ElMessage } from 'element-plus'
 import { validateMediaUpload } from '~/utils/upload'
 import type { AdminPost, MediaItem, TermRef } from '~/types'
+import { createEmptyLayout, normalizeLayoutDoc } from '~/components/page-blocks/types'
+import { convertArticleHtmlToLayoutDoc } from '~/components/page-blocks/htmlToPageBlocks'
 
 const props = defineProps<{ postId?: number }>()
 
@@ -79,6 +81,8 @@ const form = reactive({
   allow_comments: true,
   is_public: true,
   content_html: '',
+  editor_mode: 'richtext' as 'richtext' | 'builder',
+  page_blocks: createEmptyLayout(),
 })
 const richEditor = ref<any>(null)
 const insertPlainMedia = (m: MediaItem) => {
@@ -234,19 +238,23 @@ const save = async (status: 'draft' | 'published') => {
     return
   }
   saving.value = true
-  try {
-    await richEditor.value?.uploadImages()
-    form.content_html = richEditor.value?.getContent() ?? form.content_html
-  } catch (e: any) {
-    push(e.message || '图片上传失败，保存已取消', false)
-    saving.value = false
-    return
+  if (form.editor_mode === 'richtext') {
+    try {
+      await richEditor.value?.uploadImages()
+      form.content_html = richEditor.value?.getContent() ?? form.content_html
+    } catch (e: any) {
+      push(e.message || '图片上传失败，保存已取消', false)
+      saving.value = false
+      return
+    }
   }
   const body = {
     slug,
     title: form.title.trim(),
     summary: form.summary.trim(),
     content_html: form.content_html,
+    editor_mode: form.editor_mode,
+    page_blocks: form.editor_mode === 'builder' ? form.page_blocks : undefined,
     status,
     type: form.type,
     cover_media_id: coverId.value,
@@ -289,6 +297,8 @@ const loadPost = async () => {
     form.summary = p.summary || ''
     // 历史文章优先直接载入已保存 HTML，避免 Markdown 往返吞掉图片说明属性。
     form.content_html = p.content_html || ''
+    form.editor_mode = p.editor_mode === 'builder' ? 'builder' : 'richtext'
+    form.page_blocks = normalizeLayoutDoc(p.page_blocks)
     form.status = p.status === 'published' ? 'published' : 'draft'
     form.type = p.type === 'moment' ? 'moment' : 'standard'
     form.allow_comments = !!p.allow_comments
@@ -311,6 +321,58 @@ onMounted(() => {
   void ensureContributions()
   loadPost()
 })
+
+watch(
+  () => form.editor_mode,
+  (mode) => {
+    if (mode !== 'builder' || loading.value) return
+    if (form.page_blocks?.blocks?.length) return
+    if (form.content_html.trim() || form.title.trim() || form.summary.trim() || coverThumb.value) {
+      form.page_blocks = convertArticleHtmlToLayoutDoc({
+        title: form.title,
+        excerpt: form.summary,
+        coverUrl: coverThumb.value,
+        bodyHtml: form.content_html,
+      })
+    }
+  },
+)
+
+const openFullscreenBuilder = async () => {
+  form.editor_mode = 'builder'
+  if (props.postId) {
+    navigateTo(`/admin/builder/${props.postId}`)
+    return
+  }
+  const slug = form.slug.trim()
+  if (!form.title.trim()) {
+    push('请先填写标题后再进入可视化搭建器', false)
+    return
+  }
+  try {
+    const p = await run('创建文章并跳转搭建器…', () =>
+      api<AdminPost>('/admin/posts', {
+        method: 'POST',
+        body: JSON.stringify({
+          slug: slug || `visual-${Date.now()}`,
+          title: form.title.trim(),
+          summary: form.summary.trim(),
+          content_html: form.content_html,
+          editor_mode: 'builder',
+          page_blocks: form.page_blocks,
+          status: 'draft',
+          type: form.type,
+          cover_media_id: coverId.value,
+          allow_comments: form.allow_comments,
+          is_public: form.is_public,
+        }),
+      }),
+    )
+    navigateTo(`/admin/builder/${p.id}`)
+  } catch (e: any) {
+    push(e?.message || '进入搭建器失败', false)
+  }
+}
 </script>
 
 <template>
@@ -419,7 +481,28 @@ onMounted(() => {
         </el-form-item>
       </div>
 
-      <el-form-item label="正文（所见即所得）">
+      <div class="builder-mode-bar">
+        <div>
+          <div style="font-weight: 600; font-size: 13.5px">编辑方式</div>
+          <div class="hint" style="font-size: 12px; color: var(--muted)">可视化拖拽搭建会输出由纯 Vue 组件构建的现代页面；传统文章可继续使用富文本</div>
+        </div>
+        <el-radio-group v-model="form.editor_mode" size="default">
+          <el-radio-button value="richtext">富文本文章编辑</el-radio-button>
+          <el-radio-button value="builder">可视化拖拽搭建（Vue 页面）</el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <div v-if="form.editor_mode === 'builder'" class="builder-launcher-box">
+        <div>
+          <div style="font-weight: 600; font-size: 15px; margin-bottom: 4px">全屏可视化页面搭建器（纯 Vue 组件）</div>
+          <div class="hint" style="font-size: 12.5px; color: var(--muted)">
+            当前已配置 <strong>{{ form.page_blocks?.blocks?.length || 0 }}</strong> 个页面模块，支持画布双击改字、视口自动缩放、自由多栏嵌套与自定义模板。
+          </div>
+        </div>
+        <el-button type="primary" @click="openFullscreenBuilder">进入全屏可视化搭建器</el-button>
+      </div>
+
+      <el-form-item v-else label="正文（所见即所得）">
         <RichTextEditor
           ref="richEditor"
           v-model="form.content_html"
@@ -626,6 +709,28 @@ onMounted(() => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+.builder-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border, #e4e7ed);
+  border-radius: 8px;
+}
+.builder-launcher-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px;
+  border: 1px dashed #b9c9e4;
+  border-radius: 10px;
+  background: rgba(64, 158, 255, 0.05);
 }
 @media (max-width: 1200px) {
   .post-editor-form .post-meta-row {

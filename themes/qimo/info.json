@@ -1,0 +1,9 @@
+{
+  "slug": "qimo",
+  "name": "栖墨 · Qimo",
+  "version": "1.0.0",
+  "date": "2026-11-25",
+  "author": "Fanke UI",
+  "description": "当代东方极简出版物 × 瑞士建筑感网格：美术馆画册双色、非对称刊头、Sticky阅读伴侣栏（含字号切换）与双层代码块容器。",
+  "targets": ["site"]
+}
