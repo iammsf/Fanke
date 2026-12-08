@@ -392,7 +392,7 @@ useHead({ title: '设置 · fanke 后台' })
             <el-form-item label="标准(standard)">
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
                 <el-button @click="coverPickerFor = 'standard'">从媒体库选择</el-button>
-                <el-button size="small" :disabled="!defaultCovers.standard" @click="defaultCovers.standard = ''">清除</el-button>
+                <el-button :disabled="!defaultCovers.standard" @click="defaultCovers.standard = ''">清除</el-button>
                 <img
                   v-if="defaultCovers.standard"
                   :src="defaultCovers.standard"
@@ -408,7 +408,7 @@ useHead({ title: '设置 · fanke 后台' })
             <el-form-item label="随记(moment)">
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
                 <el-button @click="coverPickerFor = 'moment'">从媒体库选择</el-button>
-                <el-button size="small" :disabled="!defaultCovers.moment" @click="defaultCovers.moment = ''">清除</el-button>
+                <el-button :disabled="!defaultCovers.moment" @click="defaultCovers.moment = ''">清除</el-button>
                 <img
                   v-if="defaultCovers.moment"
                   :src="defaultCovers.moment"
@@ -440,7 +440,7 @@ useHead({ title: '设置 · fanke 后台' })
           >
             <el-input v-model="r.label" placeholder="名称" />
             <el-input v-model="r.href" placeholder="链接,如 /categories" />
-            <el-button size="small" type="danger" @click="delNavRow(i)">移除</el-button>
+            <el-button type="danger" @click="delNavRow(i)">移除</el-button>
           </div>
         </div>
         <div style="display: flex; gap: 10px; margin-top: 12px">

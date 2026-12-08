@@ -131,9 +131,39 @@ onBeforeUnmount(() => {
     selectionTimer = null
   }
 })
-// 润色结果替换选中内容;撤销走编辑器自带历史栈
+// 润色结果替换选中内容;整篇替换走 setContent;撤销走编辑器自带历史栈或快照
+let lastFullHtmlSnapshot: string | null = null
 const applyPolishText = (text: string) => richEditor.value?.insertSelectionText?.(text)
-const undoEditorChange = () => richEditor.value?.undo?.()
+const applyPluginContentHtml = (html: string) => {
+  lastFullHtmlSnapshot = form.editor_mode === 'richtext'
+    ? (richEditor.value?.getContent?.() ?? form.content_html)
+    : form.content_html
+  form.content_html = html
+  if (form.editor_mode === 'richtext') richEditor.value?.setContent?.(html)
+}
+const undoEditorChange = () => {
+  if (lastFullHtmlSnapshot !== null) {
+    const prev = lastFullHtmlSnapshot
+    lastFullHtmlSnapshot = null
+    form.content_html = prev
+    if (form.editor_mode === 'richtext') richEditor.value?.setContent?.(prev)
+    return
+  }
+  richEditor.value?.undo?.()
+}
+
+const viewPost = () => {
+  const s = form.slug.trim()
+  if (!props.postId || !s) {
+    push('请先保存文章后再查看', false)
+    return
+  }
+  if (form.status !== 'published') {
+    push('文章当前为草稿状态，请先保存并发布后再访问公开链接', false)
+    return
+  }
+  window.open(`/posts/${encodeURIComponent(s)}`, '_blank', 'noopener')
+}
 
 // 编辑器双击插件节点 → 用插件给的 schema 打开通用面板
 const openNodeDialog = (p: { tag: string; label: string; sections: PanelSection[]; values: Record<string, any> }) => {
@@ -382,7 +412,7 @@ const openFullscreenBuilder = async () => {
   <el-form v-else class="panel card post-editor-form" label-position="top" autocomplete="off" @submit.prevent>
     <div class="toolbar">
       <h1 style="margin: 0; font-size: 20px">{{ postId ? `编辑文章 #${postId}` : '新文章' }}</h1>
-      <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+      <div class="toolbar-actions">
         <PluginPanelHost
           :post-id="postId"
           :title="form.title"
@@ -391,10 +421,17 @@ const openFullscreenBuilder = async () => {
           :selection="editorSelection"
           @apply="applyPluginSuggestions"
           @apply-content="applyPolishText"
+          @apply-content-html="applyPluginContentHtml"
           @undo-content="undoEditorChange"
         />
         <el-button @click="navigateTo('/admin/posts')">返回列表</el-button>
         <el-button :disabled="saving" @click="save('draft')">保存草稿</el-button>
+        <el-button
+          v-if="postId"
+          :disabled="!form.slug.trim()"
+          :title="form.status === 'published' ? '在新标签页打开文章前台页面' : '文章为草稿状态，发布后可查看'"
+          @click="viewPost"
+        >查看文章</el-button>
         <el-button type="primary" :disabled="saving" @click="save('published')">保存并发布</el-button>
       </div>
     </div>
@@ -604,6 +641,24 @@ const openFullscreenBuilder = async () => {
   min-width: 0;
 }
 /* 媒体选择对话框(.post-media-dialog)样式已移至 global.css,全局复用 */
+.toolbar-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.toolbar-actions :deep(.el-button) {
+  margin-left: 0;
+  height: 32px;
+  padding: 8px 15px;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
 .post-editor-form .hint {
   line-height: 20px;
 }

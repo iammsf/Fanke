@@ -518,6 +518,18 @@ const insertSelectionText = (text: string) => {
   ed.insertContent(html)
   syncValue(ed)
 }
+const setContent = (html: string) => {
+  const ed = editor.value
+  if (!ed) {
+    value.value = html
+    return
+  }
+  ed.undoManager.transact(() => {
+    ed.setContent(toEditorHtml(html))
+  })
+  userEdited = true
+  syncValue(ed)
+}
 const undo = () => {
   const ed = editor.value
   if (!ed) return
@@ -525,7 +537,7 @@ const undo = () => {
   syncValue(ed)
 }
 
-defineExpose({ insertNode, insertPlainImage, applyNodeSettings, getContent, uploadImages, getSelectionText, insertSelectionText, undo })
+defineExpose({ insertNode, insertPlainImage, applyNodeSettings, getContent, setContent, uploadImages, getSelectionText, insertSelectionText, undo })
 
 watch(
   () => props.modelValue,

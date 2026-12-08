@@ -126,7 +126,7 @@ useHead({ title: '用户 · fanke 后台' })
           <el-button size="small" text @click="clearSel">取消</el-button>
         </div>
         <el-table ref="tableRef" :data="list" stripe @selection-change="onSelChange">
-          <el-table-column type="selection" width="42" :selectable="selectable" />
+          <el-table-column type="selection" width="48" align="center" :selectable="selectable" />
           <el-table-column label="ID" min-width="140">
             <template #default="{ row }">{{ row.username }}{{ row.id === me?.id ? '(我)' : '' }}</template>
           </el-table-column>
@@ -140,11 +140,13 @@ useHead({ title: '用户 · fanke 后台' })
           <el-table-column label="注册时间" width="140">
             <template #default="{ row }"><span class="muted">{{ row.created_at.slice(0, 10) }}</span></template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="230" fixed="right" align="right">
             <template #default="{ row }">
-              <el-button size="small" @click="openForm(row)">编辑</el-button>
-              <el-button size="small" @click="resetPw(row)">重置密码</el-button>
-              <el-button v-if="row.id !== me?.id" size="small" type="danger" @click="del(row)">删除</el-button>
+              <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px">
+                <el-button size="small" @click="openForm(row)">编辑</el-button>
+                <el-button size="small" @click="resetPw(row)">重置密码</el-button>
+                <el-button v-if="row.id !== me?.id" size="small" type="danger" @click="del(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>

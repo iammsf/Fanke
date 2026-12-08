@@ -266,12 +266,44 @@ interface Window {
     })
   }
 
+  var sampleSeq = 0
+  var pendingSamples = {}
+  window.addEventListener('message', function (ev) {
+    if (ev.source !== window.parent) return
+    var d = ev.data
+    if (!d || d.type !== 'fanke:image:sample:result') return
+    var entry = pendingSamples[d.id]
+    if (!entry) return
+    delete pendingSamples[d.id]
+    clearTimeout(entry.timer)
+    if (d.ok && d.rgba && d.w && d.h) {
+      entry.resolve({ rgba: d.rgba, w: d.w, h: d.h })
+    } else {
+      entry.reject(new Error(d.error || 'host sample failed'))
+    }
+  })
+
+  function samplePixelsViaHost(rawUrl, maxSide) {
+    if (!window.parent || window.parent === window) {
+      return Promise.reject(new Error('no host'))
+    }
+    return new Promise(function (resolve, reject) {
+      var id = 'smp_' + (++sampleSeq)
+      var timer = setTimeout(function () {
+        if (pendingSamples[id]) {
+          delete pendingSamples[id]
+          reject(new Error('host sample timeout'))
+        }
+      }, 10000)
+      pendingSamples[id] = { resolve: resolve, reject: reject, timer: timer }
+      window.parent.postMessage({ type: 'fanke:image:sample', id: id, url: rawUrl, maxSide: maxSide || 160 }, '*')
+    })
+  }
+
   function analyzeImageFocus(rawUrl) {
     var abs = toAbsUrl(rawUrl)
-    return loadCanvasPixels(abs).catch(function () {
-      if (!baseOrigin) throw new Error('no proxy origin')
-      var proxy = baseOrigin + '/img?src=' + encodeURIComponent(abs) + '&w=480'
-      return loadCanvasPixels(proxy)
+    return samplePixelsViaHost(rawUrl, 160).catch(function () {
+      return loadCanvasPixels(abs)
     }).then(function (pix) {
       return { focus: computeSaliencyFocus(pix.rgba, pix.w, pix.h), fallback: false }
     }).catch(function () {

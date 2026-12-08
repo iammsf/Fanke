@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -187,12 +188,6 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusNotFound, "post not found")
 		return
 	}
-	// 浏览量异步累加:必须用独立 context,请求返回后 r.Context() 会被取消,UPDATE 会被中断。
-	go func(id int64) {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		a.DB.IncrViews(ctx, id)
-	}(p.ID)
 	n, _ := a.DB.CommentCountForPost(r.Context(), p.ID)
 	coverOrDefault(p, a.defaultCovers(r.Context()))
 	a.enrichPostImages(r.Context(), p)
@@ -238,6 +233,47 @@ func resolveUpdateEditorState(reqMode string, reqBlocks json.RawMessage, old *re
 		return "builder", reqBlocks
 	}
 	return "richtext", reqBlocks
+}
+
+var botUASubstrings = []string{
+	"bot", "spider", "crawler", "curl", "wget", "python", "headless",
+	"lighthouse", "slurp", "bingpreview", "bytespider", "semrush",
+	"ahrefs", "petalbot", "yandex", "scrapy", "httpclient", "go-http-client",
+}
+
+func clientIPFromRequest(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+		return ip
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
+
+func isBotOrPrefetch(r *http.Request) bool {
+	if r == nil {
+		return true
+	}
+	for _, hdr := range []string{"Purpose", "Sec-Purpose"} {
+		v := strings.ToLower(strings.TrimSpace(r.Header.Get(hdr)))
+		if strings.Contains(v, "prefetch") || strings.Contains(v, "prerender") {
+			return true
+		}
+	}
+	ua := strings.ToLower(strings.TrimSpace(r.Header.Get("User-Agent")))
+	if ua == "" {
+		return true
+	}
+	for _, sub := range botUASubstrings {
+		if strings.Contains(ua, sub) {
+			return true
+		}
+	}
+	return false
 }
 
 // enrichPostImages 只在读取接口改写 HTML，不落库。

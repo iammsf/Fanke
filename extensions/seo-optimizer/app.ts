@@ -25,9 +25,12 @@ let editorState = { title: '', summary: '', content: '', selection: '', post_id:
 let lastResult = null
 let aiBusy = false
 // 已应用的建议:记录改前原值,支持撤销;同一字段只保留一条
-let appliedState = { title: null, summary: null }
+let appliedState: Record<'title' | 'summary', any> = { title: null, summary: null }
+let fieldSuggestRows: Record<'title' | 'summary', Array<{ text: string; diffEl: HTMLElement }>> = { title: [], summary: [] }
+let rewriteBusy = false
+let rewriteApplied: { box: HTMLElement; btn: HTMLButtonElement } | null = null
 let polishBusy = false
-let polishApplied = null
+let polishApplied: { row: HTMLElement; btn: HTMLButtonElement; mode: 'selection' | 'full' } | null = null
 let polishSource = ''
 
 const isPanel = new URLSearchParams(location.search).get('panel') === '1'
@@ -213,12 +216,79 @@ function renderLocal() {
 }
 
 // ---------- AI 分析 ----------
+function sanitizeJsonNewlines(raw) {
+  let out = ''
+  let inStr = false
+  let escNext = false
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.charAt(i)
+    if (escNext) {
+      out += ch
+      escNext = false
+      continue
+    }
+    if (ch === '\\') {
+      out += ch
+      escNext = true
+      continue
+    }
+    if (ch === '"') {
+      inStr = !inStr
+      out += ch
+      continue
+    }
+    if (inStr) {
+      if (ch === '\n') { out += '\\n'; continue }
+      if (ch === '\r') { out += '\\r'; continue }
+      if (ch === '\t') { out += '\\t'; continue }
+    }
+    out += ch
+  }
+  return out
+}
+
+function repairTruncatedJSON(s) {
+  // 截断或未闭合时,尝试补全未闭合引号和括号栈
+  let inStr = false
+  let escNext = false
+  const stack = []
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charAt(i)
+    if (escNext) { escNext = false; continue }
+    if (ch === '\\') { escNext = true; continue }
+    if (ch === '"') { inStr = !inStr; continue }
+    if (!inStr) {
+      if (ch === '{' || ch === '[') stack.push(ch)
+      else if (ch === '}' || ch === ']') stack.pop()
+    }
+  }
+  let fixed = s.replace(/,\s*$/, '')
+  if (inStr) fixed += '"'
+  fixed = fixed.replace(/,\s*$/, '')
+  while (stack.length) {
+    const open = stack.pop()
+    fixed += open === '{' ? '}' : ']'
+  }
+  return fixed
+}
+
 function parseJSON(text) {
   let s = (text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
   const start = s.indexOf('{')
+  if (start >= 0) s = s.slice(start)
   const end = s.lastIndexOf('}')
-  if (start >= 0 && end > start) s = s.slice(start, end + 1)
-  return JSON.parse(s)
+  const sliced = end > 0 ? s.slice(0, end + 1) : s
+  const cleaned = sanitizeJsonNewlines(sliced).replace(/,\s*([}\]])/g, '$1')
+  try {
+    return JSON.parse(cleaned)
+  } catch (err) {
+    const repaired = repairTruncatedJSON(sanitizeJsonNewlines(s)).replace(/,\s*([}\]])/g, '$1')
+    try {
+      return JSON.parse(repaired)
+    } catch {
+      throw err
+    }
+  }
 }
 
 function strings(value) {
@@ -228,17 +298,34 @@ function strings(value) {
 function addSuggestion(parent, text, field) {
   const row = document.createElement('div')
   row.className = 'suggest'
+  const main = document.createElement('div')
+  main.className = 'suggest-main'
   const p = document.createElement('p')
   p.textContent = text
+  const diffEl = document.createElement('div')
+  diffEl.className = 'suggest-diff'
+  const baseVal = appliedState[field] ? appliedState[field].base : fieldValue(field)
+  diffEl.innerHTML = coarseDiffHtml(baseVal, text)
+  main.appendChild(p)
+  main.appendChild(diffEl)
+
   const btn = document.createElement('button')
   btn.textContent = '应用'
   btn.addEventListener('click', () => {
     if (appliedState[field] && appliedState[field].row === row) undoField(field)
     else applyField(field, text, row, btn)
   })
-  row.appendChild(p)
+  row.appendChild(main)
   row.appendChild(btn)
   parent.appendChild(row)
+  fieldSuggestRows[field].push({ text, diffEl })
+}
+
+function refreshFieldDiffs(field) {
+  const baseVal = appliedState[field] ? appliedState[field].base : fieldValue(field)
+  for (const item of fieldSuggestRows[field]) {
+    item.diffEl.innerHTML = coarseDiffHtml(baseVal, item.text)
+  }
 }
 
 function fieldValue(field) {
@@ -263,6 +350,7 @@ function applyField(field, value, row, btn) {
   // 本地先同步,避免宿主回推前的重复点击取到旧值
   if (field === 'title') editorState.title = value
   else editorState.summary = value
+  refreshFieldDiffs(field)
   renderAppliedBar()
 }
 
@@ -274,14 +362,17 @@ function undoField(field) {
   else editorState.summary = state.base
   resetRow(state)
   appliedState[field] = null
+  refreshFieldDiffs(field)
   renderAppliedBar()
 }
 
 function resetApplied() {
-  for (const field of ['title', 'summary']) {
+  for (const field of ['title', 'summary'] as const) {
     if (appliedState[field]) resetRow(appliedState[field])
     appliedState[field] = null
+    fieldSuggestRows[field] = []
   }
+  rewriteApplied = null
   renderAppliedBar()
 }
 
@@ -306,23 +397,30 @@ function renderAppliedBar() {
   bar.appendChild(undoAll)
 }
 
-// ---------- AI 润色:选中段落的候选 + 差异对比 + 撤销 ----------
+// ---------- AI 润色:选区段落 / 无选区全文轻度润色 + 差异对比 + 撤销 ----------
 function updatePolishHint() {
   const hint = $('polishHint')
+  const btn = $('polishBtn') as HTMLButtonElement | null
   if (!hint) return
   const text = (editorState.selection || '').trim()
-  hint.textContent = text
-    ? '已选中 ' + text.length + ' 字：' + text.slice(0, 40) + (text.length > 40 ? '…' : '') + '（点「润色选中内容」生成候选）'
-    : '在正文里选中一段文字，再点「润色选中内容」；结果以差异对比展示，确认后才替换。'
+  if (text) {
+    hint.textContent = '已选中 ' + text.length + ' 字：' + text.slice(0, 40) + (text.length > 40 ? '…' : '') + '（点「润色选中内容」生成候选）'
+    if (btn && !polishBusy) btn.textContent = '润色选中内容'
+  } else {
+    hint.textContent = '在正文里选中一段文字可局部润色；未选中时也可直接对全文做轻度润色并对比应用。'
+    if (btn && !polishBusy) btn.textContent = '润色全文（无选区时）'
+  }
 }
 
-// 粗粒度差异:公共前后缀之外的部分分别标删除/新增
+// 粗粒度差异:公共前后缀之外的部分分别标删除/新增（所有文本均经 esc 转义）
 function coarseDiffHtml(oldText, newText) {
+  const a = String(oldText || '')
+  const b = String(newText || '')
   let i = 0
-  while (i < oldText.length && i < newText.length && oldText.charAt(i) === newText.charAt(i)) i++
+  while (i < a.length && i < b.length && a.charAt(i) === b.charAt(i)) i++
   let j = 0
-  while (j < oldText.length - i && j < newText.length - i &&
-    oldText.charAt(oldText.length - 1 - j) === newText.charAt(newText.length - 1 - j)) j++
+  while (j < a.length - i && j < b.length - i &&
+    a.charAt(a.length - 1 - j) === b.charAt(b.length - 1 - j)) j++
   const esc = (s) =>
     String(s || '')
       .replace(/&/g, '&amp;')
@@ -330,10 +428,10 @@ function coarseDiffHtml(oldText, newText) {
       .replace(/'/g, '&#39;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-  const prefix = oldText.slice(0, i)
-  const oldMid = oldText.slice(i, oldText.length - j)
-  const newMid = newText.slice(i, newText.length - j)
-  const suffix = oldText.slice(oldText.length - j)
+  const prefix = a.slice(0, i)
+  const oldMid = a.slice(i, a.length - j)
+  const newMid = b.slice(i, b.length - j)
+  const suffix = a.slice(a.length - j)
   let html = esc(prefix)
   if (oldMid) html += '<del>' + esc(oldMid) + '</del>'
   if (newMid) html += '<ins>' + esc(newMid) + '</ins>'
@@ -341,31 +439,32 @@ function coarseDiffHtml(oldText, newText) {
   return html
 }
 
-function resetPolishRow(row, btn) {
+function resetPolishRow(row, btn, mode) {
   if (row) row.classList.remove('applied')
-  if (btn) btn.textContent = '应用'
+  if (btn) btn.textContent = mode === 'full' ? '应用到正文' : '应用'
 }
 
-function applyPolish(text, row, btn) {
-  if (polishApplied) resetPolishRow(polishApplied.row, polishApplied.btn)
-  polishApplied = { row, btn }
+function applyPolish(value, row, btn, mode) {
+  if (polishApplied) resetPolishRow(polishApplied.row, polishApplied.btn, polishApplied.mode)
+  polishApplied = { row, btn, mode }
   row.classList.add('applied')
-  btn.textContent = '撤销'
-  applyToEditor({ content_text: text })
+  btn.textContent = mode === 'full' ? '撤销正文修改' : '撤销'
+  if (mode === 'full') applyToEditor({ content_html: value })
+  else applyToEditor({ content_text: value })
 }
 
 function undoPolish() {
   if (!polishApplied) return
   window.parent.postMessage({ type: 'fanke:editor:undo' }, targetOrigin)
-  resetPolishRow(polishApplied.row, polishApplied.btn)
+  resetPolishRow(polishApplied.row, polishApplied.btn, polishApplied.mode)
   polishApplied = null
 }
 
-function renderPolish(cands) {
+function renderPolish(cands, mode = 'selection') {
   const box = $('polishResult')
   box.textContent = ''
   if (polishApplied) {
-    resetPolishRow(polishApplied.row, polishApplied.btn)
+    resetPolishRow(polishApplied.row, polishApplied.btn, polishApplied.mode)
     polishApplied = null
   }
   if (!cands.length) {
@@ -375,19 +474,20 @@ function renderPolish(cands) {
     box.appendChild(p)
     return
   }
-  cands.forEach((text) => {
+  cands.forEach((value) => {
     const item = document.createElement('div')
     item.className = 'polish-item'
     const diff = document.createElement('div')
-    diff.className = 'polish-diff'
-    diff.innerHTML = coarseDiffHtml(polishSource, text)
+    diff.className = 'polish-diff' + (mode === 'full' ? ' rewrite-diff' : '')
+    const nextText = mode === 'full' ? stripTags(value) : value
+    diff.innerHTML = coarseDiffHtml(polishSource, nextText)
     const actions = document.createElement('div')
     actions.className = 'polish-actions'
     const btn = document.createElement('button')
-    btn.textContent = '应用'
+    btn.textContent = mode === 'full' ? '应用到正文' : '应用'
     btn.addEventListener('click', () => {
       if (polishApplied && polishApplied.row === item) undoPolish()
-      else applyPolish(text, item, btn)
+      else applyPolish(value, item, btn, mode)
     })
     const tip = document.createElement('span')
     tip.className = 'muted'
@@ -400,20 +500,73 @@ function renderPolish(cands) {
   })
 }
 
+function extractRewrittenHtml(raw) {
+  const text = String(raw || '').trim()
+  if (!text) return ''
+  try {
+    const data = parseJSON(text)
+    if (data && typeof data.content_html === 'string' && data.content_html.trim()) {
+      return data.content_html.trim()
+    }
+  } catch {}
+  const fenced = text.match(/```(?:html)?\s*([\s\S]*?)```/i)
+  if (fenced && fenced[1] && fenced[1].trim()) return fenced[1].trim()
+  return text
+}
+
 async function checkPolish() {
   if (polishBusy) return
   const src = (editorState.selection || '').trim()
-  if (!src) {
-    notify('请先在正文里选中要润色的段落', false)
+  const isFull = !src
+  if (isFull) {
+    const rawHtml = (editorState.content || '').trim()
+    const plain = stripTags(rawHtml)
+    if (!plain) {
+      notify('正文为空，请先填写文章内容', false)
+      return
+    }
+    if (rawHtml.length > 20000) {
+      notify('全文过长（超过 20000 字符），请选中单个段落润色', false)
+      return
+    }
+    polishBusy = true
+    polishSource = plain
+    const btn = $('polishBtn') as HTMLButtonElement
+    btn.disabled = true
+    btn.textContent = '全文润色中…'
+    try {
+      const prompt = [
+        '你是资深中文博客编辑。请对下面这篇文章的正文 HTML 做轻度润色：修正病句与口语、统一标点、提升流畅度，但严格保留原意与事实。',
+        '重要要求：必须完整保留所有原有图片标签、链接、代码块及自定义标签（如 <fanke-img>、<fanke-social-card>、<social-card> 等）及其属性，不要删除或破坏标签结构。',
+        '只返回 JSON，不要额外解释：{"content_html":"润色后的完整 HTML"}',
+        '原正文 HTML：',
+        rawHtml
+      ].join('\n')
+      const res = await Fanke.callHook('ai.chat', {
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.4,
+        max_tokens: 24000
+      })
+      const rewritten = extractRewrittenHtml(res && res.content)
+      renderPolish(rewritten ? [rewritten] : [], 'full')
+      notify('全文润色完成，请对比后应用', true)
+    } catch (e) {
+      void notifyUser('error', 'AI 全文润色失败', String(e.message || e), 'modal')
+    } finally {
+      polishBusy = false
+      btn.disabled = false
+      updatePolishHint()
+    }
     return
   }
+
   if (src.length > 4000) {
     notify('一次最多润色 4000 字，请分段选择', false)
     return
   }
   polishBusy = true
   polishSource = src
-  const btn = $('polishBtn')
+  const btn = $('polishBtn') as HTMLButtonElement
   btn.disabled = true
   btn.textContent = '润色中…'
   try {
@@ -427,17 +580,17 @@ async function checkPolish() {
     const res = await Fanke.callHook('ai.chat', {
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.5,
-      max_tokens: 1600
+      max_tokens: hasSel ? 8192 : 24000
     })
     const data = parseJSON(res && res.content)
-    renderPolish(strings(data && data.candidates))
+    renderPolish(strings(data && data.candidates), 'selection')
     notify('润色完成，请对比后应用', true)
   } catch (e) {
     void notifyUser('error', 'AI 润色失败', String(e.message || e), 'modal')
   } finally {
     polishBusy = false
     btn.disabled = false
-    btn.textContent = '润色选中内容'
+    updatePolishHint()
   }
 }
 
@@ -447,6 +600,111 @@ function sectionTitle(parent, text) {
   h.style.margin = '0.75rem 0 0.375rem'
   h.textContent = text
   parent.appendChild(h)
+}
+
+function renderRewritePreview(container, label, beforePlain, rewrittenHtml) {
+  container.textContent = ''
+  rewriteApplied = null
+  const box = document.createElement('div')
+  box.className = 'rewrite-box'
+
+  const title = document.createElement('div')
+  title.className = 'rewrite-label'
+  title.textContent = 'AI 改写预览：' + label
+
+  const diff = document.createElement('div')
+  diff.className = 'polish-diff rewrite-diff'
+  diff.innerHTML = coarseDiffHtml(beforePlain, stripTags(rewrittenHtml))
+
+  const actions = document.createElement('div')
+  actions.className = 'polish-actions'
+  const applyBtn = document.createElement('button')
+  applyBtn.className = 'primary'
+  applyBtn.textContent = '应用到正文'
+  applyBtn.addEventListener('click', () => {
+    if (rewriteApplied && rewriteApplied.box === box) {
+      window.parent.postMessage({ type: 'fanke:editor:undo' }, targetOrigin)
+      box.classList.remove('applied')
+      applyBtn.textContent = '应用到正文'
+      applyBtn.classList.add('primary')
+      rewriteApplied = null
+      notify('已撤销正文修改', true)
+    } else {
+      applyToEditor({ content_html: rewrittenHtml })
+      box.classList.add('applied')
+      applyBtn.textContent = '撤销正文修改'
+      applyBtn.classList.remove('primary')
+      rewriteApplied = { box, btn: applyBtn }
+      notify('已应用改写到正文', true)
+    }
+  })
+
+  const tip = document.createElement('span')
+  tip.className = 'muted'
+  tip.textContent = '绿色为新增，红色为删除'
+  actions.appendChild(applyBtn)
+  actions.appendChild(tip)
+
+  box.appendChild(title)
+  box.appendChild(diff)
+  box.appendChild(actions)
+  container.appendChild(box)
+}
+
+async function runContentRewrite(suggestions, label, triggerBtn, previewContainer) {
+  if (rewriteBusy) return
+  const rawHtml = (editorState.content || '').trim()
+  const beforePlain = stripTags(rawHtml)
+  if (!beforePlain) {
+    notify('正文为空，请先填写文章内容', false)
+    return
+  }
+  rewriteBusy = true
+  const oldText = triggerBtn.textContent
+  triggerBtn.disabled = true
+  triggerBtn.textContent = '改写中…'
+  try {
+    const prompt = [
+      '你是资深中文博客 SEO 编辑。请严格按照以下优化建议改写文章正文 HTML：',
+      suggestions.map((s, i) => (i + 1) + '. ' + s).join('\n'),
+      '重要要求：',
+      '1. 保留文章原有核心事实、观点与代码内容，不凭空编造信息；',
+      '2. 完整保留原有图片标签（<img>）、链接及自定义标签（如 <fanke-img>、<fanke-social-card>、<social-card> 等）及其全部属性；',
+      '3. 只返回 JSON，不要额外解释：{"content_html":"改写后的完整 HTML"}',
+      '原正文 HTML：',
+      rawHtml.slice(0, 20000)
+    ].join('\n')
+    const res = await Fanke.callHook('ai.chat', {
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.4,
+      max_tokens: 4000
+    })
+    const rewritten = extractRewrittenHtml(res && res.content)
+    if (!rewritten) throw new Error('AI 未返回有效正文 HTML')
+    renderRewritePreview(previewContainer, label, beforePlain, rewritten)
+    notify('AI 改写完成，请对比后应用', true)
+  } catch (e) {
+    void notifyUser('error', 'AI 改写失败', String(e.message || e), 'modal')
+  } finally {
+    rewriteBusy = false
+    triggerBtn.disabled = false
+    triggerBtn.textContent = oldText
+  }
+}
+
+function addRewriteSuggestion(parent, text, previewContainer) {
+  const row = document.createElement('div')
+  row.className = 'suggest'
+  const p = document.createElement('p')
+  p.textContent = text
+  const btn = document.createElement('button')
+  btn.textContent = 'AI 改写并对比'
+  btn.addEventListener('click', () => {
+    void runContentRewrite([text], text.slice(0, 28) + (text.length > 28 ? '…' : ''), btn, previewContainer)
+  })
+  row.appendChild(p)
+  row.appendChild(btn)
+  parent.appendChild(row)
 }
 
 function renderAI(data) {
@@ -482,26 +740,33 @@ function renderAI(data) {
   }
 
   const contents = strings(data.content_suggestions)
-  if (contents.length) {
-    sectionTitle(box, '正文建议（仅供参考）')
-    for (const c of contents) {
-      const p = document.createElement('div')
-      p.className = 'muted'
-      p.style.marginBottom = '0.375rem'
-      p.textContent = '· ' + c
-      box.appendChild(p)
-    }
-  }
-
   const structure = strings(data.structure_suggestions || data.details && data.details.recommendations)
-  if (structure.length) {
-    sectionTitle(box, '结构建议')
-    for (const s of structure) {
-      const p = document.createElement('div')
-      p.className = 'muted'
-      p.style.marginBottom = '0.375rem'
-      p.textContent = '· ' + s
-      box.appendChild(p)
+  const allBodySuggestions = [...contents, ...structure]
+  if (allBodySuggestions.length) {
+    const rewritePreview = document.createElement('div')
+    const head = document.createElement('div')
+    head.className = 'section-head'
+    const h = document.createElement('div')
+    h.className = 'check-title'
+    h.textContent = '正文与结构建议'
+    const allBtn = document.createElement('button')
+    allBtn.className = 'primary'
+    allBtn.textContent = '综合全部正文与结构建议一键改写'
+    allBtn.addEventListener('click', () => {
+      void runContentRewrite(allBodySuggestions, '综合全部正文与结构建议', allBtn, rewritePreview)
+    })
+    head.appendChild(h)
+    head.appendChild(allBtn)
+    box.appendChild(head)
+    box.appendChild(rewritePreview)
+
+    if (contents.length) {
+      sectionTitle(box, '正文建议')
+      for (const c of contents) addRewriteSuggestion(box, c, rewritePreview)
+    }
+    if (structure.length) {
+      sectionTitle(box, '结构建议')
+      for (const s of structure) addRewriteSuggestion(box, s, rewritePreview)
     }
   }
 
@@ -538,7 +803,7 @@ async function checkAI() {
     const res = await Fanke.callHook('ai.chat', {
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.4,
-      max_tokens: 1600
+      max_tokens: 16384
     })
     const data = parseJSON(res && res.content)
     renderAI(data)
@@ -579,6 +844,8 @@ function onMessage(ev) {
   if (isPanel) {
     renderLocal()
     updatePolishHint()
+    if (!appliedState.title) refreshFieldDiffs('title')
+    if (!appliedState.summary) refreshFieldDiffs('summary')
     // 内容变化(包括应用建议后宿主回推)不再清空 AI 结果,
     // 否则点一条建议就会"整页重置",无法继续应用其它建议或撤销。
     const hasAI = $('aiResult').childElementCount > 0

@@ -595,10 +595,15 @@ textarea.input {
 .media-batch {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
+  min-height: 32px;
   margin-bottom: 12px;
   font-size: 14px;
+}
+/* 后台全区统一由 flex/grid gap 控制按钮间距,禁用 Element Plus 相邻按钮自带 12px 外边距 */
+.admin .el-button + .el-button {
+  margin-left: 0;
 }
 .media-batch .batch-label {
   display: flex;

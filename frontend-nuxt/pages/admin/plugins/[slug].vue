@@ -122,6 +122,65 @@ const configRoutes: Record<string, Record<string, { path: string; method: string
 }
 
 // ---------- postMessage 桥 ----------
+// 宿主同源图像采样:替沙箱插件读取像素(仅限 http/https/同源路径,降采样至 ≤256px),避免放开跨站 CORS
+const sampleImagePixels = (rawUrl: string, maxSide = 160): Promise<{ w: number; h: number; rgba: Uint8ClampedArray }> => {
+  const s = String(rawUrl || '').trim()
+  if (!s) return Promise.reject(new Error('empty url'))
+  let parsed: URL
+  try {
+    parsed = new URL(s, location.origin)
+  } catch {
+    return Promise.reject(new Error('invalid url'))
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return Promise.reject(new Error('unsupported protocol'))
+  }
+  const side = Math.min(256, Math.max(32, Number(maxSide) || 160))
+
+  const drawFromSrc = (src: string, useCors: boolean) =>
+    new Promise<{ w: number; h: number; rgba: Uint8ClampedArray }>((resolve, reject) => {
+      const img = new Image()
+      let done = false
+      const timer = setTimeout(() => {
+        if (!done) { done = true; reject(new Error('timeout')) }
+      }, 8000)
+      if (useCors) img.crossOrigin = 'anonymous'
+      img.onload = () => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        try {
+          const iw = img.naturalWidth || img.width
+          const ih = img.naturalHeight || img.height
+          if (!iw || !ih) return reject(new Error('empty image'))
+          const scale = Math.min(1, side / Math.max(iw, ih))
+          const cw = Math.max(8, Math.round(iw * scale))
+          const ch = Math.max(8, Math.round(ih * scale))
+          const canvas = document.createElement('canvas')
+          canvas.width = cw
+          canvas.height = ch
+          const ctx = canvas.getContext('2d')
+          if (!ctx) return reject(new Error('no canvas ctx'))
+          ctx.drawImage(img, 0, 0, cw, ch)
+          const rgba = ctx.getImageData(0, 0, cw, ch).data
+          resolve({ w: cw, h: ch, rgba })
+        } catch (err) {
+          reject(err)
+        }
+      }
+      img.onerror = () => {
+        if (!done) { done = true; clearTimeout(timer); reject(new Error('load error')) }
+      }
+      img.src = src
+    })
+
+  if (parsed.origin === location.origin) {
+    return drawFromSrc(parsed.href, false)
+  }
+  const thumbUrl = `${location.origin}/img?src=${encodeURIComponent(parsed.href)}&w=480`
+  return drawFromSrc(thumbUrl, false).catch(() => drawFromSrc(parsed.href, true))
+}
+
 const onMessage = async (ev: MessageEvent) => {
   // 严格绑定消息来源为本页插件 iframe;沙箱去掉 allow-same-origin 后 ev.origin 为 'null'(opaque origin)
   if (!iframeEl.value || ev.source !== iframeEl.value.contentWindow) return
@@ -248,6 +307,30 @@ const onMessage = async (ev: MessageEvent) => {
   if (d.type === 'fanke:emit') {
     // 插件主动推送的事件(如 "focus-saved"),此处仅 toast 提示
     if (d.ev === 'toast' && d.detail?.message) push(String(d.detail.message), d.detail.ok !== false)
+    return
+  }
+
+  if (d.type === 'fanke:image:sample') {
+    const source = ev.source as Window
+    const currentSlug = slug.value
+    try {
+      const res = await sampleImagePixels(d.url, d.maxSide)
+      if (iframeEl.value?.contentWindow === source && slug.value === currentSlug) {
+        const copy = new Uint8ClampedArray(res.rgba)
+        source.postMessage(
+          { type: 'fanke:image:sample:result', id: d.id, ok: true, w: res.w, h: res.h, rgba: copy },
+          replyOrigin,
+          [copy.buffer],
+        )
+      }
+    } catch (e: any) {
+      if (iframeEl.value?.contentWindow === source && slug.value === currentSlug) {
+        source.postMessage(
+          { type: 'fanke:image:sample:result', id: d.id, ok: false, error: e?.message || 'sample failed' },
+          replyOrigin,
+        )
+      }
+    }
     return
   }
 }

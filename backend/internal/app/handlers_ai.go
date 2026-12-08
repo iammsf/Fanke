@@ -54,6 +54,33 @@ func (a *App) GetAIConnection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, maskAIConnection(conn))
 }
 
+func (a *App) TestAIConnection(w http.ResponseWriter, r *http.Request) {
+	id := routeInt(r, "id")
+	if id <= 0 {
+		a.fail(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	conn, err := a.DB.GetAIConnection(r.Context(), id)
+	if err != nil {
+		a.failInternal(w, r, "get_ai_connection", err)
+		return
+	}
+	if err := validateAIEndpoint(conn.Provider, conn.APIURL, conn.APIKey, a.allowPrivateAIHosts()); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "latency_ms": 0, "error": err.Error()})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	start := time.Now()
+	err = a.AI.TestConnection(ctx, conn)
+	ms := time.Since(start).Milliseconds()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "latency_ms": ms, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": ms, "model": conn.Model})
+}
+
 func (a *App) allowPrivateAIHosts() string {
 	if a.Cfg == nil {
 		return ""

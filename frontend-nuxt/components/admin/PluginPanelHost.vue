@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   apply: [payload: { title?: string; summary?: string }]
   'apply-content': [text: string]
+  'apply-content-html': [html: string]
   'undo-content': []
 }>()
 
@@ -129,6 +130,11 @@ const onMessage = async (ev: MessageEvent) => {
       emit('apply-content', p.content_text.trim())
       push('已用润色结果替换选中内容,可保存或撤销', true)
     }
+    // 整篇正文替换:用于 AI 根据 SEO 建议改写整篇正文,可保存或撤销
+    if (typeof p.content_html === 'string' && (p.content_html.trim() || allowEmpty)) {
+      emit('apply-content-html', p.content_html)
+      push('已将改写后的正文应用到编辑器,可保存或撤销', true)
+    }
     return
   }
 
@@ -183,7 +189,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
 </template>
 
 <style scoped>
-.plugin-panels { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.plugin-panels { display: contents; }
 .plugin-notices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .plugin-frame {
   width: 100%;

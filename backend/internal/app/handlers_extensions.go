@@ -763,6 +763,9 @@ func (a *App) invokeExtensionHook(w http.ResponseWriter, r *http.Request, isPubl
 			payload = b
 		}
 	}
+	if isPublic || hookName == "analytics.manage" {
+		payload = a.injectAnalyticsHookContext(r, payload)
+	}
 	out, err := a.InvokeHook(r.Context(), e, hookName, payload, isPublic)
 	if err != nil {
 		a.fail(w, http.StatusBadRequest, err.Error())

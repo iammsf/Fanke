@@ -39,6 +39,9 @@
 | `media.list` | 能力 API | 否 | 60 | 列出媒体库文件，可按 mime 前缀过滤 |
 | `http.check_url` | 能力 API | 否 | 30 | 服务端探测一组 url 的可达性 |
 | `link.unfurl` | 能力 API | 否 | 30 | 抓取外部链接公开资料用于生成信息卡 |
+| `analytics.track` | 能力 API | **是** | 120 | 记录脱敏后的访客浏览事件（防刷/爬虫过滤） |
+| `analytics.report` | 能力 API | 否 | 60 | 查询访问统计概览、每日趋势、热门文章与来源设备 |
+| `analytics.manage` | 能力 API | 否 | 30 | 管理访问统计数据（留存统计、过期清理、单篇重置/校准与全表清空） |
 | `ai.chat` | 能力 API | 否 | 20 | 调用后台配置的 AI 连接对话 |
 | `notify.send` | 能力 API | 否 | 60 | 请求宿主显示通知 |
 | `beforePostCreate` | 生命周期事件 | — | 不适用 | 文章创建保存前 |
@@ -648,6 +651,14 @@ const dead = urls.filter(u => d.reachable[u] === false)
 
 - 仅允许 `http://` / `https://` 外部链接，通过 `netutil.SafeDialContext` 与重定向逐跳校验拦截内网/回环/云元数据 IP（防 SSRF）；单次超时 8 秒，响应体上限 512KB；
 - 内置 15 分钟内存缓存（最多 256 条）。
+
+---
+
+### 4.5 访问统计 `analytics.track`、`analytics.report` 与 `analytics.manage`
+
+- **`analytics.track`**（`Public: true`，每分钟上限 120）：接收 `{ phase?, visit_id?, post_id?, slug?, path, title?, referrer?, screen_width?, duration_sec?, scroll_pct? }`。`phase` 支持 `"view"`（默认，记录浏览事件并在 `post_id > 0` 或 `slug` 非空时同步累加 `posts.views`）与 `"engage"`（携带 `visit_id`、可见停留时长 `duration_sec`（0–86400）与最大滚动百分比 `scroll_pct`（0–100），按 `(visitor_hash, visit_id)` 取最大值更新）。使用 `sha256(ip + "|" + ua + "|" + UTC_DATE)` 脱敏（不存明文 IP），并按插件 `config` 中的 `filter_bots`（默认 true，过滤爬虫与预加载请求）、`dedup_minutes`（默认 30）、`ignore_admin`（默认 false）、`excluded_ips`（IP/CIDR）、`excluded_domains`（支持 `*.domain`）、`excluded_paths` 过滤或去重，按 `retention_days`（默认 90，0=永久）定期清理过期数据，返回 `{ recorded: true|false, reason? }`。
+- **`analytics.report`**（`Public: false`，每分钟上限 60）：接收 `{ days?, post_id?, slug? }`（`days` 支持 `7/14/30/90`，默认 `14`；`post_id` / `slug` 可选，用于按单篇文章过滤停留时长与阅读深度分布），返回 `overview`、`engagement`（`avg_duration_sec`、`avg_scroll_pct`、`completion_rate`、`sampled_count`）、`duration_buckets`（`0-10s`、`10-30s`、`30s-2m`、`2-5m`、`5m+`）、`scroll_buckets`（`0-25%`、`25-50%`、`50-75%`、`75-100%`）、`daily`（连续每日 PV/UV）、`top_posts`（Top 15）、`referrers`（Top 10）与 `devices`。
+- **`analytics.manage`**（`Public: false`，每分钟上限 30）：接收 `{ action, days?, post_id?, slug?, path?, sync_views? }`，支持 `stats`（留存统计）、`purge_expired`（清理过期记录）、`delete_post`（删除单篇记录并可选归零阅读量）、`sync_post_views`（用 `visit_events` 真实计数校准 `posts.views`）、`reset_all`（清空全部统计）。
 - 返回是 map：重复 URL 会被覆盖；非法 URL 也以 `false` 出现在结果里，便于前端对齐。
 - 插件侧建议与浏览器 `new Image()` 探测做“双端都不可达才判无效”，避免服务端网络策略造成误删。
 
@@ -1062,6 +1073,9 @@ window.FankeEditor.registerNode({
 | `store.delete` | 60 |
 | `media.list` | 60 |
 | `notify.send` | 60 |
+| `analytics.manage` | 30 |
+| `analytics.report` | 60 |
+| `analytics.track` | 120 |
 | `store.save` | 120 |
 | `store.get_batch` | 120 |
 | `store.stats` | 120 |

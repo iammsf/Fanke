@@ -32,7 +32,7 @@ const EAGER_CARDS = 3
   <ErrorBox v-else-if="error" :error="error" retry @retry="emit('retry')" />
   <template v-else-if="data">
     <p v-if="!data.items.length" class="muted">{{ emptyText }}</p>
-    <div v-else class="post-grid">
+    <div v-else class="post-grid" :data-page="page">
       <PostCard
         v-for="(p, i) in data.items"
         :key="p.id"

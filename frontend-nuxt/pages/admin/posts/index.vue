@@ -254,7 +254,7 @@ useHead({ title: '文章 · fanke 后台' })
       <h2 style="margin: 0">文章</h2>
       <el-select
         v-model="state.status"
-        style="width: auto"
+        style="width: 130px"
         @change="((state.page = 1), clearSel(), load())"
       >
         <el-option value="" label="全部状态" />
@@ -319,7 +319,7 @@ useHead({ title: '文章 · fanke 后台' })
         <el-button size="small" text @click="clearSel">取消</el-button>
       </div>
       <el-table ref="tableRef" :data="data.items" stripe row-key="id" class="posts-table" @selection-change="onSelChange">
-        <el-table-column type="selection" width="42" />
+        <el-table-column type="selection" width="48" align="center" />
         <el-table-column label="文章" min-width="300">
           <template #default="{ row: p }">
             <div class="post-cell">

@@ -119,6 +119,16 @@ func (c *Client) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error
 	return ChatResponse{}, fmt.Errorf("所有 AI 连接均失败: %s", strings.Join(errs, " | "))
 }
 
+// TestConnection 对单个 AI 连接发送极简探测请求验证模型是否可用。
+func (c *Client) TestConnection(ctx context.Context, conn repo.AIConnection) error {
+	_, err := c.chatWith(ctx, conn, ChatRequest{
+		Messages:    []Message{{Role: "user", Content: "hi"}},
+		MaxTokens:   32,
+		Temperature: 0,
+	})
+	return err
+}
+
 // chatWith 按 provider 分发到具体实现。
 func (c *Client) chatWith(ctx context.Context, conn repo.AIConnection, req ChatRequest) (ChatResponse, error) {
 	switch conn.Provider {

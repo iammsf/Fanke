@@ -227,6 +227,9 @@ func init() {
 | 媒体库 | `media.list` | 读媒体库文件列表(扫描类功能的基础) |
 | 网络 | `http.check_url` | 服务端探测 url 可达性(带 SSRF 白名单) |
 | 网络 | `link.unfurl` | 抓取外部链接公开资料用于生成信息卡(带 SSRF 防护与 15 分钟缓存) |
+| 统计 | `analytics.track` | 记录脱敏后的访客浏览与阅读参与事件(公开可调用，支持爬虫过滤、窗口去重、停留时长与阅读深度上报) |
+| 统计 | `analytics.report` | 查询访问统计概览、停留时长与阅读深度分布(支持单篇文章过滤)、每日趋势、热门文章、来源与设备分布 |
+| 统计 | `analytics.manage` | 管理访问统计数据(留存统计、过期清理、单篇重置/校准与全表清空) |
 | AI | `ai.chat` | 按后台配置的 AI 连接/分组调用对话,提示词与结果解析都在插件里 |
 | 通知 | `notify.send` | 让宿主在指定范围显示通知：全局通知、插件区域内提示、弹出式通知 |
 
@@ -511,10 +514,10 @@ await Fanke.callHook('notify.send', {
 | `store.dedup` | 10 |
 | `store.import` | 12 |
 | `store.export` | 20 |
-| `http.check_url` | 30 |
+| `http.check_url` / `link.unfurl` / `analytics.manage` | 30 |
 | `link.unfurl` | 30 |
-| `store.list` / `store.delete` / `media.list` / `notify.send` | 60 |
-| `store.save` / `store.get_batch` / `store.stats` | 120 |
+| `store.list` / `store.delete` / `media.list` / `notify.send` / `analytics.report` | 60 |
+| `store.save` / `store.get_batch` / `store.stats` / `analytics.track` | 120 |
 | `store.get` | 300 |
 | `ai.chat` | 20 |
 | 其它未列出的 hook | 60 |

@@ -82,7 +82,7 @@ func (a *App) Router() http.Handler {
 			r.Get("/ext/{slug}/assets/*", a.ServeExtensionAsset)
 			// index.html 里的 ./app.js、./init.js 等相对引用
 			r.Get("/ext/{slug}/{file}", a.ServeExtensionRootFile)
-			r.With(chimw.Throttle(60)).Post("/ext/{slug}/hook/{hook}", a.InvokeExtensionHookPublic)
+			r.With(chimw.Throttle(60), a.optionalBearer).Post("/ext/{slug}/hook/{hook}", a.InvokeExtensionHookPublic)
 
 			// 管理端
 			r.Group(func(r chi.Router) {
@@ -171,6 +171,7 @@ func (a *App) Router() http.Handler {
 				r.Post("/admin/ai-connections/group-delete", a.DeleteAIGroup)
 				r.Get("/admin/ai-connections/{id}", a.GetAIConnection)
 				r.Put("/admin/ai-connections/{id}", a.UpdateAIConnection)
+				r.Post("/admin/ai-connections/{id}/test", a.TestAIConnection)
 				r.Delete("/admin/ai-connections/{id}", a.DeleteAIConnection)
 				r.Post("/admin/ai-models", a.ListAIModels)
 				r.Post("/admin/ai-chat", a.ChatWithAI)

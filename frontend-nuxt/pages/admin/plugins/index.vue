@@ -254,6 +254,87 @@ const bulkEnabled = async (enabled: boolean) => {
   }
 }
 
+const bulkCheckUpdate = async () => {
+  if (!selected.value.size) return
+  const targets = items.value.filter((i) => selected.value.has(i.slug) && i.update_url)
+  const skipped = selected.value.size - targets.length
+  if (!targets.length) {
+    push('选中的插件均未配置更新源 (update_url)', false)
+    return
+  }
+  busy.value['bulk:check'] = true
+  let hasNew = 0
+  let latest = 0
+  let failed = 0
+  try {
+    await run(`批量检查更新 (0/${targets.length})…`, async () => {
+      for (const e of targets) {
+        busy.value[`u:${e.slug}`] = true
+        try {
+          const r = await api<ExtensionUpdateInfo>(`/admin/extensions/${e.slug}/check-update`, { method: 'POST' })
+          updates.value[e.slug] = r
+          if (r.has_update) hasNew++
+          else latest++
+        } catch {
+          updates.value[e.slug] = 'error'
+          failed++
+        } finally {
+          busy.value[`u:${e.slug}`] = false
+        }
+      }
+    })
+    const parts = [`有更新 ${hasNew} 个`, `已最新 ${latest} 个`]
+    if (failed) parts.push(`失败 ${failed} 个`)
+    if (skipped) parts.push(`无更新源 ${skipped} 个`)
+    push(`检查完成：${parts.join('，')}`, failed === 0)
+  } finally {
+    busy.value['bulk:check'] = false
+  }
+}
+
+const updatableSelected = computed(() =>
+  items.value.filter((i) => selected.value.has(i.slug) && upOf(i.slug)?.has_update),
+)
+
+const bulkUpdate = async () => {
+  const targets = updatableSelected.value
+  if (!targets.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确认更新选中的 ${targets.length} 个插件？插件数据表会保留，已启用状态不变。`,
+      '批量更新',
+      { type: 'warning', confirmButtonText: '批量更新', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  busy.value['bulk:update'] = true
+  let ok = 0
+  let failed = 0
+  try {
+    await run(`批量更新 (${targets.length})…`, async () => {
+      for (const e of targets) {
+        busy.value[`u:${e.slug}`] = true
+        try {
+          await api(`/admin/extensions/${e.slug}/update`, { method: 'POST' })
+          updates.value[e.slug] = 'error'
+          ok++
+        } catch {
+          failed++
+        } finally {
+          busy.value[`u:${e.slug}`] = false
+        }
+      }
+    })
+    push(`批量更新完成：成功 ${ok} 个${failed ? `，失败 ${failed} 个` : ''}`, failed === 0)
+    await load()
+    refreshPublic()
+    refreshContributions()
+  } finally {
+    busy.value['bulk:update'] = false
+  }
+}
+
 const bulkUninstall = async () => {
   if (!selected.value.size) return
   const slugs = Array.from(selected.value)
@@ -306,10 +387,20 @@ useHead({ title: '插件 · fanke 后台' })
       <p v-if="!items.length" class="muted">尚未安装任何插件。</p>
       <template v-else>
         <!-- 批量工具栏 -->
-        <div class="media-batch">
+        <div class="media-batch ext-batch">
           <el-checkbox class="batch-label" :model-value="allChecked" @change="toggleSelAll">全选</el-checkbox>
           <span v-if="selected.size" class="muted">已选 {{ selected.size }} 项</span>
           <template v-if="selected.size">
+            <el-button size="small" :disabled="busy['bulk:check']" @click="bulkCheckUpdate">检查更新</el-button>
+            <el-button
+              v-if="updatableSelected.length"
+              size="small"
+              type="primary"
+              :disabled="busy['bulk:update']"
+              @click="bulkUpdate"
+            >
+              批量更新 ({{ updatableSelected.length }})
+            </el-button>
             <el-button size="small" @click="bulkEnabled(true)">启用</el-button>
             <el-button size="small" @click="bulkEnabled(false)">停用</el-button>
             <el-button size="small" type="danger" @click="bulkUninstall">卸载</el-button>
@@ -319,31 +410,35 @@ useHead({ title: '插件 · fanke 后台' })
         <table class="ext-table">
           <thead>
             <tr>
-              <th style="width: 36px"></th>
-              <th style="width: 36px"></th>
+              <th class="col-check">
+                <el-checkbox :model-value="allChecked" aria-label="全选插件" @change="toggleSelAll" />
+              </th>
               <th>插件</th>
-              <th style="width: 160px">版本</th>
-              <th style="width: 100px">状态</th>
-              <th style="width: 340px">操作</th>
+              <th style="width: 150px">版本</th>
+              <th style="width: 96px">状态</th>
+              <th style="width: 320px">操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="e in items" :key="e.slug">
-              <td>
+              <td class="col-check">
                 <el-checkbox :model-value="selected.has(e.slug)" @change="toggleSel(e.slug)" />
               </td>
               <td>
-              <img
-                v-if="e.favico"
-                :src="`${apiBase}/ext/${e.slug}/assets/${e.favico}`"
-                alt=""
-                style="width: 24px; height: 24px; border-radius: 6px; object-fit: cover"
-              />
-            </td>
-            <td>
-              <NuxtLink :to="`/admin/plugins/${e.slug}`" class="ext-name">{{ e.name }}</NuxtLink>
-              <div class="muted" style="font-size: 12.5px">{{ e.description || '—' }}</div>
-            </td>
+                <div class="ext-main">
+                  <img
+                    v-if="e.favico"
+                    class="ext-ico"
+                    :src="`${apiBase}/ext/${e.slug}/assets/${e.favico}`"
+                    alt=""
+                  />
+                  <div v-else class="ext-ico ext-ico-placeholder">{{ e.name?.slice(0, 1) || 'P' }}</div>
+                  <div class="ext-meta">
+                    <NuxtLink :to="`/admin/plugins/${e.slug}`" class="ext-name">{{ e.name }}</NuxtLink>
+                    <div class="muted ext-desc">{{ e.description || '—' }}</div>
+                  </div>
+                </div>
+              </td>
             <td class="muted">
               <div class="ext-ver">
                 <span>v{{ e.version }}</span>
@@ -401,6 +496,9 @@ useHead({ title: '插件 · fanke 后台' })
 </template>
 
 <style scoped>
+.ext-batch {
+  padding-left: 12px;
+}
 .ext-table {
   width: 100%;
   border-collapse: collapse;
@@ -408,10 +506,51 @@ useHead({ title: '插件 · fanke 后台' })
 }
 .ext-table th,
 .ext-table td {
-  padding: 10px 8px;
+  padding: 12px 10px;
   text-align: left;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+}
+.ext-table .col-check {
+  width: 40px;
+  padding-left: 12px;
+  padding-right: 4px;
+}
+.ext-table .col-check :deep(.el-checkbox) {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  vertical-align: middle;
+}
+.ext-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ext-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.ext-ico-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 13px;
+}
+.ext-meta {
+  min-width: 0;
+  flex: 1;
+}
+.ext-desc {
+  font-size: 12.5px;
+  margin-top: 2px;
+  line-height: 1.5;
 }
 .ext-table th {
   font-weight: 600;

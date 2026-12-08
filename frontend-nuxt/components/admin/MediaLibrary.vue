@@ -23,6 +23,7 @@ if (import.meta.client && !contributionsLoaded.value) void refreshContributions(
 if (import.meta.client && !loaded.value) void refreshPublic()
 
 // pick 模式:根据网格容器可用宽高动态计算列数/行数,每页数量=列×行
+// manage 模式:根据容器宽度动态计算列数 manageCols,每页条数取列数整倍数,避免任意宽度下出现落单卡片
 // 用根 div 作为观测目标(始终渲染,不像 media-grid 那样在 loading 时被 v-if 移除)
 const rootRef = ref<HTMLElement>()
 // 初始值用窗口尺寸粗算,确保首次 load 能拿到 >0 的 PER 而不会被 PER===0 挡住
@@ -30,14 +31,17 @@ const initCols = Math.max(1, Math.floor((typeof window !== 'undefined' ? window.
 const initRows = Math.max(1, Math.floor((typeof window !== 'undefined' ? window.innerHeight * 0.7 : 700) / 204))
 const cols = ref(props.mode === 'pick' ? 0 : initCols)
 const rows = ref(props.mode === 'pick' ? 0 : initRows)
+const manageCols = ref(initCols)
 const cardW = ref(170)
 const cardH = ref(190)
 const updateGrid = () => {
   const el = rootRef.value
   if (!el) return
   const rect = el.getBoundingClientRect()
-  if (rect.width < 20 || rect.height < 20) return // 对话框未打开/无尺寸时跳过
+  if (rect.width < 20) return // 对话框未打开/无尺寸时跳过
   const gap = 14
+  manageCols.value = Math.max(1, Math.floor((rect.width + gap) / (180 + gap)))
+  if (rect.height < 20) return
   const cardMinW = 170
   const cardMinH = 190
   const paginationH = 52 // 底部分页器高度,需从可用高度中扣除
@@ -61,9 +65,9 @@ const scheduleGrid = () => {
 }
 onMounted(() => {
   if (import.meta.client) {
+    updateGrid()
     ro = new ResizeObserver(scheduleGrid)
     if (rootRef.value) ro.observe(rootRef.value)
-    scheduleGrid()
   }
 })
 onBeforeUnmount(() => {
@@ -71,7 +75,20 @@ onBeforeUnmount(() => {
   if (gridTimer) clearTimeout(gridTimer)
 })
 
-const PER = computed(() => (props.mode === 'pick' ? cols.value * rows.value : props.pageSize))
+const PER = computed(() => {
+  if (props.mode === 'pick') return cols.value * rows.value
+  const c = Math.max(1, manageCols.value)
+  const rowCount = Math.max(2, Math.round(props.pageSize / c))
+  return c * rowCount
+})
+
+const manageTailSpan = (idx: number, totalItems: number) => {
+  if (props.mode !== 'manage' || idx !== totalItems - 1) return undefined
+  const c = Math.max(1, manageCols.value)
+  const rem = totalItems % c
+  if (rem === 0) return undefined
+  return { gridColumn: `span ${c - rem + 1}` }
+}
 const page = ref(1)
 const data = ref<Page<MediaItem> | null>(null)
 const loading = ref(true)
@@ -419,8 +436,21 @@ const dropMissing = async () => {
         <el-button size="small" plain style="margin-left: auto" v-if="s3Storage && canSync" @click="openSync">同步 S3</el-button>
       </div>
 
-      <div :class="['media-grid', mode]" :style="mode === 'pick' ? { gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px`, justifyContent: 'center', alignContent: 'center' } : undefined">
-        <div v-for="m in data.items" :key="m.id" class="media-card card" :class="{ selected: selected.has(m.id) }">
+      <div
+        :class="['media-grid', mode]"
+        :style="
+          mode === 'pick'
+            ? { gridTemplateColumns: `repeat(${cols}, ${cardW}px)`, gridAutoRows: `${cardH}px`, justifyContent: 'center', alignContent: 'center' }
+            : { gridTemplateColumns: `repeat(${manageCols}, minmax(0, 1fr))` }
+        "
+      >
+        <div
+          v-for="(m, idx) in data.items"
+          :key="m.id"
+          class="media-card card"
+          :class="{ selected: selected.has(m.id) }"
+          :style="manageTailSpan(idx, data.items.length)"
+        >
           <div class="media-thumb" :style="{ position: 'relative' }">
             <el-checkbox
               v-if="mode === 'manage'"
@@ -444,7 +474,7 @@ const dropMissing = async () => {
             <div class="muted">{{ fmtBytes(m.size) }}{{ m.width && m.height ? ` · ${m.width}×${m.height}` : '' }}</div>
             <div class="muted">{{ fmtDateTime(m.created_at) }}</div>
           </template>
-          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap">
+          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: auto">
             <el-tag type="info" size="small" effect="light">{{ m.storage }}</el-tag>
             <el-button v-if="mode === 'pick'" size="small" @click="emit('pick', m)">选为封面</el-button>
             <template v-else>
@@ -501,7 +531,7 @@ const dropMissing = async () => {
             height="330"
             @selection-change="(rows: SyncObject[]) => (orphanPick = rows)"
           >
-            <el-table-column type="selection" width="42" />
+            <el-table-column type="selection" width="48" align="center" />
             <el-table-column prop="key" label="对象 key" min-width="250" show-overflow-tooltip />
             <el-table-column label="大小" width="92" align="right">
               <template #default="{ row }">{{ fmtBytes(row.size) }}</template>
@@ -543,7 +573,7 @@ const dropMissing = async () => {
             height="330"
             @selection-change="(rows: SyncRecord[]) => (missPick = rows)"
           >
-            <el-table-column type="selection" width="42" />
+            <el-table-column type="selection" width="48" align="center" />
             <el-table-column prop="id" label="#" width="68" />
             <el-table-column prop="filename" label="文件名" min-width="160" show-overflow-tooltip />
             <el-table-column prop="key" label="对象 key(桶内已不存在)" min-width="230" show-overflow-tooltip />

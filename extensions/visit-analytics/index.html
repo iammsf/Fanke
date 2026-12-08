@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>访问统计</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --surface: #171a21;
+    --surface-2: #1f242e;
+    --border: #2a303c;
+    --text: #eceff4;
+    --muted: #8b95a5;
+    --primary: #5b8cff;
+    --accent: #36c98e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px;
+    font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 19px; margin: 0; }
+  .sub { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; }
+  .tabs { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .tab {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 6px 14px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .tab.active { background: var(--primary); color: #fff; font-weight: 600; }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  .grid-4 .card, .grid-2 .card { margin-bottom: 0; }
+  .k-label { font-size: 12.5px; color: var(--muted); }
+  .k-val { font-size: 24px; font-weight: 700; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .k-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  h2 { font-size: 14.5px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+  .legend { font-size: 12px; color: var(--muted); font-weight: 400; display: flex; gap: 12px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 4px; }
+  .chart-wrap { width: 100%; overflow: hidden; }
+  .chart-wrap svg { width: 100%; height: 210px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .title-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev-bar { display: flex; flex-direction: column; gap: 10px; }
+  .dev-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .dev-name { width: 64px; color: var(--muted); }
+  .dev-track { flex: 1; height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .dev-fill { height: 100%; background: var(--primary); border-radius: 99px; }
+  .dev-num { width: 96px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+  .cfg-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .cfg-row label { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text); }
+  input[type="number"] {
+    width: 84px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+  }
+  button.primary {
+    border: 0;
+    background: var(--primary);
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.primary:disabled { opacity: 0.55; cursor: default; }
+  button.sec {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 4px 10px;
+    border-radius: 7px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.sec:hover { border-color: var(--primary); color: var(--primary); }
+  button.danger {
+    border: 1px solid rgba(224, 92, 92, 0.45);
+    background: rgba(224, 92, 92, 0.12);
+    color: #f07b7b;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  button.danger.sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+  textarea {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    resize: vertical;
+  }
+  .cfg-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 12px 0;
+  }
+  .cfg-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .act-btns { display: inline-flex; gap: 6px; justify-content: flex-end; }
+  .eng-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .eng-kpi {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .eng-kpi .k-val { font-size: 18px; margin: 2px 0; }
+  .eng-scope { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+  .eng-scope-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(79, 134, 247, 0.14);
+    color: var(--primary);
+    font-size: 12px;
+  }
+  .bucket-title { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  @media (max-width: 768px) {
+    .grid-4, .eng-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2, .cfg-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>访问统计仪表盘</h1>
+      <p class="sub">隐私友好：仅存单向哈希（不存明文 IP），自动过滤爬虫与预加载请求。</p>
+    </div>
+    <div class="tabs" id="rangeTabs">
+      <button type="button" class="tab" data-days="7">近 7 天</button>
+      <button type="button" class="tab active" data-days="14">近 14 天</button>
+      <button type="button" class="tab" data-days="30">近 30 天</button>
+    </div>
+  </div>
+
+  <div class="grid-4">
+    <div class="card">
+      <div class="k-label">今日 PV / UV</div>
+      <div class="k-val" id="todayVal">–</div>
+      <div class="k-sub" id="yesterdayVal">昨日 –</div>
+    </div>
+    <div class="card">
+      <div class="k-label">周期 PV</div>
+      <div class="k-val" id="periodPv">–</div>
+      <div class="k-sub" id="periodDays">近 14 天浏览量</div>
+    </div>
+    <div class="card">
+      <div class="k-label">周期 UV</div>
+      <div class="k-val" id="periodUv">–</div>
+      <div class="k-sub">独立访客数</div>
+    </div>
+    <div class="card">
+      <div class="k-label">累计总 PV / UV</div>
+      <div class="k-val" id="totalVal">–</div>
+      <div class="k-sub">建站以来</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>每日访问趋势</span>
+      <span class="legend">
+        <span><i class="dot" style="background: var(--primary)"></i>PV</span>
+        <span><i class="dot" style="background: var(--accent)"></i>UV</span>
+      </span>
+    </h2>
+    <div class="chart-wrap" id="trendChart"></div>
+  </div>
+
+  <div class="card" id="engagementCard">
+    <h2>
+      <span>停留时长与阅读深度分布</span>
+      <span class="eng-scope">
+        <span class="eng-scope-tag" id="engScopeTag">全站视图</span>
+        <button type="button" class="sec" id="resetScopeBtn" style="display: none">返回全站视图</button>
+      </span>
+    </h2>
+    <div class="eng-kpis">
+      <div class="eng-kpi">
+        <div class="k-label">平均停留时长</div>
+        <div class="k-val" id="avgDurationVal">–</div>
+      </div>
+      <div class="eng-kpi">
+        <div class="k-label">平均阅读深度</div>
+        <div class="k-val" id="avgScrollVal">–</div>
+      </div>
+      <div class="eng-kpi">
+        <div class="k-label">完读率（≥75%）</div>
+        <div class="k-val" id="completionRateVal">–</div>
+      </div>
+      <div class="eng-kpi">
+        <div class="k-label">有效会话样本</div>
+        <div class="k-val" id="sampledCountVal">–</div>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-bottom: 0">
+      <div>
+        <div class="bucket-title">停留时长分布</div>
+        <div class="dev-bar" id="durationBucketsBox"><span class="muted">加载中…</span></div>
+      </div>
+      <div>
+        <div class="bucket-title">阅读深度分布</div>
+        <div class="dev-bar" id="scrollBucketsBox"><span class="muted">加载中…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2>热门文章 Top 15</h2>
+      <table>
+        <thead><tr><th>文章</th><th class="num">PV</th><th class="num">UV</th><th class="num">操作</th></tr></thead>
+        <tbody id="topPostsBody"><tr><td colspan="4" class="muted">加载中…</td></tr></tbody>
+      </table>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <div class="card" style="margin-bottom: 0">
+        <h2>来源域名 Top 10</h2>
+        <table>
+          <thead><tr><th>来源</th><th class="num">PV</th><th class="num">UV</th></tr></thead>
+          <tbody id="referrersBody"><tr><td colspan="3" class="muted">加载中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-bottom: 0">
+        <h2>设备分布</h2>
+        <div class="dev-bar" id="devicesBox"><span class="muted">加载中…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>数据留存与清理</h2>
+    <div class="cfg-row" style="margin-bottom: 12px">
+      <span class="muted" id="retentionStats">统计加载中…</span>
+    </div>
+    <div class="cfg-row">
+      <label>留存天数（0=永久）：<input type="number" id="retentionInput" min="0" max="3650" value="90" /></label>
+      <button type="button" class="sec" id="purgeExpiredBtn">立即清理过期记录</button>
+      <button type="button" class="danger" id="resetAllBtn">清空全部统计</button>
+      <span class="muted" id="manageMsg"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>过滤与采集设置</h2>
+    <div class="cfg-row">
+      <label>去重窗口（分钟）：<input type="number" id="dedupInput" min="1" max="1440" value="30" /></label>
+      <label><input type="checkbox" id="filterBotsChk" checked /> 剔除爬虫访问</label>
+      <label><input type="checkbox" id="ignoreAdminChk" /> 忽略管理员自身访问</label>
+    </div>
+    <div class="cfg-grid">
+      <div class="cfg-field">
+        <span>排除 IP / CIDR（每行或逗号分隔）</span>
+        <textarea id="excludedIpsInput" rows="3" placeholder="192.168.0.0/16&#10;127.0.0.1"></textarea>
+      </div>
+      <div class="cfg-field">
+        <span>排除域名（支持 *.domain）</span>
+        <textarea id="excludedDomainsInput" rows="3" placeholder="*.local&#10;preview.example.com"></textarea>
+      </div>
+      <div class="cfg-field">
+        <span>排除路径前缀</span>
+        <textarea id="excludedPathsInput" rows="3" placeholder="/setup&#10;/preview"></textarea>
+      </div>
+    </div>
+    <div class="cfg-row">
+      <button type="button" class="primary" id="saveCfgBtn">保存设置</button>
+      <button type="button" id="addCurrentIpBtn" class="hidden">排除当前 IP</button>
+      <span class="muted" id="currentIpText"></span>
+      <span class="muted" id="cfgMsg"></span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

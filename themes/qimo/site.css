@@ -240,9 +240,9 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
   font-variant-numeric: tabular-nums;
 }
 
-/* 桌面端第 1 篇：7fr : 5fr 非对称头条展区 */
+/* 桌面端仅第 1 页第 1 篇：7fr : 5fr 非对称头条展区 */
 @media (min-width: 769px) {
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: 7fr 5fr;
@@ -253,12 +253,12 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     overflow: hidden;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child.no-cover {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child.no-cover {
     grid-template-columns: 1fr;
     padding: 32px 36px;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .cover-link {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child .cover-link {
     aspect-ratio: 16 / 10;
     height: 100%;
     border-radius: 0;
@@ -266,12 +266,12 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     border-right: 1px solid var(--border);
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .mask {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child .mask {
     padding: 30px 34px;
     justify-content: center;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .mask::before {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child .mask::before {
     content: "LATEST / 最新刊";
     display: inline-block;
     font-size: 11.5px;
@@ -281,20 +281,20 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     margin-bottom: 12px;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .m-title {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child .m-title {
     font-size: clamp(1.5rem, 2.4vw, 1.9rem);
     line-height: 1.32;
     margin-bottom: 14px;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .m-summary {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child .m-summary {
     font-size: 15px;
     line-height: 1.75;
     -webkit-line-clamp: 3;
     margin-bottom: 18px;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:first-child .mask::after {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:first-child .mask::after {
     content: "阅读全文 →";
     display: inline-block;
     align-self: flex-start;
@@ -306,8 +306,9 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     padding-bottom: 2px;
   }
 
-  /* 落单尾卡横跨兜底：除头条外剩余奇数篇时，最后一张卡片横跨 2 列消除右侧空洞 */
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child {
+  /* 落单尾卡横跨兜底：第 1 页除头条外剩余奇数篇，或第 2+ 页总数为奇数篇时，最后一张横跨 2 列消除空位 */
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:not(:first-child):nth-child(even):last-child,
+  html[data-site-theme='qimo'] .post-grid:not([data-page='1']) > article.post-card.card:nth-child(odd):last-child {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: 5fr 7fr;
@@ -315,17 +316,20 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     align-items: stretch;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child.no-cover {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:not(:first-child):nth-child(even):last-child.no-cover,
+  html[data-site-theme='qimo'] .post-grid:not([data-page='1']) > article.post-card.card:nth-child(odd):last-child.no-cover {
     grid-template-columns: 1fr;
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child .cover-link {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:not(:first-child):nth-child(even):last-child .cover-link,
+  html[data-site-theme='qimo'] .post-grid:not([data-page='1']) > article.post-card.card:nth-child(odd):last-child .cover-link {
     height: 100%;
     border-bottom: none;
     border-right: 1px solid var(--border);
   }
 
-  html[data-site-theme='qimo'] .post-grid > article.post-card.card:not(:first-child):nth-child(even):last-child .mask {
+  html[data-site-theme='qimo'] .post-grid[data-page='1'] > article.post-card.card:not(:first-child):nth-child(even):last-child .mask,
+  html[data-site-theme='qimo'] .post-grid:not([data-page='1']) > article.post-card.card:nth-child(odd):last-child .mask {
     padding: 26px 30px;
     justify-content: center;
   }

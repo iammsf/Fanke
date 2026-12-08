@@ -157,7 +157,7 @@ useHead({ title: '评论 · fanke 后台' })
     <p v-else-if="!data?.items.length" class="muted">这个分类下暂时没有评论。</p>
     <template v-else>
       <!-- 批量工具栏 -->
-      <div class="media-batch">
+      <div class="media-batch" style="padding-left: 23px">
         <el-checkbox class="batch-label" :model-value="allChecked" @change="toggleAll">全选(本页)</el-checkbox>
         <span v-if="selected.size" class="muted">已选 {{ selected.size }} 项</span>
         <template v-if="selected.size">

@@ -125,19 +125,34 @@ const existingModels = computed(() => new Set(
   connections.value.filter(c => c.group_name === batchForm.group.trim()).map(c => c.model),
 ))
 
+const prefillBatchCred = () => {
+  if (!savedCred.value) return
+  batchForm.provider = savedCred.value.provider || 'openai'
+  batchForm.api_url = savedCred.value.api_url || ''
+}
+
 const openBatch = (group?: string) => {
+  const g = group || selection.group || groupNames.value[0] || ''
   Object.assign(batchForm, {
-    group: group || selection.group || groupNames.value[0] || '',
+    group: g,
     provider: 'openai',
     api_url: '',
     api_key: '',
     enabled: true,
   })
   useSavedCred.value = !!savedCred.value
+  prefillBatchCred()
   modelOptions.value = []
   modelKeyword.value = ''
   batchVisible.value = true
 }
+
+watch(useSavedCred, (reuse) => {
+  if (!reuse && !batchForm.api_url.trim()) prefillBatchCred()
+})
+watch(() => batchForm.group, () => {
+  if (savedCred.value && !batchForm.api_url.trim()) prefillBatchCred()
+})
 
 const fetchModels = async () => {
   const reuse = useSavedCred.value && !!savedCred.value
@@ -408,12 +423,195 @@ const remove = async (item: AIConnection) => {
 }
 
 const toggle = async (item: AIConnection) => {
-  const enabled = !item.enabled
+  const enabled = item.enabled
   try {
     await api(`/admin/ai-connections/${item.id}`, { method: 'PUT', body: JSON.stringify({ enabled }) })
-    item.enabled = enabled
+    push(enabled ? '已启用' : '已停用', true)
   } catch (e: any) {
+    item.enabled = !enabled
     push(e.message || '状态更新失败', false)
+  }
+}
+
+// ---------- 分组内模型批量管理 ----------
+const groupSelected = ref<Record<string, AIConnection[]>>({})
+const batchWeightMap = ref<Record<string, number>>({})
+const groupTableRefs = ref<Record<string, any>>({})
+const setGroupTableRef = (groupName: string, el: any) => {
+  if (el) groupTableRefs.value[groupName] = el
+}
+const onGroupSelectionChange = (groupName: string, rows: AIConnection[]) => {
+  groupSelected.value[groupName] = rows || []
+}
+const clearGroupSelection = (groupName: string) => {
+  groupSelected.value[groupName] = []
+  groupTableRefs.value[groupName]?.clearSelection?.()
+}
+
+const bulkToggleModels = async (groupName: string, enabled: boolean) => {
+  const targets = groupSelected.value[groupName] || []
+  if (!targets.length) return
+  try {
+    await run(enabled ? `批量启用 (${targets.length})…` : `批量停用 (${targets.length})…`, async () => {
+      await Promise.all(
+        targets.map((item) =>
+          api(`/admin/ai-connections/${item.id}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+        ),
+      )
+    })
+    push(`已${enabled ? '启用' : '停用'} ${targets.length} 个模型`, true)
+    clearGroupSelection(groupName)
+    await load()
+  } catch (e: any) {
+    push(e.message || '批量更新状态失败', false)
+  }
+}
+
+const bulkUpdateWeight = async (groupName: string) => {
+  const targets = groupSelected.value[groupName] || []
+  if (!targets.length) return
+  const w = Math.max(1, Math.round(Number(batchWeightMap.value[groupName] || 1)))
+  try {
+    await run(`批量设置权重 (${targets.length})…`, async () => {
+      await Promise.all(
+        targets.map((item) =>
+          api(`/admin/ai-connections/${item.id}`, { method: 'PUT', body: JSON.stringify({ weight: w }) }),
+        ),
+      )
+    })
+    push(`已将 ${targets.length} 个模型权重设为 ${w}`, true)
+    await load()
+  } catch (e: any) {
+    push(e.message || '批量修改权重失败', false)
+  }
+}
+
+const bulkDeleteModels = async (groupName: string) => {
+  const targets = groupSelected.value[groupName] || []
+  if (!targets.length) return
+  try {
+    await ElMessageBox.confirm(`确认删除选中的 ${targets.length} 个模型？`, '批量删除模型', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await run(`批量删除 (${targets.length})…`, async () => {
+      await Promise.all(targets.map((item) => api(`/admin/ai-connections/${item.id}`, { method: 'DELETE' })))
+    })
+    push(`已删除 ${targets.length} 个模型`, true)
+    clearGroupSelection(groupName)
+    await load()
+  } catch (e: any) {
+    push(e.message || '批量删除失败', false)
+  }
+}
+
+// 批量更新凭据(端点自动带入原值,只需修改 Key 或需要改动的字段)
+const credVisible = ref(false)
+const credTargetLabel = ref('')
+const credTargetIds = ref<number[]>([])
+const credForm = reactive({
+  provider: 'openai' as 'openai' | 'claude',
+  api_url: '',
+  api_key: '',
+})
+
+const openBulkCred = (groupName: string, items: AIConnection[], onlySelected = false) => {
+  const picked = onlySelected ? (groupSelected.value[groupName] || []) : items
+  if (!picked.length) return
+  const sample = picked[0]
+  credTargetIds.value = picked.map((i) => i.id)
+  credTargetLabel.value = `${groupName}（${picked.length} 个模型）`
+  credForm.provider = sample.provider
+  credForm.api_url = sample.api_url
+  credForm.api_key = ''
+  credVisible.value = true
+}
+
+const saveBulkCred = async () => {
+  if (!credTargetIds.value.length) return
+  if (!credForm.api_url.trim()) {
+    push('API 地址不能为空', false)
+    return
+  }
+  const payload: Record<string, any> = {
+    provider: credForm.provider,
+    api_url: credForm.api_url.trim(),
+  }
+  if (credForm.api_key.trim()) payload.api_key = credForm.api_key.trim()
+  try {
+    await run(`更新凭据 (${credTargetIds.value.length})…`, async () => {
+      await Promise.all(
+        credTargetIds.value.map((id) =>
+          api(`/admin/ai-connections/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+        ),
+      )
+    })
+    push(`已更新 ${credTargetIds.value.length} 个模型的凭据`, true)
+    credVisible.value = false
+    await load()
+  } catch (e: any) {
+    push(e.message || '批量更新凭据失败', false)
+  }
+}
+
+// ---------- 一键检查模型可用性 ----------
+interface ModelTestState {
+  state: 'testing' | 'ok' | 'fail'
+  latency_ms?: number
+  error?: string
+}
+const testStatus = ref<Record<number, ModelTestState>>({})
+const testingGroup = ref<Record<string, boolean>>({})
+
+const testSingleModel = async (item: AIConnection): Promise<ModelTestState> => {
+  testStatus.value[item.id] = { state: 'testing' }
+  try {
+    const res = await api<{ ok: boolean; latency_ms?: number; error?: string }>(`/admin/ai-connections/${item.id}/test`, {
+      method: 'POST',
+    })
+    const st: ModelTestState = res.ok
+      ? { state: 'ok', latency_ms: res.latency_ms ?? 0 }
+      : { state: 'fail', latency_ms: res.latency_ms ?? 0, error: res.error || '不可用' }
+    testStatus.value[item.id] = st
+    return st
+  } catch (e: any) {
+    const st: ModelTestState = { state: 'fail', error: e?.message || '检测失败' }
+    testStatus.value[item.id] = st
+    return st
+  }
+}
+
+const testOne = async (item: AIConnection) => {
+  const st = await testSingleModel(item)
+  if (st.state === 'ok') push(`${item.model} 可用（${st.latency_ms}ms）`, true)
+  else push(`${item.model} 不可用：${st.error}`, false)
+}
+
+const bulkTestModels = async (groupName: string, targets: AIConnection[]) => {
+  if (!targets.length || testingGroup.value[groupName]) return
+  testingGroup.value[groupName] = true
+  let okCount = 0
+  let failCount = 0
+  let cursor = 0
+  const concurrency = Math.min(3, targets.length)
+  try {
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (cursor < targets.length) {
+        const idx = cursor++
+        const res = await testSingleModel(targets[idx])
+        if (res.state === 'ok') okCount++
+        else failCount++
+      }
+    })
+    await Promise.all(workers)
+    push(`「${groupName}」检测完成：可用 ${okCount} 个，不可用 ${failCount} 个`, failCount === 0)
+  } finally {
+    testingGroup.value[groupName] = false
   }
 }
 
@@ -477,6 +675,8 @@ useHead({ title: 'AI 连接 · fanke 后台' })
           <div class="toolbar-actions">
             <el-button size="small" @click="selection.group = g.name; selection.model = ''">设为当前分组</el-button>
             <el-button size="small" @click="openBatch(g.name)">添加模型</el-button>
+            <el-button v-if="g.items.length" size="small" :loading="testingGroup[g.name]" @click="bulkTestModels(g.name, g.items)">检查可用性</el-button>
+            <el-button v-if="g.items.length" size="small" @click="openBulkCred(g.name, g.items, false)">更新全组凭据</el-button>
             <el-button size="small" @click="openRename(g.name)">重命名</el-button>
             <el-button size="small" type="danger" plain @click="openDeleteGroup(g.name)">
               <el-icon><Delete /></el-icon>删除分组
@@ -484,12 +684,61 @@ useHead({ title: 'AI 连接 · fanke 后台' })
           </div>
         </div>
 
+        <div v-if="(groupSelected[g.name] || []).length" class="group-batch">
+          <span class="muted">已选 {{ groupSelected[g.name].length }} 个模型</span>
+          <el-button size="small" @click="bulkToggleModels(g.name, true)">批量启用</el-button>
+          <el-button size="small" @click="bulkToggleModels(g.name, false)">批量停用</el-button>
+          <el-button size="small" :loading="testingGroup[g.name]" @click="bulkTestModels(g.name, groupSelected[g.name])">检查可用性</el-button>
+          <div class="batch-weight">
+            <el-input-number
+              v-model="batchWeightMap[g.name]"
+              :min="1"
+              :precision="0"
+              size="small"
+              placeholder="权重"
+              controls-position="right"
+              style="width: 92px"
+            />
+            <el-button size="small" @click="bulkUpdateWeight(g.name)">改权重</el-button>
+          </div>
+          <el-button size="small" @click="openBulkCred(g.name, g.items, true)">更新凭据</el-button>
+          <el-button size="small" type="danger" plain @click="bulkDeleteModels(g.name)">批量删除</el-button>
+          <el-button size="small" text @click="clearGroupSelection(g.name)">取消</el-button>
+        </div>
+
         <el-empty v-if="!g.items.length" description="该分组暂无模型，点击「添加模型」批量导入" :image-size="70" />
-        <el-table v-else :data="g.items" stripe>
-          <el-table-column label="模型" min-width="200">
+        <el-table
+          v-else
+          :ref="(el) => setGroupTableRef(g.name, el)"
+          :data="g.items"
+          row-key="id"
+          stripe
+          @selection-change="(rows: AIConnection[]) => onGroupSelectionChange(g.name, rows)"
+        >
+          <el-table-column type="selection" width="48" align="center" />
+          <el-table-column label="模型" min-width="220">
             <template #default="{ row }">
               <span>{{ row.model }}</span>
               <el-tag v-if="selection.group === g.name && selection.model === row.model" size="small" style="margin-left: 8px">指定中</el-tag>
+              <el-tag
+                v-if="testStatus[row.id]?.state === 'testing'"
+                size="small"
+                type="info"
+                style="margin-left: 8px"
+              >检测中…</el-tag>
+              <el-tag
+                v-else-if="testStatus[row.id]?.state === 'ok'"
+                size="small"
+                type="success"
+                style="margin-left: 8px"
+              >可用 · {{ testStatus[row.id].latency_ms }}ms</el-tag>
+              <el-tag
+                v-else-if="testStatus[row.id]?.state === 'fail'"
+                size="small"
+                type="danger"
+                style="margin-left: 8px"
+                :title="testStatus[row.id].error"
+              >不可用</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="Provider" width="110">
@@ -513,10 +762,13 @@ useHead({ title: 'AI 连接 · fanke 后台' })
           <el-table-column label="启用" width="90">
             <template #default="{ row }"><el-switch v-model="row.enabled" @change="toggle(row)" /></template>
           </el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
+          <el-table-column label="操作" width="190" fixed="right" align="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="remove(row)">删除</el-button>
+              <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px">
+                <el-button link type="info" :disabled="testStatus[row.id]?.state === 'testing'" @click="testOne(row)">测试</el-button>
+                <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+                <el-button link type="danger" @click="remove(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -634,6 +886,28 @@ useHead({ title: 'AI 连接 · fanke 后台' })
       </template>
     </el-dialog>
 
+    <!-- 批量更新凭据 -->
+    <el-dialog v-model="credVisible" :title="`批量更新凭据 · ${credTargetLabel}`" width="min(520px, calc(100vw - 32px))" destroy-on-close>
+      <el-form label-position="top" @submit.prevent="saveBulkCred">
+        <el-form-item label="Provider" required>
+          <el-select v-model="credForm.provider" style="width: 100%">
+            <el-option label="OpenAI" value="openai" />
+            <el-option label="Claude" value="claude" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="API 地址（已保留原端点）" required>
+          <el-input v-model="credForm.api_url" placeholder="https://api.openai.com/v1" />
+        </el-form-item>
+        <el-form-item label="新的 API Key（留空则保留原 Key）">
+          <el-input v-model="credForm.api_key" type="password" show-password autocomplete="new-password" placeholder="只换 Key 时直接填这里，端点无需重填" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="credVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveBulkCred">保存更新</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 新建分组 -->
     <el-dialog v-model="groupVisible" title="新建分组" width="min(440px, calc(100vw - 32px))" destroy-on-close>
       <el-form label-position="top" @submit.prevent="createGroup">
@@ -702,6 +976,19 @@ useHead({ title: 'AI 连接 · fanke 后台' })
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .toolbar-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .group-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.group-batch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: var(--surface-2, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
+  font-size: 13px;
+}
+.batch-weight { display: inline-flex; align-items: center; gap: 6px; }
 .selection-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .fetch-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .model-picker { max-height: 300px; overflow: auto; border: 1px solid var(--el-border-color, #dcdfe6); border-radius: 8px; padding: 8px; }
