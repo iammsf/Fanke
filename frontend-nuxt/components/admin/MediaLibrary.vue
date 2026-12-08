@@ -82,13 +82,7 @@ const PER = computed(() => {
   return c * rowCount
 })
 
-const manageTailSpan = (idx: number, totalItems: number) => {
-  if (props.mode !== 'manage' || idx !== totalItems - 1) return undefined
-  const c = Math.max(1, manageCols.value)
-  const rem = totalItems % c
-  if (rem === 0) return undefined
-  return { gridColumn: `span ${c - rem + 1}` }
-}
+const manageTailSpan = (_idx: number, _totalItems: number) => undefined
 const page = ref(1)
 const data = ref<Page<MediaItem> | null>(null)
 const loading = ref(true)
