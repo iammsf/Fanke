@@ -150,6 +150,7 @@ func (a *App) applyCoreUpdate(ctx context.Context, m *updateManifest) (map[strin
 	if err := replaceWebRoot(filepath.Join(unpack, "web"), webRoot); err != nil {
 		return nil, fmt.Errorf("更新前端失败: %w", err)
 	}
+	a.SyncWebmasterFiles(ctx)
 	return map[string]any{
 		"ok": true, "from": current, "to": latest, "restarting": true,
 	}, nil

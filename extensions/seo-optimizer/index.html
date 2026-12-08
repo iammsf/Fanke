@@ -49,6 +49,7 @@
     margin-bottom: 14px;
   }
   .card:last-child { margin-bottom: 0; }
+  .card-desc { color: var(--text-muted); font-size: 13px; margin: -6px 0 14px; }
   .setting-group { display: grid; gap: 10px; }
   .setting-item {
     display: grid;
@@ -59,6 +60,10 @@
     background: var(--surface-1);
     border: 1px solid var(--surface-3);
     border-radius: 9px;
+  }
+  .setting-item.stack {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
   .setting-label { display: flex; flex-direction: column; gap: 2px; }
   .setting-label strong { font-weight: 500; }
@@ -73,11 +78,109 @@
     font: inherit;
     text-align: center;
   }
-  input[type="number"]:focus { outline: none; border-color: var(--accent); }
+  input[type="text"] {
+    width: 100%;
+    padding: 7px 11px;
+    background: #ffffff;
+    border: 1px solid var(--surface-4);
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    font-size: 13.5px;
+  }
+  input[type="number"]:focus, input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .input-row input[type="text"] { flex: 1; min-width: 0; }
+  .toggle-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-switch input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .wm-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    background: var(--surface-1);
+    border: 1px solid var(--surface-3);
+    border-radius: 9px;
+  }
+  .wm-sitemap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .wm-sitemap code {
+    padding: 2px 8px;
+    background: #ffffff;
+    border: 1px solid var(--surface-3);
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    word-break: break-all;
+  }
+  .wm-links { display: flex; gap: 8px; flex-wrap: wrap; }
+  .link-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--surface-4);
+    background: #ffffff;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 12.5px;
+    transition: all 0.18s;
+  }
+  .link-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .wm-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: var(--surface-1);
+    border: 1px solid var(--surface-3);
+    color: var(--text-muted);
+  }
+  .badge.ok { border-color: #bbf7d0; background: #f0fdf4; color: var(--ok); }
+  .badge.warn { border-color: #fde68a; background: #fffbeb; color: var(--warn); }
+  .badge.err { border-color: #fecaca; background: #fef2f2; color: var(--danger); }
+  .wm-meta-tip {
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    line-height: 1.55;
+  }
   .actions {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    align-items: center;
     margin-top: 16px;
     padding-top: 14px;
     border-top: 1px solid var(--surface-3);
@@ -93,6 +196,7 @@
     cursor: pointer;
     transition: all 0.18s;
   }
+  button.sm { padding: 5px 10px; font-size: 12.5px; }
   button:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 500; }
   button.primary:hover { opacity: 0.92; color: #ffffff; background: var(--accent); }
@@ -218,7 +322,7 @@
   .ai-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
   .empty-tip { color: var(--text-muted); font-size: 0.8125rem; padding: 0.5rem 0; }
   .changelog { list-style: none; display: flex; flex-direction: column; gap: 0.75rem; margin: 0; }
-  .changelog li { border-left: 2px solid var(--border); padding-left: 0.75rem; }
+  .changelog li { border-left: 2px solid var(--surface-3); padding-left: 0.75rem; }
   .changelog li strong { font-size: 0.9375rem; }
   .changelog li small { margin-left: 0.5rem; color: var(--text-muted); font-size: 0.8125rem; }
   .changelog li p { margin: 0.25rem 0 0; color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; }
@@ -230,43 +334,150 @@
 <!-- 配置视图(插件详情页) -->
 <div id="settingsView">
   <h1>SEO 优化器</h1>
-  <p class="subtitle">配置编辑器 SEO 检查规则。AI 标题、摘要建议需手动确认后才写入编辑器；正文建议仅供参考。</p>
+  <p class="subtitle">一站式管理搜索引擎收录（Google Search Console / 必应站长工具 / IndexNow）与文章编辑器 SEO 辅助功能，各模块均独立可控、互不干扰。</p>
 
+  <!-- 站长工具接入卡片 -->
   <div class="card">
-    <h2>标题规则</h2>
+    <h2>搜索引擎站长接入（GSC / 必应 / IndexNow）</h2>
+    <p class="card-desc">直接粘贴站长平台给的文件名、验证码或整段 &lt;meta&gt; / XML，系统自动识别并同步验证文件到站点根目录，无需手改 Nginx。</p>
+
+    <div class="wm-top-bar">
+      <div class="wm-sitemap">
+        <span>站点 Sitemap：</span>
+        <code id="sitemapUrlCode">/sitemap.xml</code>
+        <button type="button" class="sm" id="copySitemapBtn">复制</button>
+      </div>
+      <div class="wm-links">
+        <a class="link-btn" href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer">打开 Google GSC ↗</a>
+        <a class="link-btn" href="https://www.bing.com/webmasters" target="_blank" rel="noopener noreferrer">打开必应站长工具 ↗</a>
+      </div>
+    </div>
+
+    <div class="setting-group">
+      <div class="setting-item stack">
+        <div class="setting-label">
+          <strong>Google Search Console — HTML 验证文件（推荐，静态 SPA 最稳）</strong>
+          <small>粘贴 Google 下载的文件名（如 <code>google1234567890abcdef.html</code>）或文件内容，保存后自动生成 <code>/googlexxxx.html</code></small>
+        </div>
+        <input type="text" id="googleFileInput" placeholder="例如：google1234567890abcdef.html 或 google-site-verification: google..." />
+      </div>
+
+      <div class="setting-item stack">
+        <div class="setting-label">
+          <strong>Google Search Console — HTML Meta 标签（可选）</strong>
+          <small>可直接粘贴整段 <code>&lt;meta name="google-site-verification" content="..." /&gt;</code> 或纯验证码；若页面已有自定义同名标签则不会覆盖</small>
+        </div>
+        <input type="text" id="googleMetaInput" placeholder="例如：<meta name=&quot;google-site-verification&quot; content=&quot;...&quot; />" />
+      </div>
+
+      <div class="setting-item stack">
+        <div class="setting-label">
+          <strong>必应站长工具（Bing Webmaster Tools）验证码</strong>
+          <small>一次填写同时生效 <code>/BingSiteAuth.xml</code> 文件验证与 <code>&lt;meta name="msvalidate.01"&gt;</code>；可直接粘贴 32 位验证码、meta 标签或 XML 内容</small>
+        </div>
+        <input type="text" id="bingCodeInput" placeholder="例如：0123456789ABCDEF0123456789ABCDEF 或整段 BingSiteAuth.xml" />
+      </div>
+
+      <div class="setting-item stack">
+        <div class="setting-label">
+          <strong>Bing IndexNow 主动推送 Key（支持必应 / Yandex / Naver 秒级收录）</strong>
+          <small>点击「随机生成」并保存，系统自动在站点根目录提供 <code>/&lt;key&gt;.txt</code> 校验文件</small>
+        </div>
+        <div class="input-row">
+          <input type="text" id="indexNowKeyInput" placeholder="8-128 位字母、数字或连字符，点击右侧一键生成" />
+          <button type="button" id="genIndexNowBtn">随机生成</button>
+        </div>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-label">
+          <strong>发布 / 更新公开文章时自动推送给必应（IndexNow）</strong>
+          <small>后台异步推送，不阻塞保存；要求服务端环境变量已配置 <code>SITE_URL</code></small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="indexNowAutoChk" />
+        </label>
+      </div>
+    </div>
+
+    <div class="wm-badges" id="wmBadges"></div>
+    <div class="wm-meta-tip" id="wmStatusTip">正在读取站长配置…</div>
+
+    <div class="actions">
+      <button type="button" class="primary" id="saveWmBtn">保存站长配置</button>
+      <button type="button" id="pushIndexNowBtn">立即推送已发布文章到 IndexNow</button>
+      <button type="button" id="checkWmBtn">检测验证文件与 Sitemap</button>
+    </div>
+  </div>
+
+  <!-- 编辑器功能独立开关 -->
+  <div class="card">
+    <h2>文章编辑器功能开关</h2>
+    <p class="card-desc">以下开关仅控制文章编辑器内的辅助模块。即使全部关闭，上方的站长工具（GSC / 必应验证 / IndexNow）仍独立正常运行。</p>
     <div class="setting-group">
       <div class="setting-item">
-        <div class="setting-label"><strong>最小长度</strong><small>文章标题建议的最小字符数</small></div>
-        <input type="number" id="minTitleLength" min="1" max="100" />
+        <div class="setting-label">
+          <strong>启用本地 SEO 评分与检查</strong>
+          <small>在编辑器面板内检查标题长度、摘要长度、H1 结构、图片 Alt 与可读性</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="enableLocalCheck" checked />
+        </label>
       </div>
       <div class="setting-item">
-        <div class="setting-label"><strong>最大长度</strong><small>文章标题建议的最大字符数（搜索引擎显示限制）</small></div>
-        <input type="number" id="maxTitleLength" min="1" max="100" />
+        <div class="setting-label">
+          <strong>启用 AI 深度分析与正文改写</strong>
+          <small>调用后台 AI 连接生成标题/摘要建议、关键词及正文结构改写对比</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="enableAiAnalysis" checked />
+        </label>
+      </div>
+      <div class="setting-item">
+        <div class="setting-label">
+          <strong>启用 AI 润色</strong>
+          <small>在编辑器面板内对选中段落或全文执行 AI 轻度润色并差异对比</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="enableAiPolish" checked />
+        </label>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>描述规则</h2>
+    <h2>标题与描述检查规则</h2>
     <div class="setting-group">
       <div class="setting-item">
-        <div class="setting-label"><strong>最小长度</strong><small>文章描述建议的最小字符数</small></div>
+        <div class="setting-label"><strong>标题最小长度</strong><small>文章标题建议的最小字符数</small></div>
+        <input type="number" id="minTitleLength" min="1" max="100" />
+      </div>
+      <div class="setting-item">
+        <div class="setting-label"><strong>标题最大长度</strong><small>文章标题建议的最大字符数（搜索引擎显示限制）</small></div>
+        <input type="number" id="maxTitleLength" min="1" max="100" />
+      </div>
+      <div class="setting-item">
+        <div class="setting-label"><strong>描述最小长度</strong><small>文章描述建议的最小字符数</small></div>
         <input type="number" id="minDescLength" min="1" max="500" />
       </div>
       <div class="setting-item">
-        <div class="setting-label"><strong>最大长度</strong><small>文章描述建议的最大字符数（搜索引擎显示限制）</small></div>
+        <div class="setting-label"><strong>描述最大长度</strong><small>文章描述建议的最大字符数（搜索引擎显示限制）</small></div>
         <input type="number" id="maxDescLength" min="1" max="500" />
       </div>
     </div>
     <div class="actions">
-      <button class="primary" id="saveBtn">保存配置</button>
-      <button id="resetBtn">恢复默认</button>
+      <button type="button" class="primary" id="saveBtn">保存编辑器配置</button>
+      <button type="button" id="resetBtn">恢复默认</button>
     </div>
   </div>
 
   <div class="card">
     <h2>更新记录</h2>
     <ul class="changelog">
+      <li>
+        <strong>1.7</strong><small>2026.12.09</small>
+        <p>新增站长工具接入模块：支持 Google Search Console（HTML 验证文件 + Meta 标签）、必应站长工具（BingSiteAuth.xml + msvalidate.01 一键双生效）、Bing IndexNow 一键生成/批量推送与发文自动异步推送、Sitemap 快捷复制与连通自检；为原编辑器内的本地检查、AI 深度分析、AI 润色分别增加独立开关，关闭后不影响站长工具运行。</p>
+      </li>
       <li>
         <strong>1.6</strong><small>2026.12.09</small>
         <p>标题与描述建议增加实时差异对比（红删绿增）；正文与结构建议支持单条或综合全部建议 AI 一键改写、纯文本差异对比、应用到正文及撤销；AI 润色区支持无选区时一键轻度润色全文。</p>
@@ -301,39 +512,46 @@
 
 <!-- 编辑器面板视图 -->
 <div id="panelView" class="hidden">
-  <div class="score-wrap">
-    <div class="score-circle" id="scoreCircle">
-      <span class="score-value" id="scoreValue">-</span>
-      <span class="score-label">分</span>
+  <div id="panelDisabledTip" class="card hidden">
+    <h2>编辑器 SEO 辅助已关闭</h2>
+    <p class="muted">本地检查、AI 分析与 AI 润色已在「SEO 优化器」插件详情页中全部关闭；站长工具（GSC / 必应验证 / IndexNow）不受影响，仍在后台正常运行。</p>
+  </div>
+
+  <div id="localCheckWrap">
+    <div class="score-wrap">
+      <div class="score-circle" id="scoreCircle">
+        <span class="score-value" id="scoreValue">-</span>
+        <span class="score-label">分</span>
+      </div>
+      <p class="score-tip muted" id="scoreTip">等待编辑器内容…</p>
     </div>
-    <p class="score-tip muted" id="scoreTip">等待编辑器内容…</p>
+
+    <div class="card">
+      <h2 style="margin-bottom: 0.25rem">本地检查</h2>
+      <div id="checks"></div>
+    </div>
   </div>
 
-  <div class="card">
-    <h2 style="margin-bottom: 0.25rem">本地检查</h2>
-    <div id="checks"></div>
-  </div>
-
-  <div class="card">
+  <div class="card" id="aiAnalysisCard">
     <div class="ai-head">
       <h2 style="margin: 0">AI 深度分析</h2>
-      <button class="primary" id="aiBtn">开始分析</button>
+      <button type="button" class="primary" id="aiBtn">开始分析</button>
     </div>
     <p class="muted" id="aiHint">基于当前编辑器内容，由 AI 连接按后台设置的分组/模型执行。</p>
     <div id="aiApplied" class="applied-bar hidden"></div>
     <div id="aiResult"></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="aiPolishCard">
     <div class="ai-head">
       <h2 style="margin: 0">AI 润色</h2>
-      <button class="primary" id="polishBtn">润色选中内容</button>
+      <button type="button" class="primary" id="polishBtn">润色选中内容</button>
     </div>
     <p class="muted" id="polishHint">在正文里选中一段文字，再点「润色选中内容」；结果以差异对比展示，确认后才替换。</p>
     <div id="polishResult"></div>
   </div>
 
-  <p class="muted">规则阈值可在插件详情页调整。</p>
+  <p class="muted" id="panelFooterTip">功能开关与规则阈值可在插件详情页调整。</p>
 </div>
 
 <div class="toast" id="toast"></div>

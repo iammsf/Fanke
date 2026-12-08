@@ -1,8 +1,18 @@
 # SEO 优化器
 
-文章编辑器内的 SEO 检查与 AI 建议面板：本地规则实时评分，AI 标题/摘要建议和选中段落润色都必须手动确认后才写回编辑器。
+文章编辑器内的 SEO 检查与 AI 建议面板（本地检查、AI 分析、AI 润色均支持独立开关），以及全站搜索引擎站长工具接入（Google Search Console / 必应站长工具 / Bing IndexNow）。
 
 ## 功能
+
+### 站长工具与搜索引擎接入（v1.7 新增）
+
+- **Google Search Console (GSC)**：支持 HTML 验证文件（自动生成 `/google<hex>.html` 到静态根目录，静态 SPA 最稳）与 HTML Meta 标签（`<meta name="google-site-verification">`），支持直接粘贴文件名、文件内容或整段 `<meta>` 自动解析。
+- **必应站长工具（Bing Webmaster Tools）**：支持直接粘贴 32 位验证码、`<meta name="msvalidate.01">` 或整段 `BingSiteAuth.xml`，一次填写同时生效 `/BingSiteAuth.xml` 文件验证与 `<meta name="msvalidate.01">` 标签。
+- **Bing IndexNow 主动推送**：支持一键随机生成 32 位 Key 并自动同步 `/<key>.txt` 到站点根目录；支持一键推送最近已发布公开文章（最多 100 条），以及开启「发布/更新公开文章时自动异步推送」（需配置 `SITE_URL`）。
+- **Sitemap 与连通自检**：复用核心 `/sitemap.xml`，提供一键复制地址、GSC/必应站长后台快捷入口以及一键检测 Sitemap 与各验证文件访问状态。
+- **防冲突保障**：验证文件采用严格白名单文件名与托管记录清理，绝不触碰 `index.html`、`robots.txt`；本体在线升级后自动恢复；前端 Meta 注入仅在页面无用户自定义同名 `<meta>` 时写入；关闭全部编辑器辅助开关不影响站长工具运行。
+
+### 编辑器面板（可按模块独立开关）
 
 - 编辑器面板：声明 `addEditorPanel` 后出现在文章编辑器「扩展工具」中，以 iframe 打开 `index.html?panel=1`；宿主通过 postMessage 推送标题、摘要、正文、选中文本和文章 ID。
 - 标题检查：按 Unicode 字符统计标题长度，低于或超过阈值时给出提示。

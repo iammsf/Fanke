@@ -136,6 +136,16 @@ func (d lifecycleDispatcher) dispatch(ctx context.Context, event string, data *L
 	return nil
 }
 
+type lifecycleAppKey struct{}
+
+func appFromLifecycleContext(ctx context.Context) *App {
+	if ctx == nil {
+		return nil
+	}
+	a, _ := ctx.Value(lifecycleAppKey{}).(*App)
+	return a
+}
+
 func (a *App) dispatchLifecycle(ctx context.Context, event string, data *LifecycleData) error {
 	lifecycleRegistry.RLock()
 	handlers := make(map[string]map[string]LifecycleHandler, len(lifecycleRegistry.handlers))
@@ -146,6 +156,7 @@ func (a *App) dispatchLifecycle(ctx context.Context, event string, data *Lifecyc
 		}
 	}
 	lifecycleRegistry.RUnlock()
+	ctx = context.WithValue(ctx, lifecycleAppKey{}, a)
 	return (lifecycleDispatcher{list: a.DB.ListExtensions, handlers: handlers}).dispatch(ctx, event, data)
 }
 

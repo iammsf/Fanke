@@ -230,6 +230,8 @@ func init() {
 | 统计 | `analytics.track` | 记录脱敏后的访客浏览与阅读参与事件(公开可调用，支持爬虫过滤、窗口去重、停留时长与阅读深度上报) |
 | 统计 | `analytics.report` | 查询访问统计概览、停留时长与阅读深度分布(支持单篇文章过滤)、每日趋势、热门文章、来源与设备分布 |
 | 统计 | `analytics.manage` | 管理访问统计数据(留存统计、过期清理、单篇重置/校准与全表清空) |
+| 站长 | `webmaster.meta` | 读取站长验证公开 Meta 令牌(公开可调用，仅返回 Google / Bing 公开验证码) |
+| 站长 | `webmaster.manage` | 管理站长验证文件(GSC / BingSiteAuth.xml / IndexNow Key)同步与 IndexNow 主动推送 |
 | AI | `ai.chat` | 按后台配置的 AI 连接/分组调用对话,提示词与结果解析都在插件里 |
 | 通知 | `notify.send` | 让宿主在指定范围显示通知：全局通知、插件区域内提示、弹出式通知 |
 
@@ -514,10 +516,10 @@ await Fanke.callHook('notify.send', {
 | `store.dedup` | 10 |
 | `store.import` | 12 |
 | `store.export` | 20 |
-| `http.check_url` / `link.unfurl` / `analytics.manage` | 30 |
+| `http.check_url` / `link.unfurl` / `analytics.manage` / `webmaster.manage` | 30 |
 | `link.unfurl` | 30 |
 | `store.list` / `store.delete` / `media.list` / `notify.send` / `analytics.report` | 60 |
-| `store.save` / `store.get_batch` / `store.stats` / `analytics.track` | 120 |
+| `store.save` / `store.get_batch` / `store.stats` / `analytics.track` / `webmaster.meta` | 120 |
 | `store.get` | 300 |
 | `ai.chat` | 20 |
 | 其它未列出的 hook | 60 |

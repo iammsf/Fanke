@@ -22,7 +22,10 @@ interface Window {
           min_title_length: 10,
           max_title_length: 60,
           min_description_length: 50,
-          max_description_length: 160
+          max_description_length: 160,
+          enable_local_check: true,
+          enable_ai_analysis: true,
+          enable_ai_polish: true
         }
       })
     }

@@ -97,6 +97,8 @@ var hookRateLimits = map[string]int{
 	"analytics.track":    120,
 	"analytics.report":   60,
 	"analytics.manage":   30,
+	"webmaster.meta":     120,
+	"webmaster.manage":   30,
 	"ai.chat":            20,
 	"notify.send":        60,
 }

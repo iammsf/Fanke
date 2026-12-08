@@ -107,6 +107,9 @@ func New(cfg *config.Config, db *repo.DB) (*App, error) {
 		log.Printf("JWT_SECRET 未配置,已生成临时密钥;重启后所有登录态失效,请在 %s 中持久化", cfg.ConfigPath)
 	}
 	a.Signer = a.newSigner(cfg.JWTSecret)
+	if db != nil {
+		go a.SyncWebmasterFiles(context.Background())
+	}
 	return a, nil
 }
 
@@ -129,6 +132,7 @@ func (a *App) attachDB(db *repo.DB, secret string) {
 	a.s3Stores, a.s3Errors = nil, nil
 	a.s3Mu.Unlock()
 	a.publicCache.clear()
+	go a.SyncWebmasterFiles(context.Background())
 }
 
 // s3Store 不受新上传开关影响，保证历史媒体仍可读取和删除。

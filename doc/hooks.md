@@ -42,6 +42,8 @@
 | `analytics.track` | 能力 API | **是** | 120 | 记录脱敏后的访客浏览事件（防刷/爬虫过滤） |
 | `analytics.report` | 能力 API | 否 | 60 | 查询访问统计概览、每日趋势、热门文章与来源设备 |
 | `analytics.manage` | 能力 API | 否 | 30 | 管理访问统计数据（留存统计、过期清理、单篇重置/校准与全表清空） |
+| `webmaster.meta` | 能力 API | **是** | 120 | 读取站长验证公开 Meta 令牌（仅返回 Google / Bing 公开验证码） |
+| `webmaster.manage` | 能力 API | 否 | 30 | 管理站长验证文件（GSC / Bing / IndexNow）同步与 IndexNow 主动推送 |
 | `ai.chat` | 能力 API | 否 | 20 | 调用后台配置的 AI 连接对话 |
 | `notify.send` | 能力 API | 否 | 60 | 请求宿主显示通知 |
 | `beforePostCreate` | 生命周期事件 | — | 不适用 | 文章创建保存前 |
@@ -776,6 +778,45 @@ await Fanke.callHook('notify.send', {
 - 在插件详情页与文章编辑器面板中都会由宿主渲染；普通前台页面（不在插件宿主内）没有通知桥。
 - 简单 toast 仍可用 `Fanke.emit('toast', { message, ok })`；需要标题、级别、弹出确认时用 `notify.send`。
 
+### 4.6 站长接入 `webmaster.*`
+
+#### `webmaster.meta`（公开）
+
+**用途**：读取插件保存的公开站点所有权验证 Meta 令牌（仅限 Google / Bing 公开验证码，不含任何隐私或私密配置），供前台 `useSiteBoot` 在页面未手动定义同名 `<meta>` 时按需注入。
+
+**参数**：无。
+
+**返回**：
+
+```json
+{
+  "google_verification": "AbCd_1234-xyz",
+  "bing_verification": "0123456789ABCDEF0123456789ABCDEF"
+}
+```
+
+#### `webmaster.manage`
+
+**用途**：管理 Google Search Console / 必应站长工具验证配置、自动同步根目录验证文件（`/google<hex>.html`、`/BingSiteAuth.xml`、`/<key>.txt`）到 `WEB_ROOT`，以及向 Bing IndexNow 主动推送已发布公开文章。
+
+**参数**：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | string | 是 | `status` / `save` / `generate_indexnow_key` / `push_indexnow` |
+| `google_file` | string | `save` 可选 | Google HTML 验证文件名或内容（规范化为 `google<hex>.html`） |
+| `google_meta` | string | `save` 可选 | Google Meta 验证码或整段 `<meta>` 标签 |
+| `bing_code` | string | `save` 可选 | 必应 16–64 位十六进制验证码、`<meta>` 或 `BingSiteAuth.xml` 内容 |
+| `indexnow_key` | string | `save` 可选 | IndexNow Key（8–128 位字母/数字/连字符，禁止 `robots` 等保留名） |
+| `indexnow_auto` | boolean | `save` 可选 | 发布/更新公开文章时是否异步推送 IndexNow（需配置 `SITE_URL`） |
+| `site_url` | string | 可选 | 服务端未配置 `SITE_URL` 时的回落站点源（如 `https://example.com`） |
+| `urls` | string[] | `push_indexnow` 可选 | 指定同源 URL 列表（最多 100 条）；省略时自动取首页 + 最近已发布公开文章 |
+
+**注意**：
+
+- `save` 会将验证文件原子写入 `WEB_ROOT` 并清理不再需要的旧托管文件，绝不触碰 `index.html` 与 `robots.txt`；后端启动与本体在线升级后会自动调用 `SyncWebmasterFiles` 恢复。
+- `push_indexnow` 走服务端安全外网客户端（遵守 `allow_fake_ip` 与 SSRF 防护），每次上限 100 条链接。
+
 ---
 
 ## 五、生命周期事件
@@ -1076,6 +1117,8 @@ window.FankeEditor.registerNode({
 | `analytics.manage` | 30 |
 | `analytics.report` | 60 |
 | `analytics.track` | 120 |
+| `webmaster.manage` | 30 |
+| `webmaster.meta` | 120 |
 | `store.save` | 120 |
 | `store.get_batch` | 120 |
 | `store.stats` | 120 |

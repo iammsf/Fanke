@@ -4,6 +4,29 @@
 
 ---
 
+## 2026.12.09
+
+### 插件与站长工具
+
+- **SEO 优化器升级至 1.7：新增一站式搜索引擎站长接入与编辑器功能独立开关**（`extensions/seo-optimizer/`）：
+  - 新增「搜索引擎站长接入」模块：支持 **Google Search Console**（HTML 验证文件 `/google<hex>.html` + `<meta name="google-site-verification">`）、**必应站长工具**（一次填写同时生效 `/BingSiteAuth.xml` 与 `<meta name="msvalidate.01">`）、**Bing IndexNow**（一键随机生成 Key、自动生成 `/<key>.txt`、一键推送最近已发布公开文章，以及发文/更新自动异步推送）、复用核心 `/sitemap.xml` 的一键复制与连通自检；支持直接粘贴文件名、验证码、整段 `<meta>` 或 XML 自动解析。
+  - 新增「文章编辑器功能开关」：为原有的本地 SEO 评分检查（`enable_local_check`）、AI 深度分析与改写（`enable_ai_analysis`）、AI 润色（`enable_ai_polish`）分别提供独立开关；关闭全部编辑器辅助功能不影响站长工具运行。
+  - 修复 `extensions/seo-optimizer/app.ts` 选区润色分支的 `hasSel` 未定义变量问题。
+
+### 后端
+
+- **新增站长工具 Hook 与静态验证文件自动同步**（`backend/internal/app/hooks_webmaster.go`）：
+  - 新增公开只读 Hook `webmaster.meta`（120 次/分，仅返回 Google / Bing 公开验证码，不暴露任何私有配置）与管理端 Hook `webmaster.manage`（30 次/分，负责配置校验保存、根目录验证文件同步及 IndexNow 推送）。
+  - 保存站长配置时自动将验证文件原子写入 `WEB_ROOT`（严格校验白名单文件名并清理过期托管文件，绝不触碰 `index.html` 与 `robots.txt`），无需修改 Nginx 即可生效；启动、数据库热接入及本体在线升级（`replaceWebRoot`）后自动调用 `SyncWebmasterFiles` 恢复，同时在 `router.go` 提供 `/BingSiteAuth.xml` 与 `/{file}` 直出兜底。
+  - 注册 `seo-optimizer` 的 `afterPostCreated` / `afterPostUpdated` 生命周期处理器，在启用自动推送且配置 `SITE_URL` 时后台异步向 IndexNow 推送公开文章 URL（不阻塞文章保存）。
+  - 同步更新 `doc/hooks.md`、`doc/plugins.md` 与 `extensions/seo-optimizer/README.md`。
+
+### 前端
+
+- **前台按需注入站长验证 Meta**（`frontend-nuxt/composables/useSiteBoot.ts`）：当 `seo-optimizer` 启用时，一次性拉取公开 `webmaster.meta` 并注入 `<meta name="google-site-verification">` / `<meta name="msvalidate.01">`；若页面已存在用户自定义同名标签则自动跳过，避免冲突。
+
+---
+
 ## 2026.11.25
 
 ### 前端与主题

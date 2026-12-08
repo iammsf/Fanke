@@ -17,7 +17,10 @@ const defaultConfig = {
   min_title_length: 10,
   max_title_length: 60,
   min_description_length: 50,
-  max_description_length: 160
+  max_description_length: 160,
+  enable_local_check: true,
+  enable_ai_analysis: true,
+  enable_ai_polish: true
 }
 
 let config = { ...defaultConfig }
@@ -85,6 +88,23 @@ function updateSettingsUI() {
   $('maxTitleLength').value = config.max_title_length
   $('minDescLength').value = config.min_description_length
   $('maxDescLength').value = config.max_description_length
+  if ($('enableLocalCheck')) $('enableLocalCheck').checked = config.enable_local_check !== false
+  if ($('enableAiAnalysis')) $('enableAiAnalysis').checked = config.enable_ai_analysis !== false
+  if ($('enableAiPolish')) $('enableAiPolish').checked = config.enable_ai_polish !== false
+}
+
+function applyPanelFeatureToggles() {
+  if (!isPanel) return
+  const localOn = config.enable_local_check !== false
+  const aiOn = config.enable_ai_analysis !== false
+  const polishOn = config.enable_ai_polish !== false
+  const anyOn = localOn || aiOn || polishOn
+
+  if ($('localCheckWrap')) $('localCheckWrap').classList.toggle('hidden', !localOn)
+  if ($('aiAnalysisCard')) $('aiAnalysisCard').classList.toggle('hidden', !aiOn)
+  if ($('aiPolishCard')) $('aiPolishCard').classList.toggle('hidden', !polishOn)
+  if ($('panelDisabledTip')) $('panelDisabledTip').classList.toggle('hidden', anyOn)
+  if ($('panelFooterTip')) $('panelFooterTip').classList.toggle('hidden', !anyOn)
 }
 
 async function saveConfig() {
@@ -92,9 +112,13 @@ async function saveConfig() {
     min_title_length: Number($('minTitleLength').value),
     max_title_length: Number($('maxTitleLength').value),
     min_description_length: Number($('minDescLength').value),
-    max_description_length: Number($('maxDescLength').value)
+    max_description_length: Number($('maxDescLength').value),
+    enable_local_check: $('enableLocalCheck') ? !!$('enableLocalCheck').checked : true,
+    enable_ai_analysis: $('enableAiAnalysis') ? !!$('enableAiAnalysis').checked : true,
+    enable_ai_polish: $('enableAiPolish') ? !!$('enableAiPolish').checked : true
   }
-  for (const [key, value] of Object.entries(next)) {
+  for (const key of ['min_title_length', 'max_title_length', 'min_description_length', 'max_description_length'] as const) {
+    const value = next[key]
     const limit = key.includes('title') ? 100 : 500
     if (!Number.isInteger(value) || value < 1 || value > limit) throw new Error('长度必须是范围内的整数')
   }
@@ -103,7 +127,7 @@ async function saveConfig() {
   }
   await Fanke.callHook('store.save', { key: 'seo_config', value: next })
   config = next
-  notify('配置已保存', true)
+  notify('编辑器配置已保存', true)
 }
 
 // ---------- 本地分析 ----------
@@ -580,7 +604,7 @@ async function checkPolish() {
     const res = await Fanke.callHook('ai.chat', {
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.5,
-      max_tokens: hasSel ? 8192 : 24000
+      max_tokens: 8192
     })
     const data = parseJSON(res && res.content)
     renderPolish(strings(data && data.candidates), 'selection')
@@ -856,6 +880,211 @@ function onMessage(ev) {
   }
 }
 
+// ---------- 站长工具（GSC / 必应 / IndexNow） ----------
+let wmState: any = null
+
+function resolvedSiteOrigin() {
+  if (wmState && wmState.site_url) return String(wmState.site_url).replace(/\/+$/, '')
+  if (sameOrigin && /^https?:\/\//i.test(sameOrigin)) return sameOrigin.replace(/\/+$/, '')
+  return ''
+}
+
+function makeBadge(text: string, cls: string) {
+  const el = document.createElement('span')
+  el.className = 'badge' + (cls ? ' ' + cls : '')
+  el.textContent = text
+  return el
+}
+
+function renderWebmasterStatus(data: any) {
+  wmState = data || {}
+  const cfg = wmState.config || {}
+  if ($('googleFileInput')) $('googleFileInput').value = cfg.google_file || ''
+  if ($('googleMetaInput')) $('googleMetaInput').value = cfg.google_meta || ''
+  if ($('bingCodeInput')) $('bingCodeInput').value = cfg.bing_code || ''
+  if ($('indexNowKeyInput')) $('indexNowKeyInput').value = cfg.indexnow_key || ''
+  if ($('indexNowAutoChk')) $('indexNowAutoChk').checked = !!cfg.indexnow_auto
+
+  const base = resolvedSiteOrigin()
+  const sitemapUrl = base ? (base + '/sitemap.xml') : '/sitemap.xml'
+  if ($('sitemapUrlCode')) $('sitemapUrlCode').textContent = sitemapUrl
+
+  const badges = $('wmBadges')
+  if (badges) {
+    badges.textContent = ''
+    const files = wmState.files || {}
+    if (cfg.google_file) {
+      badges.appendChild(makeBadge('GSC 文件: /' + cfg.google_file + (files.google_file_ready ? ' ✓' : ' (后端兜底)'), files.google_file_ready ? 'ok' : 'warn'))
+    }
+    if (cfg.google_meta) {
+      badges.appendChild(makeBadge('GSC Meta 已配置 ✓', 'ok'))
+    }
+    if (cfg.bing_code) {
+      badges.appendChild(makeBadge('必应 XML/Meta: /BingSiteAuth.xml' + (files.bing_file_ready ? ' ✓' : ' (后端兜底)'), files.bing_file_ready ? 'ok' : 'warn'))
+    }
+    if (cfg.indexnow_key) {
+      badges.appendChild(makeBadge('IndexNow: /' + cfg.indexnow_key + '.txt' + (files.indexnow_file_ready ? ' ✓' : ' (后端兜底)'), files.indexnow_file_ready ? 'ok' : 'warn'))
+    }
+    if (!badges.childElementCount) {
+      badges.appendChild(makeBadge('尚未配置站长验证项', ''))
+    }
+  }
+
+  const tipParts: string[] = []
+  if (wmState.web_root_synced) {
+    tipParts.push('静态根目录同步：正常（已直接落盘到前端目录，无需修改 Nginx）')
+  } else if (wmState.web_root_error) {
+    tipParts.push('静态根目录未同步（' + wmState.web_root_error + '），将回落由后端路由直出')
+  }
+  if (!wmState.site_url_configured) {
+    tipParts.push('提示：服务端未配置 SITE_URL 环境变量，发文自动推送 IndexNow 需先设置 SITE_URL')
+  }
+  if (cfg.last_push_at) {
+    const t = String(cfg.last_push_at).replace('T', ' ').slice(0, 19) + ' UTC'
+    tipParts.push('最近 IndexNow 推送（' + t + '，' + (cfg.last_push_count || 0) + ' 条）：' + (cfg.last_push_status === 'ok' ? '成功 - ' : '失败 - ') + (cfg.last_push_message || ''))
+  }
+  if ($('wmStatusTip')) {
+    $('wmStatusTip').textContent = tipParts.join(' · ')
+  }
+}
+
+async function loadWebmasterStatus() {
+  if (isPanel) return
+  try {
+    const res = await Fanke.callHook('webmaster.manage', {
+      action: 'status',
+      site_url: sameOrigin
+    })
+    renderWebmasterStatus(res)
+  } catch (e) {
+    if ($('wmStatusTip')) $('wmStatusTip').textContent = '加载站长配置失败：' + (e.message || e)
+  }
+}
+
+async function saveWebmasterUI() {
+  const btn = $('saveWmBtn') as HTMLButtonElement
+  btn.disabled = true
+  try {
+    const res = await Fanke.callHook('webmaster.manage', {
+      action: 'save',
+      google_file: $('googleFileInput').value,
+      google_meta: $('googleMetaInput').value,
+      bing_code: $('bingCodeInput').value,
+      indexnow_key: $('indexNowKeyInput').value,
+      indexnow_auto: !!$('indexNowAutoChk').checked,
+      site_url: sameOrigin
+    })
+    renderWebmasterStatus(res)
+    notify('站长配置已保存并同步', true)
+  } catch (e) {
+    notify('保存站长配置失败：' + (e.message || e), false)
+  } finally {
+    btn.disabled = false
+  }
+}
+
+async function generateIndexNowKeyUI() {
+  const btn = $('genIndexNowBtn') as HTMLButtonElement
+  btn.disabled = true
+  try {
+    const res = await Fanke.callHook('webmaster.manage', { action: 'generate_indexnow_key' })
+    if (res && res.key && $('indexNowKeyInput')) {
+      $('indexNowKeyInput').value = res.key
+      notify('已生成新的 IndexNow Key，请点击「保存站长配置」使其生效', true)
+    }
+  } catch (e) {
+    notify('生成失败：' + (e.message || e), false)
+  } finally {
+    btn.disabled = false
+  }
+}
+
+async function pushIndexNowUI() {
+  const btn = $('pushIndexNowBtn') as HTMLButtonElement
+  btn.disabled = true
+  const oldText = btn.textContent
+  btn.textContent = '推送中…'
+  try {
+    const res = await Fanke.callHook('webmaster.manage', {
+      action: 'push_indexnow',
+      site_url: sameOrigin
+    })
+    notify('IndexNow 推送成功：已提交 ' + (res && res.pushed ? res.pushed : 0) + ' 条链接', true)
+    await loadWebmasterStatus()
+  } catch (e) {
+    void notifyUser('error', 'IndexNow 推送失败', String(e.message || e), 'modal')
+    await loadWebmasterStatus()
+  } finally {
+    btn.disabled = false
+    btn.textContent = oldText
+  }
+}
+
+async function checkWebmasterConnectivity() {
+  const btn = $('checkWmBtn') as HTMLButtonElement
+  btn.disabled = true
+  const oldText = btn.textContent
+  btn.textContent = '检测中…'
+  try {
+    const cfg = (wmState && wmState.config) || {}
+    const targets: Array<{ label: string; path: string; expect: string }> = [
+      { label: 'Sitemap', path: '/sitemap.xml', expect: '<urlset' }
+    ]
+    if (cfg.google_file) {
+      targets.push({ label: 'GSC 验证文件', path: '/' + cfg.google_file, expect: cfg.google_file })
+    }
+    if (cfg.bing_code) {
+      targets.push({ label: '必应 XML', path: '/BingSiteAuth.xml', expect: cfg.bing_code })
+    }
+    if (cfg.indexnow_key) {
+      targets.push({ label: 'IndexNow Key', path: '/' + cfg.indexnow_key + '.txt', expect: cfg.indexnow_key })
+    }
+    const results: string[] = []
+    let allOk = true
+    for (const t of targets) {
+      try {
+        const resp = await fetch(t.path, { cache: 'no-store' })
+        const txt = await resp.text()
+        const matched = resp.ok && txt.includes(t.expect)
+        if (!matched) allOk = false
+        results.push(t.label + ' (' + t.path + ')：' + (matched ? '正常 ✓' : '异常 (HTTP ' + resp.status + ')'))
+      } catch (err) {
+        allOk = false
+        results.push(t.label + ' (' + t.path + ')：请求失败')
+      }
+    }
+    if ($('wmStatusTip')) {
+      $('wmStatusTip').textContent = '自检结果 — ' + results.join(' ｜ ')
+    }
+    notify(allOk ? '全部验证文件与 Sitemap 均可正常访问' : '部分检测项未通过，请查看下方状态详情', allOk)
+  } finally {
+    btn.disabled = false
+    btn.textContent = oldText
+  }
+}
+
+async function copySitemapUrl() {
+  const url = ($('sitemapUrlCode') && $('sitemapUrlCode').textContent) || '/sitemap.xml'
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url)
+      notify('已复制 Sitemap 地址', true)
+      return
+    }
+  } catch {}
+  const ta = document.createElement('textarea')
+  ta.value = url
+  document.body.appendChild(ta)
+  ta.select()
+  try {
+    document.execCommand('copy')
+    notify('已复制 Sitemap 地址', true)
+  } catch {
+    notify('复制失败，请手动复制', false)
+  }
+  document.body.removeChild(ta)
+}
+
 // ---------- 启动 ----------
 function boot() {
   if (!window.Fanke) {
@@ -870,7 +1099,12 @@ function boot() {
     $('aiBtn').addEventListener('click', checkAI)
     $('polishBtn').addEventListener('click', checkPolish)
     updatePolishHint()
-    loadConfig()
+    loadConfig().then(() => {
+      applyPanelFeatureToggles()
+      if (config.enable_local_check !== false && (editorState.title || editorState.content)) {
+        renderLocal()
+      }
+    })
     return
   }
   updateSettingsUI()
@@ -880,11 +1114,20 @@ function boot() {
     updateSettingsUI()
     try { await saveConfig() } catch (e) { notify('保存失败: ' + (e.message || e), false) }
   })
+  if ($('saveWmBtn')) $('saveWmBtn').addEventListener('click', () => void saveWebmasterUI())
+  if ($('genIndexNowBtn')) $('genIndexNowBtn').addEventListener('click', () => void generateIndexNowKeyUI())
+  if ($('pushIndexNowBtn')) $('pushIndexNowBtn').addEventListener('click', () => void pushIndexNowUI())
+  if ($('checkWmBtn')) $('checkWmBtn').addEventListener('click', () => void checkWebmasterConnectivity())
+  if ($('copySitemapBtn')) $('copySitemapBtn').addEventListener('click', () => void copySitemapUrl())
+
   if (Fanke.isInit) {
     $('saveBtn').disabled = true
     $('resetBtn').disabled = true
+    if ($('saveWmBtn')) $('saveWmBtn').disabled = true
+    if ($('pushIndexNowBtn')) $('pushIndexNowBtn').disabled = true
   } else {
     loadConfig().then(updateSettingsUI)
+    void loadWebmasterStatus()
   }
 }
 

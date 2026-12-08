@@ -37,6 +37,9 @@ func (a *App) Router() http.Handler {
 
 	// SEO:sitemap 由后端按库中内容实时生成(静态站无构建期路由清单)
 	r.Get("/sitemap.xml", a.SitemapXML)
+	// 站长验证文件后端直出兜底(GSC / BingSiteAuth.xml / IndexNow Key)
+	r.Get("/BingSiteAuth.xml", a.ServeBingSiteAuth)
+	r.Get("/{file}", a.ServeWebmasterRootFile)
 
 	// 按需缩图(WebP):/img?src=...&w=...,命中缓存直接返回,否则生成后长期强缓存
 	r.Get("/img", a.ServeThumb)
