@@ -17,6 +17,7 @@ import (
 	"fanke/backend/internal/auth"
 	"fanke/backend/internal/config"
 	"fanke/backend/internal/media"
+	"fanke/backend/internal/netutil"
 	"fanke/backend/internal/repo"
 )
 
@@ -88,6 +89,7 @@ func New(cfg *config.Config, db *repo.DB) (*App, error) {
 		AI:     ai.NewClientWithAllowlist(db, cfg.AllowPrivateAIHosts),
 	}
 	ConfigureUpdateProxy(cfg.UpdateProxy)
+	netutil.SetAllowFakeIP(cfg.AllowFakeIP)
 	ConfigureUpdateHTTP(cfg.AllowInsecureUpdateHTTP)
 	// Signer 必须始终可用:否则配置了 DATABASE_URL 却漏配 JWT_SECRET 时,
 	// 登录/鉴权接口会因 nil 指针 panic。缺密钥时生成进程内临时密钥并告警。

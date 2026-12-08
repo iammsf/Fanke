@@ -172,3 +172,18 @@ func TestValidateURLAndResolveSafeIP(t *testing.T) {
 		t.Fatalf("FormatCurlResolve ipv6 = %q", got)
 	}
 }
+
+func TestAllowFakeIP(t *testing.T) {
+	defer SetAllowFakeIP(false)
+	SetAllowFakeIP(false)
+	if !IsForbiddenIP(net.ParseIP("198.19.131.32")) {
+		t.Fatal("default should block 198.18/15")
+	}
+	SetAllowFakeIP(true)
+	if IsForbiddenIP(net.ParseIP("198.19.131.32")) || IsForbiddenIP(net.ParseIP("198.18.0.1")) {
+		t.Fatal("ALLOW_FAKE_IP=true should allow 198.18/15")
+	}
+	if !IsForbiddenIP(net.ParseIP("192.168.1.1")) || !IsForbiddenIP(net.ParseIP("127.0.0.1")) {
+		t.Fatal("ALLOW_FAKE_IP=true must still block private and loopback")
+	}
+}

@@ -236,8 +236,65 @@ func absoluteURL(base, ref string) (string, error) {
 	return b.ResolveReference(r).String(), nil
 }
 
-// fetchUpdateJSON 优先用 curl(可走代理),失败再回落到 Go 更新探测客户端。
-func fetchUpdateJSON(ctx context.Context, url string) ([]byte, error) {
+// githubFallbackURLs 为 raw.githubusercontent.com 自动附加公开 CDN 镜像作为国内直连回落源。
+func githubFallbackURLs(raw string) []string {
+	out := []string{raw}
+	u, err := netURLParse(raw)
+	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, "raw.githubusercontent.com") {
+		return out
+	}
+	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+	if len(parts) < 4 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return out
+	}
+	owner, repoName, branch := parts[0], parts[1], parts[2]
+	rest := strings.Join(parts[3:], "/")
+	if rest == "" {
+		return out
+	}
+	out = append(out,
+		fmt.Sprintf("https://cdn.jsdelivr.net/gh/%s/%s@%s/%s", owner, repoName, branch, rest),
+		fmt.Sprintf("https://fastly.jsdelivr.net/gh/%s/%s@%s/%s", owner, repoName, branch, rest),
+	)
+	return out
+}
+
+func netURLParse(raw string) (*url.URL, error) {
+	return url.Parse(strings.TrimSpace(raw))
+}
+
+// fetchUpdateJSON 优先尝试原始地址，失败时自动回落至 jsDelivr 等公开 CDN 镜像。
+func fetchUpdateJSON(ctx context.Context, rawURL string) ([]byte, error) {
+	candidates := githubFallbackURLs(rawURL)
+	var lastErr error
+	for i, target := range candidates {
+		// 多源回落时为每次尝试分配独立子超时，避免首个地址卡死耗尽整体上下文。
+		tryCtx := ctx
+		var cancel context.CancelFunc
+		if len(candidates) > 1 {
+			limit := 10 * time.Second
+			if i > 0 {
+				limit = 8 * time.Second
+			}
+			tryCtx, cancel = context.WithTimeout(ctx, limit)
+		}
+		data, err := fetchUpdateJSONOnce(tryCtx, target)
+		if cancel != nil {
+			cancel()
+		}
+		if err == nil {
+			return data, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, lastErr
+}
+
+// fetchUpdateJSONOnce 优先用 curl(可走代理),失败再回落到 Go 更新探测客户端。
+func fetchUpdateJSONOnce(ctx context.Context, url string) ([]byte, error) {
 	if err := validUpdateURL(url); err != nil {
 		return nil, err
 	}

@@ -51,3 +51,17 @@ func TestDecodeExtUpdateFlat(t *testing.T) {
 		t.Fatal("expected error for invalid body")
 	}
 }
+
+func TestGithubFallbackURLs(t *testing.T) {
+	got := githubFallbackURLs("https://raw.githubusercontent.com/iammsf/fanke/main/updates.json")
+	if len(got) != 3 {
+		t.Fatalf("expected 3 candidates, got %v", got)
+	}
+	if got[1] != "https://cdn.jsdelivr.net/gh/iammsf/fanke@main/updates.json" {
+		t.Fatalf("unexpected jsdelivr mirror: %s", got[1])
+	}
+	other := githubFallbackURLs("https://example.com/updates.json")
+	if len(other) != 1 || other[0] != "https://example.com/updates.json" {
+		t.Fatalf("unexpected non-github fallback: %v", other)
+	}
+}

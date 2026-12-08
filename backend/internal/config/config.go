@@ -66,6 +66,8 @@ type Config struct {
 	AllowPrivateAIHosts string
 	// AllowPrivateS3Hosts 允许 S3 接口连接的内网主机/IP/CIDR(逗号分隔或 "*",如内网 MinIO)。
 	AllowPrivateS3Hosts string
+	// AllowFakeIP 允许透明代理 Fake-DNS 分配的 198.18.0.0/15 地址段。
+	AllowFakeIP bool
 
 	InsecureCookie bool
 
@@ -111,6 +113,7 @@ func Load() *Config {
 		AllowInsecureUpdateHTTP: get("ALLOW_INSECURE_UPDATE_HTTP", "false") == "true",
 		AllowPrivateAIHosts:     get("ALLOW_PRIVATE_AI_HOSTS", ""),
 		AllowPrivateS3Hosts:     get("ALLOW_PRIVATE_S3_HOSTS", ""),
+		AllowFakeIP:             get("ALLOW_FAKE_IP", "false") == "true",
 		InsecureCookie:          get("INSECURE_COOKIE", "false") == "true",
 		BootstrapAdminEmail:     get("BOOTSTRAP_ADMIN_EMAIL", ""),
 		BootstrapAdminUsername:  get("BOOTSTRAP_ADMIN_USERNAME", "admin"),
