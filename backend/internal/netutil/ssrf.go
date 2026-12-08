@@ -17,6 +17,9 @@ var allowFakeIP atomic.Bool
 // SetAllowFakeIP 控制是否放行透明代理 Fake-DNS 常用的 198.18.0.0/15 段。
 func SetAllowFakeIP(v bool) { allowFakeIP.Store(v) }
 
+// AllowFakeIP 返回当前是否放行 Fake-DNS 198.18.0.0/15 段。
+func AllowFakeIP() bool { return allowFakeIP.Load() }
+
 // ErrForbiddenAddress 表示目标指向未在白名单中放行的内网/回环/云元数据/保留地址。
 var ErrForbiddenAddress = errors.New("目标地址不允许访问内网或保留地址")
 

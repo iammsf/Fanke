@@ -89,7 +89,16 @@ func New(cfg *config.Config, db *repo.DB) (*App, error) {
 		AI:     ai.NewClientWithAllowlist(db, cfg.AllowPrivateAIHosts),
 	}
 	ConfigureUpdateProxy(cfg.UpdateProxy)
-	netutil.SetAllowFakeIP(cfg.AllowFakeIP)
+	allowFake := cfg.AllowFakeIP
+	if db != nil {
+		if raw, err := db.GetSetting(context.Background(), "allow_fake_ip"); err == nil && len(raw) > 0 {
+			var b bool
+			if json.Unmarshal(raw, &b) == nil {
+				allowFake = b
+			}
+		}
+	}
+	netutil.SetAllowFakeIP(allowFake)
 	ConfigureUpdateHTTP(cfg.AllowInsecureUpdateHTTP)
 	// Signer 必须始终可用:否则配置了 DATABASE_URL 却漏配 JWT_SECRET 时,
 	// 登录/鉴权接口会因 nil 指针 panic。缺密钥时生成进程内临时密钥并告警。

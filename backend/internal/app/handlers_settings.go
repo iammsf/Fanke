@@ -3,6 +3,8 @@ package app
 import (
 	"encoding/json"
 	"net/http"
+
+	"fanke/backend/internal/netutil"
 )
 
 // 公开配置白名单:前端渲染所需。
@@ -57,6 +59,13 @@ func (a *App) AllSettings(w http.ResponseWriter, r *http.Request) {
 	delete(all, "s3_buckets")
 	delete(all, "s3_config")
 	delete(all, "r2_config")
+	if _, ok := all["allow_fake_ip"]; !ok {
+		if netutil.AllowFakeIP() {
+			all["allow_fake_ip"] = json.RawMessage(`true`)
+		} else {
+			all["allow_fake_ip"] = json.RawMessage(`false`)
+		}
+	}
 	writeJSON(w, http.StatusOK, all)
 }
 
@@ -78,6 +87,21 @@ func (a *App) PutSetting(w http.ResponseWriter, r *http.Request) {
 	var v json.RawMessage
 	if err := decodeJSON(r, &v); err != nil {
 		a.fail(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	if key == "allow_fake_ip" {
+		var enabled bool
+		if err := json.Unmarshal(v, &enabled); err != nil {
+			a.fail(w, http.StatusBadRequest, "allow_fake_ip must be boolean")
+			return
+		}
+		if err := a.DB.PutSetting(r.Context(), key, v); err != nil {
+			a.fail(w, http.StatusInternalServerError, "save failed")
+			return
+		}
+		netutil.SetAllowFakeIP(enabled)
+		a.publicCache.clear()
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if err := a.DB.PutSetting(r.Context(), key, v); err != nil {

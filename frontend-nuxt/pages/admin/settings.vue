@@ -33,6 +33,8 @@ const coverPickerOpen = computed({
 })
 // ---- nav ----
 const nav = ref<NavItem[]>([])
+// ---- network ----
+const allowFakeIP = ref(false)
 const busy = ref<Record<string, boolean>>({})
 
 // ---- theme ----
@@ -192,6 +194,7 @@ const load = async () => {
     defaultCovers.moment = dc.moment || ''
   }
   nav.value = Array.isArray(s.nav) && s.nav.length ? [...s.nav] : [{ label: '首页', href: '/' }]
+  allowFakeIP.value = Boolean((s as any).allow_fake_ip)
 
   const ts = (s as any).theme_site
   themeSite.value = typeof ts === 'string' && ts.trim() ? ts.trim() : 'material'
@@ -217,6 +220,7 @@ const saveSite = () =>
   )
 const saveCommentPolicy = () => put('comment_policy', { mode: commentMode.value }, '评论策略')
 const saveHomeSort = () => put('home_sort', { field: homeSort.field, order: homeSort.order }, '首页文章排序')
+const saveNetwork = () => put('allow_fake_ip', allowFakeIP.value, '网络与出站策略')
 const pickDefaultCover = (m: MediaItem) => {
   if (!m.mime.startsWith('image/')) {
     push('请选择图片文件', false)
@@ -446,6 +450,23 @@ useHead({ title: '设置 · fanke 后台' })
         <div style="display: flex; gap: 10px; margin-top: 12px">
           <el-button @click="addNavRow">+ 添加一项</el-button>
           <el-button type="primary" :disabled="busy.nav" @click="saveNav">保存导航</el-button>
+        </div>
+      </div>
+
+      <!-- 网络与出站策略 -->
+      <div class="panel card">
+        <h2>网络与出站策略</h2>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+          <div>
+            <div style="font-weight: 500">放行透明代理 Fake-DNS（198.18.0.0/15）</div>
+            <p class="muted" style="margin: 4px 0 0">
+              仅在服务器所处网络开启 Clash / Mihomo 等 Fake-DNS 透明代理时打开；真实内网（10/8、172.16/12、192.168/16）、回环与云元数据地址仍严格拦截。
+            </p>
+          </div>
+          <el-switch v-model="allowFakeIP" />
+        </div>
+        <div style="margin-top: 12px">
+          <el-button type="primary" :disabled="busy.allow_fake_ip" @click="saveNetwork">保存网络设置</el-button>
         </div>
       </div>
 
