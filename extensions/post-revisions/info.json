@@ -1,0 +1,17 @@
+{
+  "name": "文章版本历史",
+  "slug": "post-revisions",
+  "author": "Fanke UI",
+  "version": "1.0.0",
+  "date": "2026.12.11",
+  "description": "文章保存前自动记录历史快照，在编辑器侧栏提供版本列表、红绿逐行 Diff 对比、一键回填编辑器（支持撤销）与直接回滚入库",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
+  "favico": "favico.svg",
+  "request": [
+    "revisions.manage",
+    "addEditorPanel",
+    "notify.send",
+    "beforePostUpdate"
+  ]
+}

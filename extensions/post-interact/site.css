@@ -1,0 +1,296 @@
+/* 文章互动与专题系列 (post-interact) 前台样式 — 严格 .pi-* 隔离 */
+.pi-wrap {
+  margin: 28px 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--text, #1f2329);
+}
+
+/* 读者表态与赞赏栏 */
+.pi-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pi-react-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pi-tip-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--surface, #ffffff);
+  color: var(--text, #1f2329);
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+
+.pi-tip-trigger:hover,
+.pi-tip-trigger.is-open {
+  border-color: var(--primary, #1d4e4f);
+  background: var(--primary-soft, rgba(29, 78, 79, 0.1));
+  color: var(--primary, #1d4e4f);
+}
+
+[data-theme='dark'] .pi-tip-trigger,
+html.dark .pi-tip-trigger,
+.dark .pi-tip-trigger {
+  background: var(--surface, #161719);
+  border-color: var(--border, #282a2e);
+  color: var(--text, #eceae4);
+}
+
+.pi-react-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--surface, #ffffff);
+  color: var(--text, #1f2329);
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.pi-react-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary, #1d4e4f);
+  color: var(--primary, #1d4e4f);
+}
+
+.pi-react-btn.is-active {
+  border-color: var(--primary, #1d4e4f);
+  background: var(--primary-soft, rgba(29, 78, 79, 0.1));
+  color: var(--primary, #1d4e4f);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .pi-react-btn,
+html.dark .pi-react-btn,
+.dark .pi-react-btn {
+  background: var(--surface, #161719);
+  border-color: var(--border, #282a2e);
+  color: var(--text, #eceae4);
+}
+
+[data-theme='dark'] .pi-react-btn.is-active,
+html.dark .pi-react-btn.is-active,
+.dark .pi-react-btn.is-active {
+  border-color: var(--primary, #76b5b0);
+  background: var(--primary-soft, rgba(118, 181, 176, 0.16));
+  color: var(--primary, #76b5b0);
+}
+
+/* 作者赞赏卡片 */
+.pi-tip-card {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--surface, #ffffff);
+  text-align: center;
+}
+
+[data-theme='dark'] .pi-tip-card,
+html.dark .pi-tip-card,
+.dark .pi-tip-card {
+  background: var(--surface, #161719);
+  border-color: var(--border, #282a2e);
+}
+
+.pi-tip-title {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text, #1f2329);
+}
+
+.pi-tip-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+}
+
+.pi-tip-tabs {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.pi-tip-tab {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: transparent;
+  color: var(--muted, #6b7280);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.pi-tip-tab.is-active {
+  border-color: var(--primary, #1d4e4f);
+  background: var(--primary-soft, rgba(29, 78, 79, 0.1));
+  color: var(--primary, #1d4e4f);
+  font-weight: 600;
+}
+
+.pi-tip-qr-box,
+.pi-tip-qr {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: #ffffff;
+}
+
+.pi-tip-qr-box img,
+.pi-tip-qr img {
+  display: block;
+  width: 176px;
+  height: 176px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.pi-tip-qr-label {
+  font-size: 12.5px;
+  color: #4b5563;
+  font-weight: 500;
+}
+
+/* 专题合集卡片 */
+.pi-series-card {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #e5e7eb);
+  background: var(--surface, #ffffff);
+}
+
+[data-theme='dark'] .pi-series-card,
+html.dark .pi-series-card,
+.dark .pi-series-card {
+  background: var(--surface, #161719);
+  border-color: var(--border, #282a2e);
+}
+
+.pi-series-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.pi-series-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft, rgba(29, 78, 79, 0.1));
+  color: var(--primary, #1d4e4f);
+  margin-bottom: 6px;
+}
+
+.pi-series-count {
+  font-size: 12.5px;
+  color: var(--muted, #6b7280);
+  flex-shrink: 0;
+}
+
+.pi-series-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text, #1f2329);
+}
+
+.pi-series-desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+}
+
+.pi-series-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pi-series-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+.pi-series-idx {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted, #6b7280);
+  min-width: 22px;
+}
+
+.pi-series-list li a {
+  color: var(--muted, #6b7280);
+  text-decoration: none !important;
+  flex: 1;
+}
+
+.pi-series-list li:hover {
+  background: var(--surface-2, #f3f4f6);
+}
+
+.pi-series-list li:hover a {
+  color: var(--text, #1f2329);
+}
+
+.pi-series-list li.is-current {
+  background: var(--primary-soft, rgba(29, 78, 79, 0.1));
+}
+
+.pi-series-cur {
+  color: var(--primary, #1d4e4f);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .pi-series-list li:hover,
+html.dark .pi-series-list li:hover,
+.dark .pi-series-list li:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pi-react-btn,
+  .pi-series-item a {
+    transition: none;
+  }
+  .pi-react-btn:hover {
+    transform: none;
+  }
+}

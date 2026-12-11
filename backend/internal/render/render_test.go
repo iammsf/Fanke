@@ -122,3 +122,18 @@ func TestRewriteImagesUnchangedReturnsSource(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeFriendLinksTag(t *testing.T) {
+	in := `<p>友链：</p><fanke-friend-links group="tech" columns="3" layout="grid" title="友情链接" show_status="true" onclick="alert(1)" style="color:red"></fanke-friend-links>`
+	got := SanitizeHTML(in)
+	for _, want := range []string{`<fanke-friend-links`, `group="tech"`, `columns="3"`, `layout="grid"`, `title="友情链接"`, `show_status="true"`, `</fanke-friend-links>`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("SanitizeHTML() missing %q in %q", want, got)
+		}
+	}
+	for _, bad := range []string{`onclick`, `style=`} {
+		if strings.Contains(strings.ToLower(got), bad) {
+			t.Fatalf("SanitizeHTML() retained unsafe %q in %q", bad, got)
+		}
+	}
+}

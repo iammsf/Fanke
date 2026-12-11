@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"fanke/backend/internal/render"
@@ -37,17 +38,24 @@ func (a *App) ListComments(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusNotFound, "post not found")
 		return
 	}
+	if p.HasPassword {
+		canRead := currentUser(r).ID != 0 && canEditPost(currentUser(r), p.AuthorID)
+		if !canRead && !a.hasValidUnlockToken(r, p.ID) && !a.hasValidPreviewToken(r, p.ID) {
+			writeJSON(w, http.StatusOK, map[string]any{"items": []repo.Comment{}, "allow_comments": false, "locked": true})
+			return
+		}
+	}
 	items, err := a.DB.ListComments(r.Context(), p.ID, []string{"approved"})
 	if err != nil {
 		a.fail(w, http.StatusInternalServerError, "query failed")
 		return
 	}
 	out := map[string]any{"items": items, "allow_comments": p.AllowComments}
-	if p.IsPublic {
+	if p.IsPublic && !p.HasPassword {
 		writeJSONCached(w, r, http.StatusOK, out)
 		return
 	}
-	writeJSON(w, http.StatusOK, out) // 草稿预览不可进公共缓存
+	writeJSON(w, http.StatusOK, out) // 草稿预览与加密文章不可进公共缓存
 }
 
 func (a *App) PostComment(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +72,13 @@ func (a *App) PostComment(w http.ResponseWriter, r *http.Request) {
 	if !visiblePost(r, p) {
 		a.fail(w, http.StatusNotFound, "post not found")
 		return
+	}
+	if p.HasPassword {
+		canRead := currentUser(r).ID != 0 && canEditPost(currentUser(r), p.AuthorID)
+		if !canRead && !a.hasValidUnlockToken(r, p.ID) {
+			a.fail(w, http.StatusForbidden, "文章已加密，解锁后才能发表评论")
+			return
+		}
 	}
 	if !p.AllowComments {
 		a.fail(w, http.StatusForbidden, "comments closed")
@@ -111,11 +126,31 @@ func (a *App) PostComment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	lcData := &LifecycleData{
+		PostID:          p.ID,
+		Comment:         &c,
+		CommentPost:     p,
+		CommentClientIP: clientIPFromRequest(r),
+		CommentIPHash:   c.IPHash,
+		CommentRawText:  req.Content,
+	}
+	if err := a.dispatchLifecycle(r.Context(), BeforeCommentCreate, lcData); err != nil {
+		a.fail(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	id, err := a.DB.CreateComment(r.Context(), c)
 	if err != nil {
 		a.fail(w, http.StatusInternalServerError, "save failed")
 		return
 	}
+	c.ID = id
+	// 异步触发评论后置通知（Webhook / Telegram / 飞书 / Bark / SMTP），不阻塞访客提交响应。
+	afterData := lifecycleSnapshot(*lcData)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = a.dispatchLifecycle(ctx, AfterCommentCreated, &afterData)
+	}()
 	code := http.StatusCreated
 	if c.Status == "pending" {
 		code = http.StatusAccepted

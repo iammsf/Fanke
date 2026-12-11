@@ -65,3 +65,15 @@ func TestGithubFallbackURLs(t *testing.T) {
 		t.Fatalf("unexpected non-github fallback: %v", other)
 	}
 }
+
+func TestVersionGreaterNoDowngrade(t *testing.T) {
+	if versionGreater("1.6", "1.7") {
+		t.Fatal("1.6 must not be newer than 1.7")
+	}
+	if versionGreater("1.7", "1.7") {
+		t.Fatal("same version must not trigger update")
+	}
+	if !versionGreater("1.8", "1.7") || !versionGreater("1.10", "1.7") {
+		t.Fatal("expected newer versions to return true")
+	}
+}

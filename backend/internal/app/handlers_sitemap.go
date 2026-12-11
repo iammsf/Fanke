@@ -115,9 +115,14 @@ func (a *App) SitemapXML(w http.ResponseWriter, r *http.Request) {
 	}
 	set := urlset{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
 	set.URLs = append(set.URLs, sitemapURL{Loc: base + "/"})
+	set.URLs = append(set.URLs, sitemapURL{Loc: base + "/archives"})
 	for _, e := range entries {
+		path := "/posts/" + e.Slug
+		if e.Type == "page" {
+			path = "/" + e.Slug
+		}
 		set.URLs = append(set.URLs, sitemapURL{
-			Loc:     base + "/posts/" + e.Slug,
+			Loc:     base + path,
 			LastMod: e.UpdatedAt.UTC().Format(time.RFC3339),
 		})
 	}

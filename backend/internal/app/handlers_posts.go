@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"fanke/backend/internal/auth"
 	"fanke/backend/internal/render"
 	"fanke/backend/internal/repo"
 )
@@ -81,32 +82,60 @@ func validSlug(s string) bool {
 }
 
 type postReq struct {
-	Slug          string          `json:"slug"`
-	Title         string          `json:"title"`
-	Summary       string          `json:"summary"`
-	ContentMD     string          `json:"content_md"`
-	ContentHTML   string          `json:"content_html"`
-	Status        string          `json:"status"`
-	Type          string          `json:"type"`
-	EditorMode    string          `json:"editor_mode"`
-	PageBlocks    json.RawMessage `json:"page_blocks"`
-	CoverMediaID  *int64          `json:"cover_media_id"`
-	AllowComments *bool           `json:"allow_comments"`
-	IsPublic      *bool           `json:"is_public"`
-	PublishedAt   *string         `json:"published_at"`
-	Categories    []repo.TermRef  `json:"categories"`
-	Tags          []repo.TermRef  `json:"tags"`
+	Slug           string          `json:"slug"`
+	Title          string          `json:"title"`
+	Summary        string          `json:"summary"`
+	ContentMD      string          `json:"content_md"`
+	ContentHTML    string          `json:"content_html"`
+	Status         string          `json:"status"`
+	Type           string          `json:"type"`
+	EditorMode     string          `json:"editor_mode"`
+	PageBlocks     json.RawMessage `json:"page_blocks"`
+	CoverMediaID   *int64          `json:"cover_media_id"`
+	AllowComments  *bool           `json:"allow_comments"`
+	IsPublic       *bool           `json:"is_public"`
+	AccessPassword *string         `json:"access_password"`
+	ClearPassword  bool            `json:"clear_password"`
+	PublishedAt    *string         `json:"published_at"`
+	Categories     []repo.TermRef  `json:"categories"`
+	Tags           []repo.TermRef  `json:"tags"`
 }
 
 func normPostType(t string) string {
-	if t == "moment" {
+	switch strings.TrimSpace(t) {
+	case "moment":
 		return "moment"
+	case "page":
+		return "page"
+	default:
+		return "standard"
 	}
-	return "standard"
+}
+
+func resolvePostPasswordHash(reqPass *string, clear bool, existing string) (string, error) {
+	if clear {
+		return "", nil
+	}
+	if reqPass != nil {
+		p := strings.TrimSpace(*reqPass)
+		if p != "" {
+			if len(p) > auth.MaxPasswordBytes {
+				return "", fmt.Errorf("访问密码长度不能超过 %d 字节", auth.MaxPasswordBytes)
+			}
+			return auth.HashPassword(p)
+		}
+	}
+	return existing, nil
 }
 
 func (a *App) ListPostsPublic(w http.ResponseWriter, r *http.Request) {
 	q := parsePostQuery(r, "published")
+	switch strings.TrimSpace(r.URL.Query().Get("type")) {
+	case "standard", "moment", "page":
+		q.Type = strings.TrimSpace(r.URL.Query().Get("type"))
+	default:
+		q.ExcludePages = true
+	}
 	type homeSort struct {
 		Field string `json:"field"`
 		Order string `json:"order"`
@@ -135,6 +164,10 @@ func (a *App) ListPostsPublic(w http.ResponseWriter, r *http.Request) {
 func (a *App) ListPostsAdmin(w http.ResponseWriter, r *http.Request) {
 	q := parsePostQuery(r, r.URL.Query().Get("status"))
 	q.PublicOnly = false
+	switch t := strings.TrimSpace(r.URL.Query().Get("type")); t {
+	case "standard", "moment", "page":
+		q.Type = t
+	}
 	if u := currentUser(r); u.Role != "admin" {
 		q.AuthorID = u.ID
 	}
@@ -157,6 +190,10 @@ func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.Post
 	for i := range items {
 		items[i].ContentMD = ""
 		items[i].ContentHTML = ""
+		if q.PublicOnly && items[i].HasPassword {
+			items[i].Summary = ""
+			items[i].Locked = true
+		}
 	}
 	if q.PublicOnly {
 		def := a.defaultCovers(r.Context())
@@ -173,9 +210,51 @@ func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.Post
 	writeJSON(w, http.StatusOK, payload)
 }
 
+const (
+	previewSubject      = "post_preview"
+	postUnlockSubject   = "post_unlock"
+	unlockCookiePrefix  = "fanke_unlock_"
+	postUnlockHeader    = "X-Post-Unlock"
+)
+
+func (a *App) hasValidPreviewToken(r *http.Request, postID int64) bool {
+	if a == nil || a.Signer == nil || r == nil || postID <= 0 {
+		return false
+	}
+	tok := strings.TrimSpace(r.URL.Query().Get("preview"))
+	if tok == "" {
+		return false
+	}
+	claims, err := a.Signer.Parse(tok)
+	if err != nil {
+		return false
+	}
+	return claims.Subject == previewSubject && claims.UserID == postID
+}
+
+func (a *App) hasValidUnlockToken(r *http.Request, postID int64) bool {
+	if a == nil || a.Signer == nil || r == nil || postID <= 0 {
+		return false
+	}
+	candidates := []string{strings.TrimSpace(r.Header.Get(postUnlockHeader))}
+	if ck, err := r.Cookie(unlockCookiePrefix + strconv.FormatInt(postID, 10)); err == nil {
+		candidates = append(candidates, strings.TrimSpace(ck.Value))
+	}
+	for _, tok := range candidates {
+		if tok == "" {
+			continue
+		}
+		claims, err := a.Signer.Parse(tok)
+		if err == nil && claims.Subject == postUnlockSubject && claims.UserID == postID {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 	slug := routeSlug(r)
-	p, err := a.DB.PostBySlug(r.Context(), slug, true, false)
+	p, err := a.DB.PostBySlug(r.Context(), slug, false, false)
 	if errors.Is(err, repo.ErrNotFound) {
 		a.fail(w, http.StatusNotFound, "post not found")
 		return
@@ -184,15 +263,49 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if !visiblePost(r, p) {
+	previewValid := a.hasValidPreviewToken(r, p.ID)
+	editorVisible := visiblePost(r, p) && (p.IsPublic && p.Status == "published" || currentUser(r).ID != 0)
+	if (!p.IsPublic || p.Status != "published") && !editorVisible && !previewValid {
 		a.fail(w, http.StatusNotFound, "post not found")
 		return
 	}
+	canReadAuthor := currentUser(r).ID != 0 && canEditPost(currentUser(r), p.AuthorID)
+	unlocked := !p.HasPassword || canReadAuthor || previewValid || a.hasValidUnlockToken(r, p.ID)
+	if p.HasPassword && !unlocked {
+		p.Locked = true
+		p.Summary = ""
+		p.ContentMD = ""
+		p.ContentHTML = ""
+		p.PageBlocks = nil
+	} else {
+		coverOrDefault(p, a.defaultCovers(r.Context()))
+		a.enrichPostImages(r.Context(), p)
+	}
 	n, _ := a.DB.CommentCountForPost(r.Context(), p.ID)
-	coverOrDefault(p, a.defaultCovers(r.Context()))
-	a.enrichPostImages(r.Context(), p)
 	out := map[string]any{"post": p, "comments": n}
-	if p.IsPublic {
+	if previewValid {
+		out["preview"] = true
+	}
+	if p.IsPublic && p.Status == "published" && !previewValid && !p.HasPassword {
+		if p.Type != "page" {
+			var termType, termSlug string
+			if cat := strings.TrimSpace(r.URL.Query().Get("category")); cat != "" {
+				termType, termSlug = "category", cat
+			} else if tag := strings.TrimSpace(r.URL.Query().Get("tag")); tag != "" {
+				termType, termSlug = "tag", tag
+			}
+			prev, next, err := a.DB.AdjacentPublicPosts(r.Context(), p.ID, postRefTime(p), termType, termSlug)
+			if err != nil {
+				log.Printf("adjacent posts lookup failed: %v", err)
+			} else {
+				out["prev"] = prev
+				out["next"] = next
+			}
+		}
+		writeJSONCached(w, r, http.StatusOK, out)
+		return
+	}
+	if p.IsPublic && p.Status == "published" && !previewValid && !p.Locked && p.Type != "page" {
 		var termType, termSlug string
 		if cat := strings.TrimSpace(r.URL.Query().Get("category")); cat != "" {
 			termType, termSlug = "category", cat
@@ -200,16 +313,12 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 			termType, termSlug = "tag", tag
 		}
 		prev, next, err := a.DB.AdjacentPublicPosts(r.Context(), p.ID, postRefTime(p), termType, termSlug)
-		if err != nil {
-			log.Printf("adjacent posts lookup failed: %v", err)
-		} else {
+		if err == nil {
 			out["prev"] = prev
 			out["next"] = next
 		}
-		writeJSONCached(w, r, http.StatusOK, out)
-		return
 	}
-	// 草稿预览:响应带登录态,绝不能进入公共缓存/CDN,且不返回邻篇。
+	// 草稿预览与密码保护文章禁止进入公共缓存。
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -364,14 +473,20 @@ func (a *App) CreatePost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		contentMD = ""
 	}
+	pwdHash, err := resolvePostPasswordHash(req.AccessPassword, req.ClearPassword, "")
+	if err != nil {
+		a.fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	in := repo.PostInput{
 		Slug: req.Slug, Title: req.Title, Summary: req.Summary,
 		ContentMD: contentMD, ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
 		EditorMode: editorMode, PageBlocks: cleanedBlocks,
 		AuthorID: currentUser(r).ID, CoverMediaID: req.CoverMediaID,
-		AllowComments: req.AllowComments == nil || *req.AllowComments,
-		IsPublic:      req.IsPublic == nil || *req.IsPublic,
-		Categories:    req.Categories, Tags: req.Tags,
+		AllowComments:      req.AllowComments == nil || *req.AllowComments,
+		IsPublic:           req.IsPublic == nil || *req.IsPublic,
+		AccessPasswordHash: pwdHash,
+		Categories:         req.Categories, Tags: req.Tags,
 	}
 	if req.PublishedAt != nil {
 		if t, err := parseTime(*req.PublishedAt); err == nil {
@@ -463,14 +578,20 @@ func (a *App) UpdatePost(w http.ResponseWriter, r *http.Request) {
 		// HTML 编辑器不会回传旧 Markdown，保留历史正文。
 		contentMD = oldFull.ContentMD
 	}
+	pwdHash, err := resolvePostPasswordHash(req.AccessPassword, req.ClearPassword, oldFull.AccessPasswordHash)
+	if err != nil {
+		a.fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	in := repo.PostInput{
 		Slug: req.Slug, Title: req.Title, Summary: req.Summary,
 		ContentMD: contentMD, ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
 		EditorMode: editorMode, PageBlocks: cleanedBlocks,
 		AuthorID: old.AuthorID, CoverMediaID: req.CoverMediaID,
-		AllowComments: req.AllowComments == nil || *req.AllowComments,
-		IsPublic:      req.IsPublic == nil || *req.IsPublic,
-		Categories:    req.Categories, Tags: req.Tags,
+		AllowComments:      req.AllowComments == nil || *req.AllowComments,
+		IsPublic:           req.IsPublic == nil || *req.IsPublic,
+		AccessPasswordHash: pwdHash,
+		Categories:         req.Categories, Tags: req.Tags,
 	}
 	if req.PublishedAt != nil {
 		if t, err := parseTime(*req.PublishedAt); err == nil {
@@ -614,4 +735,145 @@ func (a *App) SetStickyOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// CreatePostPreviewLink 生成带有效期的临时草稿/私密文章预览链接。
+func (a *App) CreatePostPreviewLink(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		a.fail(w, http.StatusBadRequest, "bad id")
+		return
+	}
+	p, ok := a.requireOwnPost(w, r, id)
+	if !ok {
+		return
+	}
+	var req struct {
+		TTLHours int `json:"ttl_hours"`
+	}
+	if r.Body != nil {
+		_ = decodeJSON(r, &req)
+	}
+	if req.TTLHours <= 0 {
+		req.TTLHours = 24
+	}
+	if req.TTLHours > 168 {
+		req.TTLHours = 168
+	}
+	if a.Signer == nil {
+		a.fail(w, http.StatusServiceUnavailable, "token signer unavailable")
+		return
+	}
+	tok, exp, err := a.Signer.IssueScoped(previewSubject, p.ID, "", time.Duration(req.TTLHours)*time.Hour)
+	if err != nil {
+		a.fail(w, http.StatusInternalServerError, "issue preview token failed")
+		return
+	}
+	prefix := "/posts/"
+	if p.Type == "page" {
+		prefix = "/"
+	}
+	path := prefix + url.PathEscape(p.Slug) + "?preview=" + url.QueryEscape(tok)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token":      tok,
+		"expires_at": exp,
+		"path":       path,
+	})
+}
+
+// UnlockPost 校验文章访问密码并签发受限作用域的 HttpOnly 解锁 Cookie。
+func (a *App) UnlockPost(w http.ResponseWriter, r *http.Request) {
+	slug := routeSlug(r)
+	p, err := a.DB.PostBySlug(r.Context(), slug, true, true)
+	if errors.Is(err, repo.ErrNotFound) {
+		a.fail(w, http.StatusNotFound, "post not found")
+		return
+	}
+	if err != nil {
+		a.fail(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if !p.HasPassword {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	var req struct {
+		Password string `json:"password"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		a.fail(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	ok, err := auth.VerifyPassword(strings.TrimSpace(req.Password), p.AccessPasswordHash)
+	if err != nil || !ok {
+		a.fail(w, http.StatusForbidden, "访问密码错误")
+		return
+	}
+	if a.Signer == nil {
+		a.fail(w, http.StatusServiceUnavailable, "token signer unavailable")
+		return
+	}
+	ttl := 7 * 24 * time.Hour
+	tok, exp, err := a.Signer.IssueScoped(postUnlockSubject, p.ID, strconv.FormatInt(p.ID, 10), ttl)
+	if err != nil {
+		a.fail(w, http.StatusInternalServerError, "issue unlock token failed")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     unlockCookiePrefix + strconv.FormatInt(p.ID, 10),
+		Value:    tok,
+		Path:     "/",
+		Expires:  exp,
+		MaxAge:   int(ttl.Seconds()),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   !a.Cfg.InsecureCookie,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "token": tok, "expires_at": exp})
+}
+
+// GetArchives 返回按年、月分组的时间轴归档数据（不含独立页面 type='page'）。
+func (a *App) GetArchives(w http.ResponseWriter, r *http.Request) {
+	items, err := a.DB.ListArchivePosts(r.Context())
+	if err != nil {
+		a.failInternal(w, r, "list archives", err)
+		return
+	}
+	type monthGroup struct {
+		Month int                `json:"month"`
+		Count int                `json:"count"`
+		Items []repo.ArchiveItem `json:"items"`
+	}
+	type yearGroup struct {
+		Year   int          `json:"year"`
+		Count  int          `json:"count"`
+		Months []monthGroup `json:"months"`
+	}
+	var years []yearGroup
+	for _, it := range items {
+		t := it.CreatedAt
+		if it.PublishedAt != nil {
+			t = *it.PublishedAt
+		}
+		t = t.In(time.FixedZone("CST", 8*3600))
+		y, m := t.Year(), int(t.Month())
+		if len(years) == 0 || years[len(years)-1].Year != y {
+			years = append(years, yearGroup{Year: y})
+		}
+		yg := &years[len(years)-1]
+		yg.Count++
+		if len(yg.Months) == 0 || yg.Months[len(yg.Months)-1].Month != m {
+			yg.Months = append(yg.Months, monthGroup{Month: m})
+		}
+		mg := &yg.Months[len(yg.Months)-1]
+		mg.Count++
+		mg.Items = append(mg.Items, it)
+	}
+	if years == nil {
+		years = []yearGroup{}
+	}
+	writeJSONCached(w, r, http.StatusOK, map[string]any{
+		"total": len(items),
+		"years": years,
+	})
 }

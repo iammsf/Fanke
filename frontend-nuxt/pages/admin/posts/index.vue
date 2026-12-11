@@ -15,6 +15,7 @@ const isAdmin = computed(() => me.value?.role === 'admin')
 const PER = 20
 const state = reactive({
   status: String(route.query.status || ''),
+  type: String(route.query.type || ''),
   q: '',
   page: 1,
 })
@@ -31,6 +32,7 @@ const load = async () => {
   error.value = null
   const u = new URLSearchParams({ page: String(state.page), per: String(PER) })
   if (state.status) u.set('status', state.status)
+  if (state.type) u.set('type', state.type)
   if (state.q) u.set('q', state.q)
   try {
     const res = await api<Page<AdminPost>>(`/admin/posts?${u}`)
@@ -261,6 +263,16 @@ useHead({ title: '文章 · fanke 后台' })
         <el-option value="published" label="已发布" />
         <el-option value="draft" label="草稿" />
       </el-select>
+      <el-select
+        v-model="state.type"
+        style="width: 130px"
+        @change="((state.page = 1), clearSel(), load())"
+      >
+        <el-option value="" label="全部类型" />
+        <el-option value="standard" label="标准文章" />
+        <el-option value="moment" label="随记" />
+        <el-option value="page" label="独立页面" />
+      </el-select>
       <el-input v-model="qInput" placeholder="搜索标题/摘要/正文…" style="width: 220px" @keydown.enter="search" />
       <el-button @click="search">搜索</el-button>
       <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap">
@@ -341,6 +353,8 @@ useHead({ title: '文章 · fanke 后台' })
                   </el-tag>
                   <el-tag v-if="p.sticky > 0" :type="badgeType('pub')" size="small" effect="light">置顶</el-tag>
                   <el-tag v-if="p.type === 'moment'" :type="badgeType('draft')" size="small" effect="light">随记</el-tag>
+                  <el-tag v-else-if="p.type === 'page'" :type="badgeType('wait')" size="small" effect="light">独立页面</el-tag>
+                  <el-tag v-if="p.has_password" type="warning" size="small" effect="light">🔒 加密</el-tag>
                   <el-tag v-if="p.status === 'published' && !p.is_public" :type="badgeType('draft')" size="small" effect="light">未公开</el-tag>
                 </div>
               </div>
@@ -373,7 +387,7 @@ useHead({ title: '文章 · fanke 后台' })
               <el-button link type="primary" @click="navigateTo(`/admin/builder/${p.id}`)">可视化搭建</el-button>
               <el-button link type="primary" @click="navigateTo(`/admin/posts/${p.id}`)">编辑</el-button>
               <el-button v-if="p.status !== 'published'" link type="primary" :disabled="busyIds.has(p.id)" @click="publish(p)">发布</el-button>
-              <el-button v-else link @click="navigateTo(`/posts/${encodeURIComponent(p.slug)}`)">查看</el-button>
+              <el-button v-else link @click="navigateTo(p.type === 'page' ? `/${encodeURIComponent(p.slug)}` : `/posts/${encodeURIComponent(p.slug)}`)">查看</el-button>
               <el-button link type="danger" :disabled="busyIds.has(p.id)" @click="del(p)">删除</el-button>
             </div>
           </template>

@@ -46,6 +46,12 @@
 | `webmaster.manage` | 能力 API | 否 | 30 | 管理站长验证文件（GSC / Bing / IndexNow）同步与 IndexNow 主动推送 |
 | `ai.chat` | 能力 API | 否 | 20 | 调用后台配置的 AI 连接对话 |
 | `notify.send` | 能力 API | 否 | 60 | 请求宿主显示通知 |
+| `comment_notifier.manage` | 能力 API | 否 | 30 | 读写评论通知与反垃圾插件配置 |
+| `comment_notifier.test` | 能力 API | 否 | 20 | 发送测试评论通知（Webhook/Telegram/飞书/Bark/SMTP） |
+| `revisions.manage` | 能力 API | 否 | 60 | 查询/对比/回滚文章历史版本快照 |
+| `interact.state` | 能力 API | **是** | 240 | 读取文章互动状态（表态计数、打赏配置、专题系列导航） |
+| `interact.react` | 能力 API | **是** | 120 | 切换当前访客的文章表态（按访客指纹去重） |
+| `interact.manage` | 能力 API | 否 | 60 | 管理互动插件配置、打赏码与专题系列 |
 | `beforePostCreate` | 生命周期事件 | — | 不适用 | 文章创建保存前 |
 | `afterPostCreated` | 生命周期事件 | — | 不适用 | 文章创建成功后 |
 | `beforePostUpdate` | 生命周期事件 | — | 不适用 | 文章正文更新保存前 |
@@ -56,6 +62,8 @@
 | `afterMediaUploaded` | 生命周期事件 | — | 不适用 | 媒体上传成功（含复用）后 |
 | `beforeMediaDelete` | 生命周期事件 | — | 不适用 | 媒体删除前（含批量、同步清理） |
 | `afterMediaDeleted` | 生命周期事件 | — | 不适用 | 媒体删除成功后 |
+| `beforeCommentCreate` | 生命周期事件 | — | 不适用 | 访客评论写入前（反垃圾校验/强制待审） |
+| `afterCommentCreated` | 生命周期事件 | — | 不适用 | 访客评论落库后异步分发多渠道与回复通知 |
 | `addSettingsItems` | 声明式扩展点 | — | 不适用 | 在后台设置页挂插件配置入口 |
 | `addUploadMediaMenuItem` | 声明式扩展点 | — | 不适用 | 在媒体上传菜单挂存储选项 |
 | `addEditorPanel` | 声明式扩展点 | — | 不适用 | 在文章编辑器挂插件面板（iframe） |
@@ -837,11 +845,13 @@ await Fanke.callHook('notify.send', {
 | `afterMediaUploaded` | 原图成功且派生处理结束（含复用已有媒体的分支） | 仅记日志 | `Media`、`Variants`、`Reused` |
 | `beforeMediaDelete` | 删除媒体及其派生图之前（单条、批量、同步清理） | **中止删除**；批量接口逐条记失败 | `Media`、`Variants` |
 | `afterMediaDeleted` | 媒体数据库记录删除之后 | 仅记日志 | `Media`、`Variants` |
+| `beforeCommentCreate` | 访客提交评论：基本校验之后、写库之前 | **中止提交**，HTTP 422 | `PostID`、`Comment`、`CommentPost`、`CommentClientIP`、`CommentIPHash`、`CommentRawText` |
+| `afterCommentCreated` | 访客评论插入成功之后（异步） | 仅记日志 | `PostID`、`Comment`、`CommentPost`、`CommentRawText` |
 
 补充规则（与代码一致）：
 
 - 文章的保存顺序固定为：`before*` → `SanitizeHTML` → 数据库写入 → 成功后 `after*`。前置处理器**不能绕过消毒**。
-- 只有 `beforePostCreate` / `beforePostUpdate` 中处理器对 `ContentHTML` 的修改会被采纳；`Post`、`OldPost`、`Media`、`Variants` 等字段的修改一律丢弃。
+- 只有 `beforePostCreate` / `beforePostUpdate` 中处理器对 `ContentHTML` 的修改会被采纳；`beforeCommentCreate` 会采纳 `Comment.Status` 的修改（例如强制改为 `pending`）；其余字段修改一律丢弃。
 - `beforeMediaUpload` 在去重判断之前触发，因此“复用已有媒体”的分支同样会先收到 `beforeMediaUpload`；其后的 `afterMediaUploaded` 会用 `Reused=true` 表示复用。
 - 批量删除（`POST /admin/media/batch-delete`）对每个 id 依次走 `beforeMediaDelete` / `afterMediaDeleted`；前置拒绝只让该条失败，不中断其他条目。
 - S3 同步清理（`/admin/media/sync/apply`）删除记录时也触发删除事件，但 payload 只有 `Media`，没有 `Variants`。
@@ -1119,6 +1129,12 @@ window.FankeEditor.registerNode({
 | `analytics.track` | 120 |
 | `webmaster.manage` | 30 |
 | `webmaster.meta` | 120 |
+| `comment_notifier.manage` | 30 |
+| `comment_notifier.test` | 20 |
+| `revisions.manage` | 60 |
+| `interact.state` | 240 |
+| `interact.react` | 120 |
+| `interact.manage` | 60 |
 | `store.save` | 120 |
 | `store.get_batch` | 120 |
 | `store.stats` | 120 |

@@ -18,6 +18,12 @@ const { siteTitle, load } = useSettings()
 load()
 
 const slug = computed(() => route.params.slug as string)
+const previewToken = computed(() => String(route.query.preview || '').trim())
+const isPreview = ref(false)
+const unlockPwd = ref('')
+const unlocking = ref(false)
+const unlockNonce = ref(0)
+const { push } = useToast()
 const post = ref<Post | null>(null)
 const prevPost = ref<PostNavItem | null>(null)
 const nextPost = ref<PostNavItem | null>(null)
@@ -47,11 +53,14 @@ const setFontScale = (scale: FontScale) => {
 const iv = useImageViewer()
 // social-card 插件:启用时转换社交与项目信息卡标签
 const sc = useSocialCard()
+// friend-links 插件:启用时转换友链墙标签
+const fl = useFriendLinks()
 // 插件停用/卸载/文件损坏时,正文里它声明过的标签按安装时登记的模板回落渲染
 const fb = useTagFallbacks()
 onMounted(() => {
   iv.load()
   sc.load()
+  fl.load()
   fb.load()
   try {
     const saved = localStorage.getItem('fanke-font-size') as FontScale | null
@@ -62,7 +71,7 @@ onMounted(() => {
     // 忽略
   }
 })
-const contentHtml = computed(() => sc.transform(iv.transform(fb.render(post.value?.content_html || ''))))
+const contentHtml = computed(() => fl.transform(sc.transform(iv.transform(fb.render(post.value?.content_html || '')))))
 const isBuilderPost = computed(
   () => post.value?.editor_mode === 'builder' && Array.isArray(post.value?.page_blocks?.blocks) && post.value.page_blocks.blocks.length > 0,
 )
@@ -342,6 +351,7 @@ const fetchData = async () => {
   notFound.value = false
   error.value = null
   post.value = null
+  isPreview.value = false
   prevPost.value = null
   nextPost.value = null
   progress.value = 0
@@ -351,11 +361,12 @@ const fetchData = async () => {
   clearToc()
   clearCopyTimers()
 
-  const res = await api.post(currentSlug)
+  const res = await api.post(currentSlug, previewToken.value ? { preview: previewToken.value } : undefined)
   if (currentSeq !== fetchSeq) return
 
   if (res.ok && res.data) {
     post.value = res.data.post
+    isPreview.value = Boolean(res.data.preview)
     prevPost.value = res.data.prev ?? null
     nextPost.value = res.data.next ?? null
   } else if (res.status === 404) {
@@ -376,14 +387,30 @@ onMounted(() => {
   void fetchData()
 })
 
-watch(slug, (newSlug, oldSlug) => {
-  if (newSlug === oldSlug) return
-  if (import.meta.client) {
+watch([slug, previewToken], ([newSlug, newPreview], [oldSlug, oldPreview]) => {
+  if (newSlug === oldSlug && newPreview === oldPreview) return
+  if (import.meta.client && newSlug !== oldSlug) {
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
   }
   void fetchData()
 })
+
+const submitUnlock = async () => {
+  if (!post.value || !unlockPwd.value.trim() || unlocking.value) return
+  unlocking.value = true
+  try {
+    await api.unlockPost(post.value.slug, unlockPwd.value.trim())
+    unlockPwd.value = ''
+    unlockNonce.value++
+    push('验证成功，正在加载文章内容', true)
+    await fetchData()
+  } catch (e: any) {
+    push(e.message || '访问密码错误', false)
+  } finally {
+    unlocking.value = false
+  }
+}
 
 watch(contentHtml, () => {
   if (post.value && import.meta.client) {
@@ -430,12 +457,31 @@ useHead(() => ({
     <ErrorBox v-else-if="notFound" :error="{ message: '文章不存在或未公开' }" />
     <ErrorBox v-else-if="error" :error="error" retry @retry="fetchData" />
     <template v-else-if="post">
-      <div v-if="isBuilderPost" ref="articleEl" class="post-builder-shell">
+      <div v-if="isPreview" class="preview-banner card">
+        <span>👁 当前通过临时预览链接访问（仅持有有效链接者可见，请勿随意转发）</span>
+      </div>
+      <div v-if="post.locked" class="lock-card card">
+        <div class="lock-icon">🔒</div>
+        <h1>{{ post.title }}</h1>
+        <p class="muted">该文章已开启密码保护，请输入访问密码后阅读全文。</p>
+        <form class="lock-form" @submit.prevent="submitUnlock">
+          <el-input
+            v-model="unlockPwd"
+            type="password"
+            show-password
+            placeholder="请输入访问密码"
+            @keyup.enter="submitUnlock"
+          />
+          <el-button type="primary" :loading="unlocking" native-type="submit">解锁文章</el-button>
+        </form>
+      </div>
+      <div v-else-if="isBuilderPost" ref="articleEl" class="post-builder-shell">
         <PageBlockRenderer :doc="builderDoc" />
         <div class="post-builder-foot">
           <p v-if="tags.length" class="p-terms tags">
             <AppTag v-for="t in tags" :key="t.id" :to="`/tags/${t.slug}`">#{{ t.name }}</AppTag>
           </p>
+          <PostInteractWidget v-if="post.type !== 'page'" :post-id="post.id" :slug="post.slug" />
           <nav v-if="prevPost || nextPost" class="post-nav" aria-label="文章导航">
             <NuxtLink v-if="prevPost" :to="`/posts/${prevPost.slug}`" class="post-nav-item card post-nav-prev">
               <span class="post-nav-label">← 上一篇</span>
@@ -446,7 +492,7 @@ useHead(() => ({
               <span class="post-nav-title">{{ nextPost.title }}</span>
             </NuxtLink>
           </nav>
-          <CommentSection :key="slug" :slug="slug" :allow="post.allow_comments !== false" />
+          <CommentSection :key="`${slug}:${unlockNonce}`" :slug="slug" :allow="post.allow_comments !== false" />
         </div>
       </div>
       <article v-else ref="articleEl" class="post-article" :style="{ '--prose-size': FONT_SIZE_MAP[fontScale] }">
@@ -487,6 +533,8 @@ useHead(() => ({
               </p>
             </div>
 
+            <PostInteractWidget v-if="post.type !== 'page'" :post-id="post.id" :slug="post.slug" />
+
             <nav v-if="prevPost || nextPost" class="post-nav" aria-label="文章导航">
               <NuxtLink v-if="prevPost" :to="`/posts/${prevPost.slug}`" class="post-nav-item card post-nav-prev">
                 <span class="post-nav-label">← 上一篇</span>
@@ -498,7 +546,7 @@ useHead(() => ({
               </NuxtLink>
             </nav>
 
-            <CommentSection :key="slug" :slug="slug" :allow="post.allow_comments !== false" />
+            <CommentSection :key="`${slug}:${unlockNonce}`" :slug="slug" :allow="post.allow_comments !== false" />
           </div>
 
           <aside v-if="tocItems.length >= 2" class="post-toc" aria-label="阅读伴侣栏">
@@ -1071,7 +1119,35 @@ useHead(() => ({
   margin: 24px auto 0;
   padding: 0 16px 32px;
 }
+.preview-banner {
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  border-left: 3px solid var(--primary);
+}
+.lock-card {
+  max-width: 480px;
+  margin: 36px auto;
+  padding: 36px 28px;
+  text-align: center;
+}
+.lock-icon {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+.lock-card h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.lock-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
 @media (max-width: 640px) {
+  .lock-form {
+    flex-direction: column;
+  }
   .post-full {
     padding: 20px;
   }

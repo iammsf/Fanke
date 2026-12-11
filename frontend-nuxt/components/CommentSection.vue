@@ -45,9 +45,12 @@ const submit = async () => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     const token = sessionStorage.getItem('fanke_access')
     if (token) headers.Authorization = `Bearer ${token}`
+    const uTok = api.getUnlockToken(props.slug)
+    if (uTok) headers['X-Post-Unlock'] = uTok
     const res = await fetch(`${base}/posts/${encodeURIComponent(props.slug)}/comments`, {
       method: 'POST',
       headers,
+      credentials: 'include',
       body: JSON.stringify(form),
     })
     if (res.status === 201) {

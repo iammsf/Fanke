@@ -9,9 +9,9 @@ import (
 
 func (db *DB) CommentPostBySlug(ctx context.Context, slug string) (*Post, error) {
 	out := &Post{}
-	err := db.QueryRow(ctx, `SELECT id, author_id, status, is_public, allow_comments
+	err := db.QueryRow(ctx, `SELECT id, author_id, status, is_public, allow_comments, COALESCE(access_password_hash, '') <> ''
 		FROM posts WHERE slug=$1 AND status='published'`, slug).
-		Scan(&out.ID, &out.AuthorID, &out.Status, &out.IsPublic, &out.AllowComments)
+		Scan(&out.ID, &out.AuthorID, &out.Status, &out.IsPublic, &out.AllowComments, &out.HasPassword)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -19,6 +19,21 @@ func (db *DB) CommentPostBySlug(ctx context.Context, slug string) (*Post, error)
 		return nil, err
 	}
 	return out, nil
+}
+
+// CommentByID 查询单条评论的基础信息（用于回复邮件通知）。
+func (db *DB) CommentByID(ctx context.Context, id int64) (*Comment, error) {
+	c := &Comment{}
+	err := db.QueryRow(ctx, `SELECT id, post_id, parent_id, author_name, author_email, user_id, content, status, created_at
+		FROM comments WHERE id=$1`, id).
+		Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorName, &c.AuthorEmail, &c.UserID, &c.Content, &c.Status, &c.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 func (db *DB) ListComments(ctx context.Context, postID int64, statuses []string) ([]Comment, error) {

@@ -34,17 +34,32 @@ type Post struct {
 	CoverURL     string     `json:"cover_url,omitempty"`
 	CoverWidth   int        `json:"cover_width,omitempty"`  // 封面原始宽(前端写 width 属性,消除 CLS)
 	CoverHeight  int        `json:"cover_height,omitempty"` // 封面原始高
-	AllowComments bool      `json:"allow_comments"`
-	IsPublic      bool      `json:"is_public"`
-	Views        int64      `json:"views"`
-	Type         string     `json:"type"`  // standard / moment
-	Sticky       int        `json:"sticky"` // 0=非置顶;>0 置顶权重,小的靠前
-	EditorMode    string          `json:"editor_mode,omitempty"`
-	PageBlocks    json.RawMessage `json:"page_blocks,omitempty"`
-	PublishedAt  *time.Time `json:"published_at"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-	Terms        []Term     `json:"terms,omitempty"`
+	AllowComments      bool            `json:"allow_comments"`
+	IsPublic           bool            `json:"is_public"`
+	Views              int64           `json:"views"`
+	Type               string          `json:"type"`   // standard / moment / page
+	Sticky             int             `json:"sticky"` // 0=非置顶;>0 置顶权重,小的靠前
+	EditorMode         string          `json:"editor_mode,omitempty"`
+	PageBlocks         json.RawMessage `json:"page_blocks,omitempty"`
+	AccessPasswordHash string          `json:"-"`
+	HasPassword        bool            `json:"has_password,omitempty"`
+	Locked             bool            `json:"locked,omitempty"`
+	PublishedAt        *time.Time      `json:"published_at"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
+	Terms              []Term          `json:"terms,omitempty"`
+}
+
+// ArchiveItem 表示时间轴归档页中的文章摘要条目。
+type ArchiveItem struct {
+	ID          int64      `json:"id"`
+	Slug        string     `json:"slug"`
+	Title       string     `json:"title"`
+	Summary     string     `json:"summary,omitempty"`
+	Type        string     `json:"type"`
+	HasPassword bool       `json:"has_password,omitempty"`
+	PublishedAt *time.Time `json:"published_at"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 // PostNavItem 表示文章详情页上一篇/下一篇导航项的最小公开字段。

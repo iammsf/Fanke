@@ -25,9 +25,11 @@ export interface PostSummary {
   allow_comments: boolean
   is_public: boolean
   views: number
-  type: 'standard' | 'moment' | string
+  type: 'standard' | 'moment' | 'page' | string
   sticky: number
   editor_mode?: 'richtext' | 'builder' | string
+  has_password?: boolean
+  locked?: boolean
   published_at: string | null
   created_at: string
   updated_at: string
@@ -141,7 +143,7 @@ export interface AdminPost {
   content_md?: string
   content_html?: string
   status: 'draft' | 'published' | string
-  type: 'standard' | 'moment' | string
+  type: 'standard' | 'moment' | 'page' | string
   sticky: number
   editor_mode?: 'richtext' | 'builder' | string
   page_blocks?: any
@@ -151,6 +153,7 @@ export interface AdminPost {
   cover_url?: string
   allow_comments: boolean
   is_public: boolean
+  has_password?: boolean
   views: number
   published_at: string | null
   created_at: string

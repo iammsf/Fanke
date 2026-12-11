@@ -42,8 +42,8 @@ func (a *App) ApplyExtensionUpdate(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusNotFound, "更新清单中没有该插件")
 		return
 	}
-	if entry.Version == "" || entry.Version == e.Version {
-		a.fail(w, http.StatusBadRequest, "已是最新版本")
+	if !versionGreater(entry.Version, e.Version) {
+		a.fail(w, http.StatusBadRequest, "已是最新或更高版本")
 		return
 	}
 	if entry.DownloadURL == "" {

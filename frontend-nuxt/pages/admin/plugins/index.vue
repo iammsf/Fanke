@@ -7,7 +7,7 @@ import { ElMessageBox } from 'element-plus'
 
 const { api, getToken, tryRefresh, apiBase } = useAuth()
 const { push } = useToast()
-const { run } = useBusy()
+const { run, setText } = useBusy()
 const { refreshPublic, refreshContributions } = useExtensions()
 
 const loading = ref(true)
@@ -267,8 +267,10 @@ const bulkCheckUpdate = async () => {
   let latest = 0
   let failed = 0
   try {
-    await run(`批量检查更新 (0/${targets.length})…`, async () => {
-      for (const e of targets) {
+    await run(`批量检查更新 (1/${targets.length})…`, async () => {
+      for (let idx = 0; idx < targets.length; idx++) {
+        const e = targets[idx]
+        setText(`批量检查更新 (${idx + 1}/${targets.length}) · ${e.name}…`)
         busy.value[`u:${e.slug}`] = true
         try {
           const r = await api<ExtensionUpdateInfo>(`/admin/extensions/${e.slug}/check-update`, { method: 'POST' })
@@ -312,8 +314,10 @@ const bulkUpdate = async () => {
   let ok = 0
   let failed = 0
   try {
-    await run(`批量更新 (${targets.length})…`, async () => {
-      for (const e of targets) {
+    await run(`批量更新 (1/${targets.length})…`, async () => {
+      for (let idx = 0; idx < targets.length; idx++) {
+        const e = targets[idx]
+        setText(`批量更新 (${idx + 1}/${targets.length}) · ${e.name}…`)
         busy.value[`u:${e.slug}`] = true
         try {
           await api(`/admin/extensions/${e.slug}/update`, { method: 'POST' })

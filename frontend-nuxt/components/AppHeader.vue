@@ -8,6 +8,7 @@ const nav = computed(() =>
   (
     settings.value?.nav ?? [
       { label: '首页', href: '/' },
+      { label: '归档', href: '/archives' },
       { label: '分类', href: '/categories' },
       { label: '标签', href: '/tags' },
       { label: '搜索', href: '/search' },

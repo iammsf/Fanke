@@ -76,10 +76,13 @@ const form = reactive({
   tags: '',
   summary: '',
   status: 'draft' as 'draft' | 'published',
-  type: 'standard' as 'standard' | 'moment',
+  type: 'standard' as 'standard' | 'moment' | 'page',
   pubdate: '',
   allow_comments: true,
   is_public: true,
+  access_password: '',
+  clear_password: false,
+  has_password: false,
   content_html: '',
   editor_mode: 'richtext' as 'richtext' | 'builder',
   page_blocks: createEmptyLayout(),
@@ -162,7 +165,45 @@ const viewPost = () => {
     push('文章当前为草稿状态，请先保存并发布后再访问公开链接', false)
     return
   }
-  window.open(`/posts/${encodeURIComponent(s)}`, '_blank', 'noopener')
+  const target = form.type === 'page' ? `/${encodeURIComponent(s)}` : `/posts/${encodeURIComponent(s)}`
+  window.open(target, '_blank', 'noopener')
+}
+
+// 临时预览链接生成与复制
+const previewDlgOpen = ref(false)
+const previewBusy = ref(false)
+const previewTTL = ref(24)
+const previewUrl = ref('')
+const previewExpiresAt = ref('')
+const createPreviewLink = async () => {
+  if (!props.postId || previewBusy.value) return
+  previewBusy.value = true
+  try {
+    const res = await api<{ path: string; expires_at: string }>(`/admin/posts/${props.postId}/preview-link`, {
+      method: 'POST',
+      body: JSON.stringify({ ttl_hours: previewTTL.value }),
+    })
+    const origin = import.meta.client ? window.location.origin : ''
+    previewUrl.value = `${origin}${res.path}`
+    previewExpiresAt.value = res.expires_at ? new Date(res.expires_at).toLocaleString() : ''
+    previewDlgOpen.value = true
+  } catch (e: any) {
+    push(e.message || '生成预览链接失败', false)
+  } finally {
+    previewBusy.value = false
+  }
+}
+const copyPreviewLink = async () => {
+  if (!previewUrl.value) return
+  try {
+    await navigator.clipboard.writeText(previewUrl.value)
+    push('预览链接已复制到剪贴板', true)
+  } catch {
+    push('复制失败，请手动复制输入框内容', false)
+  }
+}
+const openPreviewUrl = () => {
+  if (previewUrl.value) window.open(previewUrl.value, '_blank', 'noopener')
 }
 
 // 编辑器双击插件节点 → 用插件给的 schema 打开通用面板
@@ -290,6 +331,8 @@ const save = async (status: 'draft' | 'published') => {
     cover_media_id: coverId.value,
     allow_comments: form.allow_comments,
     is_public: form.is_public,
+    access_password: form.access_password.trim() || undefined,
+    clear_password: form.clear_password,
     published_at: form.pubdate ? new Date(form.pubdate).toISOString() : null,
     categories: splitTerms(form.cats),
     tags: splitTerms(form.tags),
@@ -301,6 +344,10 @@ const save = async (status: 'draft' | 'published') => {
       )
       push(status === 'published' ? '已保存并发布' : '已保存', true)
       if (status === 'published') form.status = 'published'
+      if (form.clear_password) form.has_password = false
+      else if (form.access_password.trim()) form.has_password = true
+      form.access_password = ''
+      form.clear_password = false
     } else {
       const p = await run('创建中…', () => api<AdminPost>('/admin/posts', { method: 'POST', body: JSON.stringify(body) }))
       push('已创建', true)
@@ -330,9 +377,12 @@ const loadPost = async () => {
     form.editor_mode = p.editor_mode === 'builder' ? 'builder' : 'richtext'
     form.page_blocks = normalizeLayoutDoc(p.page_blocks)
     form.status = p.status === 'published' ? 'published' : 'draft'
-    form.type = p.type === 'moment' ? 'moment' : 'standard'
+    form.type = p.type === 'moment' ? 'moment' : p.type === 'page' ? 'page' : 'standard'
     form.allow_comments = !!p.allow_comments
     form.is_public = p.is_public !== false
+    form.has_password = !!p.has_password
+    form.access_password = ''
+    form.clear_password = false
     form.pubdate = toLocalInput(p.published_at)
     form.cats = (p.terms ?? []).filter((t) => t.type === 'category').map((t) => t.name).join(', ')
     form.tags = (p.terms ?? []).filter((t) => t.type === 'tag').map((t) => t.name).join(', ')
@@ -429,9 +479,15 @@ const openFullscreenBuilder = async () => {
         <el-button
           v-if="postId"
           :disabled="!form.slug.trim()"
-          :title="form.status === 'published' ? '在新标签页打开文章前台页面' : '文章为草稿状态，发布后可查看'"
+          :title="form.status === 'published' ? '在新标签页打开前台页面' : '文章为草稿状态，发布后可查看'"
           @click="viewPost"
-        >查看文章</el-button>
+        >{{ form.type === 'page' ? '查看页面' : '查看文章' }}</el-button>
+        <el-button
+          v-if="postId"
+          :loading="previewBusy"
+          title="生成带有效期的免登录临时预览链接（支持草稿与未公开内容）"
+          @click="createPreviewLink"
+        >临时预览链接</el-button>
         <el-button type="primary" :disabled="saving" @click="save('published')">保存并发布</el-button>
       </div>
     </div>
@@ -460,6 +516,7 @@ const openFullscreenBuilder = async () => {
               v-for="o in [
                 { value: 'standard', label: '标准文章' },
                 { value: 'moment', label: '随记' },
+                { value: 'page', label: '独立页面' },
               ]"
               :key="o.value"
               :label="o.label"
@@ -467,7 +524,7 @@ const openFullscreenBuilder = async () => {
               :disabled="o.disabled"
             />
           </el-select>
-          <div class="hint" style="font-size:12px;color:var(--muted);margin-top:4px">随记:简单几句话</div>
+          <div class="hint" style="font-size:12px;color:var(--muted);margin-top:4px">随记:简单几句话；独立页面:直接通过 /&lt;slug&gt; 访问，不进首页与归档</div>
         </el-form-item>
       </div>
 
@@ -514,6 +571,18 @@ const openFullscreenBuilder = async () => {
           <div class="post-options">
             <el-checkbox v-model="form.is_public" title="取消公开则前端不展示">公开</el-checkbox>
             <el-checkbox v-model="form.allow_comments">允许评论</el-checkbox>
+          </div>
+        </el-form-item>
+        <el-form-item :label="form.has_password ? '访问密码（已加密）' : '访问密码（选填）'">
+          <div style="display: flex; align-items: center; gap: 8px; width: 100%">
+            <el-input
+              v-model="form.access_password"
+              type="password"
+              show-password
+              :placeholder="form.has_password ? '留空保持原密码，输入则重置' : '留空表示公开免密'"
+              :disabled="form.clear_password"
+            />
+            <el-checkbox v-if="form.has_password" v-model="form.clear_password">清除密码</el-checkbox>
           </div>
         </el-form-item>
       </div>
@@ -602,6 +671,28 @@ const openFullscreenBuilder = async () => {
       <template #footer>
         <el-button @click="nodeDlgOpen = false">取消</el-button>
         <el-button type="primary" @click="applyNode">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 临时预览链接弹窗 -->
+    <el-dialog v-model="previewDlgOpen" title="临时预览链接" width="min(560px, calc(100vw - 32px))">
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span class="muted">有效期：</span>
+          <el-select v-model="previewTTL" style="width: 140px" @change="createPreviewLink">
+            <el-option :value="1" label="1 小时" />
+            <el-option :value="24" label="24 小时" />
+            <el-option :value="72" label="3 天" />
+            <el-option :value="168" label="7 天" />
+          </el-select>
+          <span v-if="previewExpiresAt" class="muted" style="font-size: 12px">到期：{{ previewExpiresAt }}</span>
+        </div>
+        <el-input :model-value="previewUrl" readonly />
+      </div>
+      <template #footer>
+        <el-button @click="previewDlgOpen = false">关闭</el-button>
+        <el-button @click="openPreviewUrl">打开预览</el-button>
+        <el-button type="primary" @click="copyPreviewLink">复制链接</el-button>
       </template>
     </el-dialog>
 

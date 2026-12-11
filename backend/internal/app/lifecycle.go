@@ -17,16 +17,18 @@ import (
 )
 
 const (
-	BeforePostCreate   = "beforePostCreate"
-	AfterPostCreated   = "afterPostCreated"
-	BeforePostUpdate   = "beforePostUpdate"
-	AfterPostUpdated   = "afterPostUpdated"
-	BeforePostDelete   = "beforePostDelete"
-	AfterPostDeleted   = "afterPostDeleted"
-	BeforeMediaUpload  = "beforeMediaUpload"
-	AfterMediaUploaded = "afterMediaUploaded"
-	BeforeMediaDelete  = "beforeMediaDelete"
-	AfterMediaDeleted  = "afterMediaDeleted"
+	BeforePostCreate    = "beforePostCreate"
+	AfterPostCreated    = "afterPostCreated"
+	BeforePostUpdate    = "beforePostUpdate"
+	AfterPostUpdated    = "afterPostUpdated"
+	BeforePostDelete    = "beforePostDelete"
+	AfterPostDeleted    = "afterPostDeleted"
+	BeforeMediaUpload   = "beforeMediaUpload"
+	AfterMediaUploaded  = "afterMediaUploaded"
+	BeforeMediaDelete   = "beforeMediaDelete"
+	AfterMediaDeleted   = "afterMediaDeleted"
+	BeforeCommentCreate = "beforeCommentCreate"
+	AfterCommentCreated = "afterCommentCreated"
 )
 
 var lifecycleEvents = map[string]bool{
@@ -34,20 +36,26 @@ var lifecycleEvents = map[string]bool{
 	BeforePostUpdate: true, AfterPostUpdated: true,
 	BeforePostDelete: true, AfterPostDeleted: true,
 	BeforeMediaUpload: true, AfterMediaUploaded: true, BeforeMediaDelete: true, AfterMediaDeleted: true,
+	BeforeCommentCreate: true, AfterCommentCreated: true,
 }
 
 // LifecycleData 的业务对象均为每个处理器独立的快照。只有正文保存的 before
-// 事件会采纳 ContentHTML 的修改；Post、OldPost、Media 等字段的修改均被丢弃。
+// 事件会采纳 ContentHTML 的修改；beforeCommentCreate 会采纳 Comment.Status 的修改。
 // Reused 区分上传去重；Variants 是派生处理结束时（或删除前）的记录。
 // S3 同步导入、存储转移和文章快捷发布/公开/置顶不产生这些事件。
 type LifecycleData struct {
-	PostID      int64
-	Post        *repo.PostInput
-	OldPost     *repo.Post
-	ContentHTML string
-	Media       *repo.Media
-	Variants    []repo.MediaVariant
-	Reused      bool `json:"reused"`
+	PostID          int64
+	Post            *repo.PostInput
+	OldPost         *repo.Post
+	ContentHTML     string
+	Media           *repo.Media
+	Variants        []repo.MediaVariant
+	Reused          bool `json:"reused"`
+	Comment         *repo.Comment
+	CommentPost     *repo.Post
+	CommentClientIP string
+	CommentIPHash   string
+	CommentRawText  string
 }
 
 type LifecycleHandler func(context.Context, repo.Extension, *LifecycleData) error
@@ -96,7 +104,7 @@ func (d lifecycleDispatcher) dispatch(ctx context.Context, event string, data *L
 	if !lifecycleEvents[event] {
 		return fmt.Errorf("unknown lifecycle event: %s", event)
 	}
-	before := event == BeforeMediaUpload || event == BeforePostCreate || event == BeforePostUpdate || event == BeforePostDelete || event == BeforeMediaDelete
+	before := event == BeforeMediaUpload || event == BeforePostCreate || event == BeforePostUpdate || event == BeforePostDelete || event == BeforeMediaDelete || event == BeforeCommentCreate
 	exts, err := d.list(ctx)
 	if err != nil {
 		if before {
@@ -131,6 +139,8 @@ func (d lifecycleDispatcher) dispatch(ctx context.Context, event string, data *L
 		}
 		if event == BeforePostCreate || event == BeforePostUpdate {
 			data.ContentHTML = copy.ContentHTML
+		} else if event == BeforeCommentCreate && data.Comment != nil && copy.Comment != nil && copy.Comment.Status != "" {
+			data.Comment.Status = copy.Comment.Status
 		}
 	}
 	return nil

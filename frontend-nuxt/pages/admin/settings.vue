@@ -5,7 +5,7 @@ definePageMeta({ layout: 'admin', middleware: ['auth', 'admin'] })
 import type { MediaItem, NavItem, SiteSettings, ThemeInfo, ThemeUpdateInfo } from '~/types'
 import { ElMessageBox } from 'element-plus'
 
-const { api } = useAuth()
+const { api, apiBase, getToken } = useAuth()
 const { contributions, contributionsLoaded, refreshContributions } = useExtensions()
 const pluginSettings = computed(() => contributions.value?.settings || [])
 if (import.meta.client && !contributionsLoaded.value) void refreshContributions()
@@ -245,6 +245,42 @@ const openCoverViewer = (url: string) => {
   coverViewerOpen.value = true
 }
 
+// ---- 全站数据导出备份 ----
+const exportingBackup = ref(false)
+const exportBackup = async () => {
+  if (exportingBackup.value) return
+  exportingBackup.value = true
+  try {
+    const token = getToken()
+    const res = await fetch(`${apiBase}/admin/backup/export`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+    })
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      throw new Error(errData.error || errData.message || `导出失败(${res.status})`)
+    }
+    const blob = await res.blob()
+    const disp = res.headers.get('Content-Disposition') || ''
+    const m = disp.match(/filename="?([^"]+)"?/)
+    const filename = m?.[1] || `fanke-backup-${new Date().toISOString().slice(0, 10)}.zip`
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    push('全站备份压缩包已生成并开始下载', true)
+  } catch (e: any) {
+    push(e.message || '导出失败', false)
+  } finally {
+    exportingBackup.value = false
+  }
+}
+
 useHead({ title: '设置 · fanke 后台' })
 </script>
 
@@ -474,6 +510,17 @@ useHead({ title: '设置 · fanke 后台' })
         <h2>{{ item.title }}</h2>
         <p class="muted">配置由插件维护，请在插件详情页调整并保存。</p>
         <NuxtLink :to="`/admin/plugins/${encodeURIComponent(item.plugin_slug)}`">打开插件配置 →</NuxtLink>
+      </div>
+
+      <!-- 站点数据备份导出 -->
+      <div class="panel card">
+        <h2>站点备份与导出</h2>
+        <p class="muted" style="margin-top: 0">
+          一键导出全站文章与独立页面（含 YAML Frontmatter 的 Markdown、可视化积木 JSON）、分类标签、媒体索引及非敏感站点设置，打包为 <code>.zip</code> 下载；不包含对象存储密钥、AI 凭据与管理员口令哈希。
+        </p>
+        <div style="margin-top: 10px">
+          <el-button type="primary" :loading="exportingBackup" @click="exportBackup">导出全站备份 (.zip)</el-button>
+        </div>
       </div>
 
       <el-dialog v-model="coverPickerOpen" title="选择默认封面" width="min(70vw, calc(100vw - 32px))" top="10vh" class="post-media-dialog">

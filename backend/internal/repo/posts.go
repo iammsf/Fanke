@@ -11,14 +11,16 @@ import (
 )
 
 type PostQuery struct {
-	Status     string // published/draft/""(管理端全部)
-	PublicOnly bool   // 仅公开文章(前端接口用)
-	Tag        string
-	Category   string
-	Q          string
-	AuthorID   int64 // 仅该作者的文章(后台 author 视角);0 表示不过滤
-	Page       int
-	Per        int
+	Status       string // published/draft/""(管理端全部)
+	PublicOnly   bool   // 仅公开文章(前端接口用)
+	Type         string // standard/moment/page/""(管理端默认全部)
+	ExcludePages bool   // 前台列表/搜索/分类标签页排除 type='page'
+	Tag          string
+	Category     string
+	Q            string
+	AuthorID     int64 // 仅该作者的文章(后台 author 视角);0 表示不过滤
+	Page         int
+	Per          int
 	// 首页排序:仅 Q=="" 且无 tag/category 过滤时生效(搜索/归档页保持相关度/默认序)
 	SortField string // date/words/type(views 由上层兜底为 date)
 	SortOrder string // asc/desc
@@ -26,15 +28,20 @@ type PostQuery struct {
 
 const postCols = `p.id, p.slug, p.title, p.summary, p.status, p.author_id, p.cover_media_id,
 	p.allow_comments, p.is_public, p.views, p.type, p.sticky, COALESCE(p.editor_mode, 'richtext') AS editor_mode,
+	COALESCE(p.access_password_hash, '') AS access_password_hash,
 	p.published_at, p.created_at, p.updated_at, u.display_name AS author_name`
 
 func scanPost(row pgx.Row) (*Post, error) {
 	p := &Post{}
 	err := row.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
 		&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode,
+		&p.AccessPasswordHash,
 		&p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if err == nil {
+		p.HasPassword = p.AccessPasswordHash != ""
 	}
 	return p, err
 }
@@ -55,6 +62,11 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 	}
 	if q.PublicOnly {
 		where = append(where, `p.is_public`)
+	}
+	if q.Type != "" {
+		add(`p.type=$?`, q.Type)
+	} else if q.ExcludePages {
+		where = append(where, `p.type <> 'page'`)
 	}
 	if q.AuthorID != 0 {
 		add(`p.author_id=$?`, q.AuthorID)
@@ -114,7 +126,7 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 		order = `(sticky > 0) DESC, sticky ASC, ` + field + " " + dir + nulls + `, id DESC`
 	}
 	rows, err := db.Query(ctx, `SELECT id, slug, title, summary, status, author_id, cover_media_id,
-		allow_comments, is_public, views, type, sticky, editor_mode, published_at, created_at, updated_at, author_name, cover_url, cover_w, cover_h
+		allow_comments, is_public, views, type, sticky, editor_mode, access_password_hash, published_at, created_at, updated_at, author_name, cover_url, cover_w, cover_h
 		FROM (SELECT DISTINCT ON (p.id) `+postCols+`, LENGTH(p.content_md) AS wc, COALESCE(m.url,'') AS cover_url,
 			COALESCE(m.width,0) AS cover_w, COALESCE(m.height,0) AS cover_h`+base+clause+` ORDER BY p.id) t
 		ORDER BY `+order+` LIMIT $`+itoa(len(args)-1)+` OFFSET $`+itoa(len(args)), args...)
@@ -126,10 +138,11 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 	for rows.Next() {
 		var p Post
 		if err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
-			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.CoverURL,
+			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.AccessPasswordHash, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.CoverURL,
 			&p.CoverWidth, &p.CoverHeight); err != nil {
 			return nil, 0, err
 		}
+		p.HasPassword = p.AccessPasswordHash != ""
 		out = append(out, p)
 	}
 	if err := rows.Err(); err != nil {
@@ -160,6 +173,7 @@ func (db *DB) PostBySlug(ctx context.Context, slug string, publishedOnly bool, p
 	}
 	row := db.QueryRow(ctx, `SELECT p.id, p.slug, p.title, p.summary, p.status, p.author_id, p.cover_media_id,
 		p.allow_comments, p.is_public, p.views, p.type, p.sticky, COALESCE(p.editor_mode, 'richtext'), p.page_blocks,
+		COALESCE(p.access_password_hash, ''),
 		p.published_at, p.created_at, p.updated_at, u.display_name,
 		p.content_md, p.content_html, COALESCE(m.url,''), COALESCE(m.width,0), COALESCE(m.height,0)
 		FROM posts p JOIN users u ON u.id=p.author_id
@@ -167,6 +181,7 @@ func (db *DB) PostBySlug(ctx context.Context, slug string, publishedOnly bool, p
 	out := &Post{}
 	if err := row.Scan(&out.ID, &out.Slug, &out.Title, &out.Summary, &out.Status, &out.AuthorID, &out.CoverMediaID,
 		&out.AllowComments, &out.IsPublic, &out.Views, &out.Type, &out.Sticky, &out.EditorMode, &out.PageBlocks,
+		&out.AccessPasswordHash,
 		&out.PublishedAt, &out.CreatedAt, &out.UpdatedAt, &out.AuthorName,
 		&out.ContentMD, &out.ContentHTML, &out.CoverURL, &out.CoverWidth, &out.CoverHeight); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -174,6 +189,7 @@ func (db *DB) PostBySlug(ctx context.Context, slug string, publishedOnly bool, p
 		}
 		return nil, err
 	}
+	out.HasPassword = out.AccessPasswordHash != ""
 	tm, err := db.termsForPosts(ctx, []int64{out.ID})
 	if err != nil {
 		return nil, err
@@ -192,22 +208,23 @@ type TermRef struct {
 }
 
 type PostInput struct {
-	Slug          string
-	Title         string
-	Summary       string
-	ContentMD     string
-	ContentHTML   string
-	Status        string
-	Type          string // standard / moment
-	EditorMode    string // richtext / builder
-	PageBlocks    json.RawMessage
-	AuthorID      int64
-	CoverMediaID  *int64
-	AllowComments bool
-	IsPublic      bool
-	PublishedAt   *time.Time
-	Categories    []TermRef
-	Tags          []TermRef
+	Slug               string
+	Title              string
+	Summary            string
+	ContentMD          string
+	ContentHTML        string
+	Status             string
+	Type               string // standard / moment / page
+	EditorMode         string // richtext / builder
+	PageBlocks         json.RawMessage
+	AuthorID           int64
+	CoverMediaID       *int64
+	AllowComments      bool
+	IsPublic           bool
+	AccessPasswordHash string
+	PublishedAt        *time.Time
+	Categories         []TermRef
+	Tags               []TermRef
 }
 
 func (db *DB) CreatePost(ctx context.Context, in PostInput) (int64, error) {
@@ -223,10 +240,10 @@ func (db *DB) CreatePost(ctx context.Context, in PostInput) (int64, error) {
 	}
 	var id int64
 	err := db.inTx(ctx, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO posts(slug,title,summary,content_md,content_html,status,type,editor_mode,page_blocks,author_id,cover_media_id,allow_comments,is_public,published_at)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+		if err := tx.QueryRow(ctx, `INSERT INTO posts(slug,title,summary,content_md,content_html,status,type,editor_mode,page_blocks,author_id,cover_media_id,allow_comments,is_public,access_password_hash,published_at)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
 			in.Slug, in.Title, in.Summary, in.ContentMD, in.ContentHTML, in.Status, in.Type, in.EditorMode, pb, in.AuthorID,
-			in.CoverMediaID, in.AllowComments, in.IsPublic, in.PublishedAt).Scan(&id); err != nil {
+			in.CoverMediaID, in.AllowComments, in.IsPublic, in.AccessPasswordHash, in.PublishedAt).Scan(&id); err != nil {
 			return err
 		}
 		return db.setPostTerms(ctx, tx, id, in.Categories, in.Tags)
@@ -247,9 +264,9 @@ func (db *DB) UpdatePost(ctx context.Context, id int64, in PostInput) error {
 	}
 	return db.inTx(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE posts SET slug=$2,title=$3,summary=$4,content_md=$5,content_html=$6,status=$7,type=$8,
-			editor_mode=$9,page_blocks=$10,cover_media_id=$11,allow_comments=$12,is_public=$13,published_at=COALESCE($14,published_at),updated_at=now() WHERE id=$1`,
+			editor_mode=$9,page_blocks=$10,cover_media_id=$11,allow_comments=$12,is_public=$13,access_password_hash=$14,published_at=COALESCE($15,published_at),updated_at=now() WHERE id=$1`,
 			id, in.Slug, in.Title, in.Summary, in.ContentMD, in.ContentHTML, in.Status, in.Type,
-			in.EditorMode, pb, in.CoverMediaID, in.AllowComments, in.IsPublic, in.PublishedAt)
+			in.EditorMode, pb, in.CoverMediaID, in.AllowComments, in.IsPublic, in.AccessPasswordHash, in.PublishedAt)
 		if err != nil {
 			return err
 		}
@@ -351,9 +368,10 @@ func (db *DB) ListStickyPosts(ctx context.Context, authorID int64) ([]Post, erro
 	for rows.Next() {
 		var p Post
 		if err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
-			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName); err != nil {
+			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.AccessPasswordHash, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName); err != nil {
 			return nil, err
 		}
+		p.HasPassword = p.AccessPasswordHash != ""
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -366,12 +384,13 @@ func (db *DB) IncrViews(ctx context.Context, id int64) {
 // SitemapEntry sitemap.xml 所需的最小字段。
 type SitemapEntry struct {
 	Slug      string
+	Type      string
 	UpdatedAt time.Time
 }
 
-// SitemapPosts 已发布且公开的文章(仅 slug 与更新时间)。
+// SitemapPosts 已发布且公开的文章(仅 slug、type 与更新时间)。
 func (db *DB) SitemapPosts(ctx context.Context) ([]SitemapEntry, error) {
-	rows, err := db.Query(ctx, `SELECT slug, COALESCE(updated_at, published_at, created_at)
+	rows, err := db.Query(ctx, `SELECT slug, COALESCE(type, 'standard'), COALESCE(updated_at, published_at, created_at)
 		FROM posts WHERE status='published' AND is_public ORDER BY published_at DESC`)
 	if err != nil {
 		return nil, err
@@ -380,12 +399,79 @@ func (db *DB) SitemapPosts(ctx context.Context) ([]SitemapEntry, error) {
 	out := make([]SitemapEntry, 0, 64)
 	for rows.Next() {
 		var e SitemapEntry
-		if err := rows.Scan(&e.Slug, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&e.Slug, &e.Type, &e.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// ListArchivePosts 返回用于时间轴归档页的公开已发布文章（不含独立页面 type='page'）。
+func (db *DB) ListArchivePosts(ctx context.Context) ([]ArchiveItem, error) {
+	rows, err := db.Query(ctx, `SELECT id, slug, title, summary, COALESCE(type, 'standard'),
+		COALESCE(access_password_hash, '') <> '', published_at, created_at
+		FROM posts
+		WHERE status = 'published' AND is_public = TRUE AND COALESCE(type, 'standard') <> 'page'
+		ORDER BY COALESCE(published_at, created_at) DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]ArchiveItem, 0, 64)
+	for rows.Next() {
+		var it ArchiveItem
+		if err := rows.Scan(&it.ID, &it.Slug, &it.Title, &it.Summary, &it.Type, &it.HasPassword, &it.PublishedAt, &it.CreatedAt); err != nil {
+			return nil, err
+		}
+		if it.HasPassword {
+			it.Summary = ""
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// ExportAllPosts 返回全量文章与页面数据（用于后台全站备份导出）。
+func (db *DB) ExportAllPosts(ctx context.Context) ([]Post, error) {
+	rows, err := db.Query(ctx, `SELECT p.id, p.slug, p.title, p.summary, p.status, p.author_id, p.cover_media_id,
+		p.allow_comments, p.is_public, p.views, COALESCE(p.type, 'standard'), p.sticky,
+		COALESCE(p.editor_mode, 'richtext'), p.page_blocks, COALESCE(p.access_password_hash, ''),
+		p.published_at, p.created_at, p.updated_at, u.display_name,
+		p.content_md, p.content_html, COALESCE(m.url, '')
+		FROM posts p JOIN users u ON u.id = p.author_id
+		LEFT JOIN media m ON m.id = p.cover_media_id
+		ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]Post, 0, 64)
+	for rows.Next() {
+		var p Post
+		if err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
+			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.PageBlocks, &p.AccessPasswordHash,
+			&p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.ContentMD, &p.ContentHTML, &p.CoverURL); err != nil {
+			return nil, err
+		}
+		p.HasPassword = p.AccessPasswordHash != ""
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(out))
+	for i := range out {
+		ids[i] = out[i].ID
+	}
+	tm, err := db.termsForPosts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Terms = tm[out[i].ID]
+	}
+	return out, nil
 }
 
 func (db *DB) setPostTerms(ctx context.Context, tx pgx.Tx, postID int64, cats, tags []TermRef) error {
@@ -461,7 +547,7 @@ func adjacentPostSQL(before, withTerm bool) string {
 		  )`
 	}
 	return `SELECT p.slug, p.title FROM posts p
-		WHERE p.status = 'published' AND p.is_public = TRUE
+		WHERE p.status = 'published' AND p.is_public = TRUE AND COALESCE(p.type, 'standard') <> 'page'
 		  AND (COALESCE(p.published_at, p.created_at), p.id) ` + op + ` ($1, $2)` + termFilter + `
 		ORDER BY COALESCE(p.published_at, p.created_at) ` + dir + `, p.id ` + dir + `
 		LIMIT 1`

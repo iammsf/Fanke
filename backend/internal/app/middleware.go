@@ -99,8 +99,14 @@ var hookRateLimits = map[string]int{
 	"analytics.manage":   30,
 	"webmaster.meta":     120,
 	"webmaster.manage":   30,
-	"ai.chat":            20,
-	"notify.send":        60,
+	"ai.chat":               20,
+	"notify.send":           60,
+	"comment_notifier.manage": 30,
+	"comment_notifier.test": 20,
+	"revisions.manage":      60,
+	"interact.state":        240,
+	"interact.react":        120,
+	"interact.manage":       60,
 }
 
 // hookLimiter 按 (slug, hook) 维护令牌桶:每分钟最多 N 次,桶容量即 N(允许一分钟内突发)。

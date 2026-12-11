@@ -65,11 +65,13 @@ const emit = defineEmits<{
 const { nodes, ensureLoaded } = useEditorRegistry()
 const iv = useImageViewer()
 const sc = useSocialCard()
+const fl = useFriendLinks()
 const fb = useTagFallbacks()
 
 onMounted(() => {
   iv.load()
   sc.load()
+  fl.load()
   fb.load()
   if (props.editable) void ensureLoaded()
 })
@@ -122,7 +124,7 @@ const editorHtml = computed(() => {
 
 const publicHtml = computed(() => {
   if (!rawTagHtml.value) return ''
-  return sc.transform(iv.transform(fb.render(rawTagHtml.value)))
+  return fl.transform(sc.transform(iv.transform(fb.render(rawTagHtml.value))))
 })
 
 // 画布双击原地编辑描述文字（走 CanvasBlockList inline-change 协议，实时同步 v-model 并禁用父级拖拽）

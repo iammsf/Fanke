@@ -67,7 +67,9 @@ func (a *App) Router() http.Handler {
 
 			// 公开读(带可选 Bearer:已登录用户可预览未公开文章)
 			r.Get("/posts", a.ListPostsPublic)
+			r.Get("/archives", a.GetArchives)
 			r.With(a.optionalBearer).Get("/posts/{slug}", a.GetPost)
+			r.With(a.rateLimitLogin).Post("/posts/{slug}/unlock", a.UnlockPost)
 			r.With(a.optionalBearer).Get("/posts/{slug}/comments", a.ListComments)
 			r.With(a.optionalBearer).Post("/posts/{slug}/comments", a.PostComment)
 			r.Get("/terms", a.ListTerms)
@@ -100,6 +102,7 @@ func (a *App) Router() http.Handler {
 				r.Post("/admin/posts/{id}/publish", a.PublishPost)
 				r.Post("/admin/posts/{id}/public", a.SetPostPublic)
 				r.Post("/admin/posts/{id}/sticky", a.SetPostSticky)
+				r.Post("/admin/posts/{id}/preview-link", a.CreatePostPreviewLink)
 				r.Get("/admin/posts-sticky", a.ListStickyPosts)
 				r.Post("/admin/media", a.UploadMedia)
 				r.Get("/admin/media", a.ListMedia)
@@ -124,6 +127,7 @@ func (a *App) Router() http.Handler {
 				// 站点设置含可执行 HTML(页脚)/导航/主题等,只能由管理员修改,避免作者越权注入脚本。
 				r.Get("/admin/settings", a.AllSettings)
 				r.Put("/admin/settings", a.PutSetting)
+				r.Get("/admin/backup/export", a.ExportBackup)
 				r.Get("/admin/comments", a.ListCommentsAdmin)
 				r.Post("/admin/comments/bulk", a.BulkComments)
 				r.Put("/admin/comments/{id}/status", a.SetCommentStatus)

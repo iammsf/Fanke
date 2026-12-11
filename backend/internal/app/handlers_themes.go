@@ -392,7 +392,7 @@ func (a *App) CheckThemeUpdate(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadGateway, "检查更新失败: "+err.Error())
 		return
 	}
-	hasUpdate := entry.Version != "" && entry.Version != info.Version
+	hasUpdate := versionGreater(entry.Version, info.Version)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": entry.Version, "download_url": entry.DownloadURL,
 		"page_url": entry.PageURL, "notes": entry.Notes, "date": entry.Date,
@@ -419,8 +419,8 @@ func (a *App) ApplyThemeUpdate(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadGateway, "检查更新失败: "+err.Error())
 		return
 	}
-	if entry.Version == "" || entry.Version == info.Version {
-		a.fail(w, http.StatusBadRequest, "已是最新版本")
+	if !versionGreater(entry.Version, info.Version) {
+		a.fail(w, http.StatusBadRequest, "已是最新或更高版本")
 		return
 	}
 	if entry.DownloadURL == "" {

@@ -61,6 +61,20 @@ func CustomClaimsFor(userID int64, role, kind string, now, exp time.Time, jti st
 	}
 }
 
+// IssueScoped 签发带自定义 Subject 与有效期的短期签名令牌（用于草稿预览、密码解锁等作用域隔离）。
+func (s *Signer) IssueScoped(subject string, refID int64, id string, ttl time.Duration) (string, time.Time, error) {
+	now := time.Now()
+	exp := now.Add(ttl)
+	if id == "" {
+		id = newJTI()
+	}
+	tok, err := s.sign(CustomClaimsFor(refID, "", subject, now, exp, id))
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return tok, exp, nil
+}
+
 func (s *Signer) sign(c Claims) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(s.key)
 }

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>评论通知与反垃圾</title>
+<style>
+  :root {
+    --surface-0: #f6f7fa;
+    --surface-1: #f8fafc;
+    --surface-2: #ffffff;
+    --surface-3: #e4e7ee;
+    --surface-4: #cbd5e1;
+    --accent: #4a7dff;
+    --accent-hover: #3b6ce8;
+    --accent-dim: #eaf0ff;
+    --text: #23272f;
+    --text-muted: #64748b;
+    --ok: #16a34a;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    padding: 22px;
+    font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    background: var(--surface-0);
+  }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 15.5px; font-weight: 600; margin-bottom: 12px; }
+  .subtitle { color: var(--text-muted); margin-bottom: 16px; font-size: 13.5px; }
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--surface-3);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .card:last-of-type { margin-bottom: 0; }
+  .card-desc { color: var(--text-muted); font-size: 13px; margin: -6px 0 14px; }
+  .init-banner {
+    display: none;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 13px;
+  }
+  .init-banner.show { display: block; }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .field:last-child { margin-bottom: 0; }
+  .field label { font-size: 13px; font-weight: 500; color: var(--text); }
+  .field small { font-size: 12px; color: var(--text-muted); }
+  .check-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+  .check-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  input[type="text"],
+  input[type="number"],
+  input[type="password"],
+  select,
+  textarea {
+    width: 100%;
+    padding: 7px 11px;
+    background: #ffffff;
+    border: 1px solid var(--surface-4);
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    font-size: 13.5px;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(74, 125, 255, 0.14);
+  }
+  textarea { resize: vertical; min-height: 76px; }
+  .channel-box {
+    background: var(--surface-1);
+    border: 1px solid var(--surface-3);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .channel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .channel-head strong { font-size: 13.5px; font-weight: 600; }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 12px;
+    margin-top: 12px;
+    border-top: 1px solid var(--surface-3);
+  }
+  button {
+    border: 1px solid var(--surface-4);
+    background: #ffffff;
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  button.primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: #ffffff;
+  }
+  button.sm { padding: 4px 10px; font-size: 12px; }
+  .status-msg { font-size: 12.5px; color: var(--text-muted); }
+  .test-results {
+    margin-top: 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .test-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    background: var(--surface-1);
+    border: 1px solid var(--surface-3);
+  }
+  .test-row.ok { border-color: rgba(22, 163, 74, 0.35); color: var(--ok); }
+  .test-row.err { border-color: rgba(220, 38, 38, 0.35); color: var(--danger); }
+  @media (max-width: 650px) {
+    body { padding: 12px; }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <h1>评论通知与反垃圾</h1>
+  <p class="subtitle">在评论入库前拦截垃圾内容，并在新评论或回复产生时通过多种渠道即时提醒。</p>
+
+  <div class="init-banner" id="initBanner">
+    当前处于初始化阶段，请先完成插件安装初始化后再保存配置或测试通知渠道。
+  </div>
+
+  <div class="card">
+    <h2>反垃圾过滤</h2>
+    <p class="card-desc">支持关键词匹配、外链数量上限与访客冷却窗口，命中规则可选择直接拒绝或转入待审核。</p>
+    <div class="check-row">
+      <label class="check-label"><input type="checkbox" id="spamEnabled" /> 启用评论反垃圾过滤</label>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="spamAction">命中规则后的处理方式</label>
+        <select id="spamAction">
+          <option value="pending">转入待审核（pending）</option>
+          <option value="reject">直接拦截拒绝（reject）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="maxLinks">单条评论最大外链数</label>
+        <input type="number" id="maxLinks" min="0" max="50" value="2" />
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="cooldownSeconds">发言冷却时间（秒）</label>
+        <input type="number" id="cooldownSeconds" min="0" max="86400" value="30" />
+      </div>
+      <div class="field">
+        <label for="blockedKeywords">拦截关键词（每行或逗号分隔）</label>
+        <textarea id="blockedKeywords" placeholder="例如：博彩&#10;代开发票&#10;spam.example"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>通知策略与渠道</h2>
+    <p class="card-desc">留空的渠道不会触发发送；可单独测试某个渠道或一键测试全部已配置渠道。</p>
+    <div class="check-row">
+      <label class="check-label"><input type="checkbox" id="notifyEnabled" /> 启用新评论通知</label>
+      <label class="check-label"><input type="checkbox" id="notifyOnPending" /> 待审核评论也发送通知</label>
+      <label class="check-label"><input type="checkbox" id="replyNotify" /> 访客收到回复时发送邮件通知</label>
+    </div>
+
+    <div class="channel-box">
+      <div class="channel-head">
+        <strong>自定义 Webhook</strong>
+        <button type="button" class="sm test-btn" data-channel="webhook">测试 Webhook</button>
+      </div>
+      <div class="field">
+        <input type="text" id="webhookUrl" placeholder="https://example.com/webhook" />
+      </div>
+    </div>
+
+    <div class="channel-box">
+      <div class="channel-head">
+        <strong>飞书机器人</strong>
+        <button type="button" class="sm test-btn" data-channel="feishu">测试飞书</button>
+      </div>
+      <div class="field">
+        <input type="text" id="feishuWebhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
+      </div>
+    </div>
+
+    <div class="channel-box">
+      <div class="channel-head">
+        <strong>Telegram Bot</strong>
+        <button type="button" class="sm test-btn" data-channel="telegram">测试 Telegram</button>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="telegramBotToken">Bot Token</label>
+          <input type="password" id="telegramBotToken" placeholder="123456:ABC-DEF..." autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="telegramChatId">Chat ID</label>
+          <input type="text" id="telegramChatId" placeholder="-1001234567890" />
+        </div>
+      </div>
+    </div>
+
+    <div class="channel-box">
+      <div class="channel-head">
+        <strong>Bark（iOS 推送）</strong>
+        <button type="button" class="sm test-btn" data-channel="bark">测试 Bark</button>
+      </div>
+      <div class="field">
+        <input type="text" id="barkUrl" placeholder="https://api.day.app/your_key" />
+      </div>
+    </div>
+
+    <div class="channel-box">
+      <div class="channel-head">
+        <strong>SMTP 邮件（管理员通知 &amp; 访客回复提醒）</strong>
+        <button type="button" class="sm test-btn" data-channel="smtp">测试 SMTP</button>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="smtpHost">SMTP 服务器</label>
+          <input type="text" id="smtpHost" placeholder="smtp.qq.com" />
+        </div>
+        <div class="field">
+          <label for="smtpPort">端口（默认 465）</label>
+          <input type="number" id="smtpPort" min="1" max="65535" value="465" />
+        </div>
+        <div class="field">
+          <label for="smtpUser">用户名</label>
+          <input type="text" id="smtpUser" placeholder="bot@example.com" />
+        </div>
+        <div class="field">
+          <label for="smtpPass">密码 / 授权码</label>
+          <input type="password" id="smtpPass" placeholder="••••••••" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="smtpFrom">发件人地址</label>
+          <input type="text" id="smtpFrom" placeholder="Fanke Blog <bot@example.com>" />
+        </div>
+        <div class="field">
+          <label for="smtpTo">管理员收件地址</label>
+          <input type="text" id="smtpTo" placeholder="admin@example.com" />
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="primary" id="saveBtn">保存配置</button>
+      <button type="button" class="test-btn" id="testAllBtn" data-channel="">测试全部已配置渠道</button>
+      <span class="status-msg" id="statusMsg"></span>
+    </div>
+    <div class="test-results" id="testResults"></div>
+  </div>
+
+  <script src="./app.ts"></script>
+</body>
+</html>

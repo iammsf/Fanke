@@ -509,7 +509,7 @@ func (a *App) CheckExtensionUpdate(w http.ResponseWriter, r *http.Request) {
 			Version: entry.Version, DownloadURL: entry.DownloadURL, PageURL: entry.PageURL,
 			Notes: entry.Notes, Date: entry.Date,
 		}
-		remote.HasUpdate = entry.Version != "" && entry.Version != e.Version
+		remote.HasUpdate = versionGreater(entry.Version, e.Version)
 		writeJSON(w, http.StatusOK, remote)
 		return
 	}
@@ -524,7 +524,7 @@ func (a *App) CheckExtensionUpdate(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	hasUpdate := remote.Version != "" && remote.Version != e.Version
+	hasUpdate := versionGreater(remote.Version, e.Version)
 	remote.HasUpdate = hasUpdate
 	writeJSON(w, http.StatusOK, remote)
 }

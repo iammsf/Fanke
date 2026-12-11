@@ -1,0 +1,23 @@
+{
+  "name": "友情链接墙",
+  "slug": "friend-links",
+  "author": "電腦玩家Stan",
+  "version": "1.0.0",
+  "date": "2026.12.11",
+  "description": "管理博客友情链接（分组、头像、描述、排序），支持服务端一键连通性探测、短代码 <fanke-friend-links> 与可视化积木插入，独立页或文章内优雅展示。",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
+  "favico": "favico.svg",
+  "request": [
+    "store.ensure_table",
+    "store.get",
+    "store.get_batch",
+    "store.save",
+    "http.check_url",
+    "editor.register",
+    "site.style"
+  ],
+  "fallback": {
+    "fanke-friend-links": "<div class=\"fl-fallback\"><strong>友情链接（{{title}}）</strong><p>请启用「友情链接墙」插件以查看完整友链列表。</p></div>"
+  }
+}

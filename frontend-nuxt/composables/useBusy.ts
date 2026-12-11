@@ -4,14 +4,26 @@
 import { ElLoading } from 'element-plus'
 import 'element-plus/es/components/loading/style/css'
 
-let inst: { close: () => void } | null = null
+let inst: { close: () => void; setText?: (text: string) => void } | null = null
 let depth = 0
 
 export function useBusy() {
+  /** 更新当前加载遮罩文案 */
+  const setText = (text: string) => {
+    if (!inst) return
+    if (typeof inst.setText === 'function') {
+      inst.setText(text)
+      return
+    }
+    const el = document.querySelector('.el-loading-mask.is-fullscreen .el-loading-text')
+    if (el) el.textContent = text
+  }
+
   /** 显示遮罩(可重复调用,计数累计) */
   const open = (text = '处理中…') => {
     depth++
     if (!inst) inst = ElLoading.service({ fullscreen: true, lock: true, text, background: 'rgba(0, 0, 0, 0.45)' })
+    else setText(text)
   }
 
   /** 关掉自己那次;计数归零才真正关闭遮罩 */
@@ -33,5 +45,5 @@ export function useBusy() {
     }
   }
 
-  return { open, close, run }
+  return { open, close, setText, run }
 }

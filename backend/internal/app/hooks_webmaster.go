@@ -516,7 +516,11 @@ func hookWebmasterManage(ctx context.Context, a *App, ext *repo.Extension, paylo
 					break
 				}
 				if strings.TrimSpace(e.Slug) != "" {
-					urls = append(urls, siteBase+"/posts/"+e.Slug)
+					p := "/posts/" + e.Slug
+					if e.Type == "page" {
+						p = "/" + e.Slug
+					}
+					urls = append(urls, siteBase+p)
 				}
 			}
 		}

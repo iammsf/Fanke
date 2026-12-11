@@ -1,0 +1,18 @@
+{
+  "name": "评论通知与反垃圾",
+  "slug": "comment-notifier",
+  "author": "Fanke UI",
+  "version": "1.0.0",
+  "date": "2026.12.11",
+  "description": "评论反垃圾过滤（关键词、外链上限、冷却防刷）与多渠道即时通知（Webhook / Telegram / 飞书 / Bark / SMTP 邮件及访客回复通知）",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
+  "favico": "favico.svg",
+  "request": [
+    "comment_notifier.manage",
+    "comment_notifier.test",
+    "notify.send",
+    "beforeCommentCreate",
+    "afterCommentCreated"
+  ]
+}

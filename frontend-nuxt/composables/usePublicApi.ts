@@ -16,6 +16,7 @@ export function usePublicApi() {
   const base = (useRuntimeConfig().public.apiBase || '/api/v1').replace(/\/+$/, '')
   const { ensurePublic, loaded, isEnabled } = useExtensions()
   const { prefetch } = useImageFocus()
+  const unlockTokens = useState<Record<string, string>>('fanke:post-unlock-tokens', () => ({}))
 
   async function get<T>(path: string): Promise<T | null> {
     const r = await getWithStatus<T>(path)
@@ -36,12 +37,19 @@ export function usePublicApi() {
           token = ok ? auth.getToken() : null
         }
         if (token) headers.Authorization = `Bearer ${token}`
+        const m = path.match(/^\/posts\/([^/?]+)/)
+        if (m?.[1]) {
+          const decodedSlug = decodeURIComponent(m[1])
+          const uTok = unlockTokens.value[decodedSlug]
+          if (uTok) headers['X-Post-Unlock'] = uTok
+        }
       }
       const res = await fetch(base + path, {
         headers,
+        credentials: 'include',
         signal: AbortSignal.timeout(8000),
-        // 带鉴权头的预览请求禁缓存,避免私密草稿滞留浏览器缓存;匿名公开读沿用后端 Cache-Control
-        cache: headers.Authorization ? 'no-store' : 'default',
+        // 带鉴权头或临时预览参数禁缓存,避免私密草稿滞留浏览器缓存;匿名公开读沿用后端 Cache-Control
+        cache: headers.Authorization || headers['X-Post-Unlock'] || path.includes('preview=') ? 'no-store' : 'default',
       })
       if (!res.ok) return { ok: false, status: res.status }
       return { ok: true, status: res.status, data: (await res.json()) as T }
@@ -78,15 +86,33 @@ export function usePublicApi() {
       }
       return result
     },
-    post: (slug: string, scope?: { category?: string; tag?: string }) => {
+    post: (slug: string, scope?: { category?: string; tag?: string; preview?: string }) => {
       const u = new URLSearchParams()
       if (scope?.category) u.set('category', scope.category)
       else if (scope?.tag) u.set('tag', scope.tag)
+      if (scope?.preview) u.set('preview', scope.preview)
       const qs = u.toString()
-      return getWithStatus<{ post: Post; comments: number; prev?: PostNavItem | null; next?: PostNavItem | null }>(
+      return getWithStatus<{ post: Post; comments: number; preview?: boolean; prev?: PostNavItem | null; next?: PostNavItem | null }>(
         `/posts/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`,
       )
     },
+    archives: () => getWithStatus<{ total: number; years: Array<{ year: number; count: number; months: any[] }> }>('/archives'),
+    unlockPost: async (slug: string, password: string) => {
+      const res = await fetch(`${base}/posts/${encodeURIComponent(slug)}/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ password }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || data.message || `解锁失败(${res.status})`)
+      if (data?.token) {
+        unlockTokens.value[slug] = String(data.token)
+      }
+      return data as { ok: boolean; token?: string }
+    },
+    getUnlockToken: (slug: string) => unlockTokens.value[slug] || '',
+    getWithStatus,
     terms: (type: 'category' | 'tag') => get<TermWithCount[]>(`/terms?type=${type}`),
     settings: () => get<SiteSettings>('/settings'),
     comments: (slug: string) =>

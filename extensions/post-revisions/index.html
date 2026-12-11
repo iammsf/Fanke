@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>文章版本历史</title>
+<style>
+  :root {
+    --surface-0: #f6f7fa;
+    --surface-1: #f8fafc;
+    --surface-2: #ffffff;
+    --surface-3: #e4e7ee;
+    --surface-4: #cbd5e1;
+    --accent: #4a7dff;
+    --accent-hover: #3b6ce8;
+    --accent-dim: #eaf0ff;
+    --text: #23272f;
+    --text-muted: #64748b;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    padding: 22px;
+    font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text);
+    background: var(--surface-0);
+  }
+  body.panel-mode {
+    padding: 10px 12px;
+    background: var(--surface-0);
+  }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 15.5px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .subtitle { color: var(--text-muted); margin-bottom: 16px; font-size: 13.5px; }
+  body.panel-mode .page-head { display: none; }
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--surface-3);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  body.panel-mode .card {
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .card:last-of-type { margin-bottom: 0; }
+  .card-desc { color: var(--text-muted); font-size: 13px; margin: -6px 0 12px; }
+  .row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  input[type="number"] {
+    width: 92px;
+    padding: 6px 10px;
+    background: #ffffff;
+    border: 1px solid var(--surface-4);
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    text-align: center;
+  }
+  input[type="number"]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(74, 125, 255, 0.14);
+  }
+  button {
+    border: 1px solid var(--surface-4);
+    background: #ffffff;
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  button.primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: #ffffff;
+  }
+  button.danger {
+    border-color: rgba(220, 38, 38, 0.4);
+    background: rgba(220, 38, 38, 0.06);
+    color: var(--danger);
+  }
+  button.danger:hover:not(:disabled) {
+    background: rgba(220, 38, 38, 0.12);
+    border-color: var(--danger);
+  }
+  button.sm { padding: 4px 10px; font-size: 12px; }
+  .muted { color: var(--text-muted); font-size: 12.5px; }
+  .rev-list {
+    display: grid;
+    gap: 8px;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+  .rev-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--surface-3);
+    border-radius: 9px;
+    background: var(--surface-1);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .rev-item:hover { border-color: var(--accent); }
+  .rev-item.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .rev-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rev-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rev-sub { font-size: 12px; color: var(--text-muted); }
+  .rev-acts { display: inline-flex; gap: 6px; flex-shrink: 0; }
+  .diff-section { margin-top: 10px; }
+  .diff-label { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+  .diff-box {
+    border: 1px solid var(--surface-3);
+    border-radius: 8px;
+    background: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    max-height: 220px;
+    overflow: auto;
+  }
+  .diff-line {
+    padding: 1px 8px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .diff-add { background: #dcfce7; color: #166534; }
+  .diff-del { background: #fee2e2; color: #991b1b; }
+  .diff-ctx { color: var(--text-muted); }
+  .panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--surface-3);
+  }
+  .init-banner {
+    display: none;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 13px;
+  }
+  .init-banner.show { display: block; }
+  @media (max-width: 650px) {
+    body { padding: 12px; }
+    .rev-item { flex-direction: column; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+  <div class="page-head">
+    <h1>文章版本历史</h1>
+    <p class="subtitle">每次更新文章前自动保存历史快照，支持逐行 Diff 对比、回填编辑器与一键回滚。</p>
+  </div>
+
+  <div class="init-banner" id="initBanner">
+    当前处于初始化阶段，请先完成插件安装初始化后再管理版本历史。
+  </div>
+
+  <div class="card" id="configCard">
+    <h2>保留策略</h2>
+    <p class="card-desc">设置每篇文章最多保留的历史快照数量（5 ~ 100 条），超出后自动清理最早的记录。</p>
+    <div class="row">
+      <label class="row" style="gap: 8px">
+        <span>每篇保留上限：</span>
+        <input type="number" id="maxRevisionsInput" min="5" max="100" value="20" />
+      </label>
+      <button type="button" class="primary" id="saveCfgBtn">保存设置</button>
+      <span class="muted" id="cfgMsg"></span>
+    </div>
+  </div>
+
+  <div class="card" id="listCard">
+    <h2>
+      <span id="listTitle">最近历史快照</span>
+      <button type="button" class="sm" id="refreshBtn">刷新</button>
+    </h2>
+    <div id="listHint" class="muted" style="margin-bottom: 8px; display: none"></div>
+    <div class="rev-list" id="revList">
+      <div class="muted">加载中…</div>
+    </div>
+  </div>
+
+  <div class="card" id="diffCard" style="display: none">
+    <h2>
+      <span id="diffTitle">版本对比</span>
+      <span class="muted" id="diffTime"></span>
+    </h2>
+    <div id="diffContainer"></div>
+    <div class="panel-actions" id="diffActions"></div>
+  </div>
+
+  <script src="./app.ts"></script>
+</body>
+</html>

@@ -33,9 +33,12 @@ const postTo = computed(() =>
     </NuxtLink>
     <div class="mask">
       <h3 class="m-title">
-        <NuxtLink class="stretched" :to="postTo">{{ post.title }}</NuxtLink>
+        <NuxtLink class="stretched" :to="postTo">
+          <span v-if="post.locked || post.has_password" title="密码保护">🔒 </span>{{ post.title }}
+        </NuxtLink>
       </h3>
-      <h4 v-if="post.summary" class="m-summary">{{ post.summary }}</h4>
+      <h4 v-if="post.locked" class="m-summary">该文章已设置访问密码，点击后输入密码查看。</h4>
+      <h4 v-else-if="post.summary" class="m-summary">{{ post.summary }}</h4>
       <h5 class="m-meta">
         <span class="m-date">{{ fmtDate(post.published_at || post.created_at) }}</span>
         <span class="m-tags">
