@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,8 @@ import (
 	"fanke/backend/internal/auth"
 	"fanke/backend/internal/config"
 	"fanke/backend/internal/repo"
+	"github.com/makiuchi-d/gozxing"
+	"github.com/makiuchi-d/gozxing/qrcode"
 )
 
 func TestNormPostTypeSupportsPage(t *testing.T) {
@@ -170,6 +174,36 @@ func TestBeforeCommentCreateStatusPropagation(t *testing.T) {
 	}
 	if data.Comment.Status != "pending" {
 		t.Fatalf("expected status propagated to pending, got %q", data.Comment.Status)
+	}
+}
+
+func TestQRCodeDecodeAndLaunchMapping(t *testing.T) {
+	w := qrcode.NewQRCodeWriter()
+	bm, err := w.Encode("https://qr.alipay.com/fkx12345abc", gozxing.BarcodeFormat_QR_CODE, 240, 240, nil)
+	if err != nil {
+		t.Fatalf("encode qr: %v", err)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, bm); err != nil {
+		t.Fatalf("png encode: %v", err)
+	}
+	got, err := decodeQRCodeBytes(buf.Bytes())
+	if err != nil {
+		t.Fatalf("decodeQRCodeBytes failed: %v", err)
+	}
+	if got != "https://qr.alipay.com/fkx12345abc" {
+		t.Fatalf("decoded %q, want alipay qr url", got)
+	}
+	plat, launch := mapQRToLaunchURL(got, "支付宝")
+	if plat != "alipay" || !strings.HasPrefix(launch, "alipays://platformapi/startapp?saId=10000007&qrcode=") {
+		t.Fatalf("unexpected alipay mapping: plat=%q launch=%q", plat, launch)
+	}
+	wPlat, wLaunch := mapQRToLaunchURL("wxp://f2f0abc123", "微信")
+	if wPlat != "wechat" || wLaunch != "weixin://scanqrcode" {
+		t.Fatalf("unexpected wechat mapping: plat=%q launch=%q", wPlat, wLaunch)
+	}
+	if isSafeLaunchURL("javascript:alert(1)") || !isSafeLaunchURL("alipays://platformapi/startapp?saId=10000007") || !isSafeLaunchURL("weixin://scanqrcode") {
+		t.Fatal("launch url safety check failed")
 	}
 }
 

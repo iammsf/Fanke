@@ -14,7 +14,13 @@ export interface InteractState {
     tip_enabled: boolean
     tip_title: string
     tip_description: string
-    tip_qrcodes: Array<{ label: string; url: string }>
+    tip_qrcodes: Array<{
+      label: string
+      url: string
+      qr_url?: string
+      platform?: 'alipay' | 'wechat' | 'qq' | 'custom' | string
+      launch_url?: string
+    }>
     series_enabled: boolean
   }
 }
@@ -22,13 +28,14 @@ export interface InteractState {
 const SLUG = 'post-interact'
 
 export function usePostInteract() {
-  const { ensurePublic, isEnabled } = useExtensions()
+  const { ensurePublic, isEnabled, syncExtensionStyles } = useExtensions()
   const { publicHook } = usePublicApi()
 
   const active = computed(() => isEnabled(SLUG))
 
   async function fetchState(postId: number, slug: string): Promise<InteractState | null> {
     await ensurePublic()
+    syncExtensionStyles()
     if (!isEnabled(SLUG)) return null
     try {
       return await publicHook<InteractState>(SLUG, 'interact.state', { post_id: postId, slug })

@@ -37,9 +37,13 @@ const fetchArchives = async () => {
   loading.value = true
   error.value = null
   try {
-    const res = await api<{ total: number; years: ArchiveYear[] }>('/archives')
-    years.value = res.years || []
-    total.value = res.total || 0
+    const res = await api.archives()
+    if (res.ok && res.data) {
+      years.value = res.data.years || []
+      total.value = res.data.total || 0
+    } else {
+      error.value = new Error(res.status === 0 ? '网络连接失败' : `加载失败(${res.status})`)
+    }
   } catch (e: any) {
     error.value = e
   } finally {
@@ -96,7 +100,7 @@ const formatDay = (raw: string | null, fallback: string) => {
     </div>
 
     <div v-if="loading" class="card archive-state muted">正在梳理时间轴…</div>
-    <ErrorBox v-else-if="error" :error="error" />
+    <ErrorBox v-else-if="error" :error="error" retry @retry="fetchArchives" />
     <div v-else-if="!filteredYears.length" class="card archive-state muted">暂无符合条件的归档内容</div>
 
     <div v-else class="archive-timeline">

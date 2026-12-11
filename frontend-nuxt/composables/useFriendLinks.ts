@@ -79,7 +79,7 @@ function buildLinkDom(doc: Document, item: FriendLinkItem, showStatus: boolean):
 
 export function useFriendLinks() {
   useCoreTagRenderers().claim(SLUG === 'friend-links' ? 'fanke-friend-links' : SLUG)
-  const { ensurePublic, isEnabled } = useExtensions()
+  const { ensurePublic, isEnabled, syncExtensionStyles } = useExtensions()
   const { publicHook } = usePublicApi()
 
   const linksState = useState<FriendLinkItem[]>('ext:friend-links:links', () => [])
@@ -117,6 +117,7 @@ export function useFriendLinks() {
 
   async function load(): Promise<void> {
     await ensurePublic()
+    syncExtensionStyles()
     await fetchLinks()
   }
 

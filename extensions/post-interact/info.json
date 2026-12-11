@@ -2,7 +2,7 @@
   "name": "文章互动与专题系列",
   "slug": "post-interact",
   "author": "電腦玩家Stan",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "date": "2026.12.11",
   "description": "为文章提供无侵入的读后感表态/点赞（防刷去重）、作者赞赏卡片与专题合集上下文导航，全部配置可在后台可视化管理。",
   "url": "https://boke.masi.fan",

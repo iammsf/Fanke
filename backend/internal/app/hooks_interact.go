@@ -20,8 +20,11 @@ const (
 )
 
 type interactQR struct {
-	Label string `json:"label"`
-	URL   string `json:"url"`
+	Label     string `json:"label"`
+	URL       string `json:"url"`
+	QRURL     string `json:"qr_url,omitempty"`
+	Platform  string `json:"platform,omitempty"`
+	LaunchURL string `json:"launch_url,omitempty"`
 }
 
 type postInteractConfig struct {
@@ -112,6 +115,23 @@ func loadInteractConfig(ctx context.Context, a *App) (postInteractConfig, error)
 	_ = json.Unmarshal(raw, &cfg)
 	if len(cfg.ReactionTypes) == 0 {
 		cfg.ReactionTypes = []string{"like", "insightful", "cheer"}
+	}
+	// 对历史上仅存了图片 URL 的赞赏码按需惰性回填解析结果与调起协议，并持久化避免重复下载解码。
+	updated := false
+	for i, qr := range cfg.TipQRCodes {
+		if strings.TrimSpace(qr.URL) != "" && strings.TrimSpace(qr.QRURL) == "" && strings.TrimSpace(qr.LaunchURL) == "" {
+			resolved := a.resolveInteractQR(ctx, qr, false)
+			if resolved.QRURL != "" || resolved.LaunchURL != "" || resolved.Platform != qr.Platform {
+				cfg.TipQRCodes[i] = resolved
+				updated = true
+			}
+		}
+	}
+	if updated {
+		if b, err := json.Marshal(cfg); err == nil {
+			_, _ = a.DB.Exec(ctx, `INSERT INTO `+postInteractTable+`(k,v,updated_at) VALUES($1,$2::jsonb,now())
+				ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v, updated_at=now()`, postInteractConfigKey, string(b))
+		}
 	}
 	return cfg, nil
 }
@@ -337,6 +357,8 @@ func hookInteractManage(ctx context.Context, a *App, _ *repo.Extension, payload 
 		Action string              `json:"action"`
 		Config *postInteractConfig `json:"config"`
 		Series []interactSeries    `json:"series"`
+		URL    string              `json:"url"`
+		Label  string              `json:"label"`
 	}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &req); err != nil {
@@ -354,17 +376,50 @@ func hookInteractManage(ctx context.Context, a *App, _ *repo.Extension, payload 
 			return nil, err
 		}
 		return map[string]any{"config": cfg, "series": series}, nil
+	case "decode_qr":
+		imgURL := strings.TrimSpace(req.URL)
+		if !isAllowedTipImageURL(imgURL) {
+			return nil, errors.New("二维码图片地址无效")
+		}
+		rawBytes, err := a.fetchQRImageBytes(ctx, imgURL)
+		if err != nil {
+			return nil, err
+		}
+		decoded, err := decodeQRCodeBytes(rawBytes)
+		if err != nil {
+			return nil, err
+		}
+		platform, launchURL := mapQRToLaunchURL(decoded, req.Label)
+		return map[string]any{
+			"qr_url":     decoded,
+			"platform":   platform,
+			"launch_url": launchURL,
+		}, nil
 	case "save_config":
 		if req.Config == nil {
 			return nil, errors.New("config 不能为空")
+		}
+		oldCfg, _ := loadInteractConfig(ctx, a)
+		oldByURL := map[string]interactQR{}
+		for _, oq := range oldCfg.TipQRCodes {
+			if strings.TrimSpace(oq.URL) != "" {
+				oldByURL[strings.TrimSpace(oq.URL)] = oq
+			}
 		}
 		cfg := *req.Config
 		filteredQR := make([]interactQR, 0, len(cfg.TipQRCodes))
 		for _, qr := range cfg.TipQRCodes {
 			u := strings.TrimSpace(qr.URL)
-			if u != "" && ((strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//")) || strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")) {
-				filteredQR = append(filteredQR, interactQR{Label: strings.TrimSpace(qr.Label), URL: u})
+			if !isAllowedTipImageURL(u) {
+				continue
 			}
+			qr.URL = u
+			prev, hadPrev := oldByURL[u]
+			force := !hadPrev || (strings.TrimSpace(qr.QRURL) == "" && strings.TrimSpace(prev.QRURL) == "")
+			if hadPrev && strings.TrimSpace(qr.QRURL) == "" {
+				qr.QRURL = prev.QRURL
+			}
+			filteredQR = append(filteredQR, a.resolveInteractQR(ctx, qr, force))
 		}
 		cfg.TipQRCodes = filteredQR
 		raw, err := json.Marshal(cfg)

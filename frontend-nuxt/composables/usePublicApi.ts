@@ -113,6 +113,33 @@ export function usePublicApi() {
     },
     getUnlockToken: (slug: string) => unlockTokens.value[slug] || '',
     getWithStatus,
+    publicHook: async <T = any>(slug: string, hook: string, payload?: unknown): Promise<T> => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      }
+      if (import.meta.client) {
+        const auth = useAuth()
+        let token = auth.getToken() || sessionStorage.getItem('fanke_access')
+        if (token && auth.isTokenExpired(token)) {
+          const ok = await auth.ensureAuth()
+          token = ok ? auth.getToken() : null
+        }
+        if (token) headers.Authorization = `Bearer ${token}`
+      }
+      const res = await fetch(`${base}/ext/${encodeURIComponent(slug)}/hook/${encodeURIComponent(hook)}`, {
+        method: 'POST',
+        headers,
+        credentials: 'include',
+        signal: AbortSignal.timeout(8000),
+        body: JSON.stringify(payload ?? {}),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok || j?.ok === false) {
+        throw new Error(j?.error || j?.message || `hook 调用失败(${res.status})`)
+      }
+      return (j?.data ?? j) as T
+    },
     terms: (type: 'category' | 'tag') => get<TermWithCount[]>(`/terms?type=${type}`),
     settings: () => get<SiteSettings>('/settings'),
     comments: (slug: string) =>

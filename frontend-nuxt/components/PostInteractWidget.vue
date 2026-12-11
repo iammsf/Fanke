@@ -49,6 +49,21 @@ const reactionItems = computed(() => {
 const validQRCodes = computed(() =>
   (state.value?.config?.tip_qrcodes || []).filter((q) => !!safeHref(q.url, true)),
 )
+const activeQR = computed(() => validQRCodes.value[activeQrIndex.value] || null)
+
+function safeLaunchHref(raw?: string): string {
+  const s = String(raw || '').trim()
+  if (!s || /[\u0000-\u001f\u007f]/.test(s)) return ''
+  if (/^(https?:|alipays?:|alipayqr:|weixin:|wechat:|wxp:|mqqapi:)\/\//i.test(s)) return s
+  return ''
+}
+
+function launchButtonText(qr: { platform?: string; label?: string }): string {
+  if (qr.platform === 'alipay') return '一键拉起支付宝打赏 ↗'
+  if (qr.platform === 'wechat') return '打开微信扫一扫 ↗'
+  if (qr.platform === 'qq') return '拉起 QQ 钱包 ↗'
+  return `打开 ${qr.label || '收款链接'} ↗`
+}
 
 const onReact = async (type: string) => {
   if (busyType.value) return
@@ -131,9 +146,28 @@ const onReact = async (type: string) => {
           @click="activeQrIndex = idx"
         >{{ qr.label || `方式 ${idx + 1}` }}</button>
       </div>
-      <div v-if="validQRCodes[activeQrIndex]" class="pi-tip-qr-box">
-        <img :src="safeHref(validQRCodes[activeQrIndex].url, true)" :alt="validQRCodes[activeQrIndex].label || '赞赏码'" />
-        <div class="pi-tip-qr-label">{{ validQRCodes[activeQrIndex].label || '扫码赞赏' }}</div>
+      <div v-if="activeQR" class="pi-tip-qr-box">
+        <img :src="safeHref(activeQR.url, true)" :alt="activeQR.label || '赞赏码'" />
+        <div class="pi-tip-qr-label">{{ activeQR.label || '扫码赞赏' }}</div>
+        <div class="pi-tip-actions">
+          <a
+            v-if="safeLaunchHref(activeQR.launch_url)"
+            :href="safeLaunchHref(activeQR.launch_url)"
+            class="pi-tip-launch"
+            :data-platform="activeQR.platform || 'custom'"
+            rel="noopener noreferrer"
+          >{{ launchButtonText(activeQR) }}</a>
+          <a
+            :href="safeHref(activeQR.url, true)"
+            class="pi-tip-save"
+            target="_blank"
+            download
+            rel="noopener noreferrer"
+          >查看 / 保存原图</a>
+        </div>
+        <p v-if="activeQR.platform === 'wechat'" class="pi-tip-hint">
+          微信限制从外部浏览器直跳个人收款页，建议点“打开微信扫一扫”或保存原图后在微信相册识别。
+        </p>
       </div>
     </div>
   </section>

@@ -12,6 +12,9 @@ interface Window {
 interface TipQR {
   label: string
   url: string
+  qr_url?: string
+  platform?: string
+  launch_url?: string
 }
 
 interface InteractConfig {
@@ -54,6 +57,13 @@ interface SeriesItem {
     setTimeout(() => el.classList.remove('show'), 2600)
   }
 
+  function platformLabel(p?: string): string {
+    if (p === 'alipay') return '支付宝'
+    if (p === 'wechat') return '微信'
+    if (p === 'qq') return 'QQ钱包'
+    return '通用'
+  }
+
   function renderQRs() {
     const box = $('qrList')
     box.textContent = ''
@@ -68,6 +78,9 @@ interface SeriesItem {
     config.tip_qrcodes.forEach((qr, idx) => {
       const row = document.createElement('div')
       row.className = 'qr-item'
+
+      const top = document.createElement('div')
+      top.className = 'qr-item-top'
 
       const labelIn = document.createElement('input')
       labelIn.type = 'text'
@@ -88,16 +101,9 @@ interface SeriesItem {
       if (qr.url) img.src = qr.url
       else img.classList.add('hidden')
 
-      urlIn.addEventListener('input', () => {
-        const v = urlIn.value.trim()
-        config.tip_qrcodes[idx].url = v
-        if (v) {
-          img.src = v
-          img.classList.remove('hidden')
-        } else {
-          img.classList.add('hidden')
-        }
-      })
+      const decodeBtn = document.createElement('button')
+      decodeBtn.type = 'button'
+      decodeBtn.textContent = '解析链接'
 
       const delBtn = document.createElement('button')
       delBtn.type = 'button'
@@ -108,10 +114,78 @@ interface SeriesItem {
         renderQRs()
       })
 
-      row.appendChild(labelIn)
-      row.appendChild(urlIn)
-      row.appendChild(img)
-      row.appendChild(delBtn)
+      top.appendChild(labelIn)
+      top.appendChild(urlIn)
+      top.appendChild(img)
+      top.appendChild(decodeBtn)
+      top.appendChild(delBtn)
+
+      const bottom = document.createElement('div')
+      bottom.className = 'qr-item-bottom'
+
+      const platPill = document.createElement('span')
+      platPill.className = 'qr-plat ' + (qr.platform || '')
+      platPill.textContent = platformLabel(qr.platform)
+
+      const launchIn = document.createElement('input')
+      launchIn.type = 'text'
+      launchIn.placeholder = '移动端调起协议（保存或点解析自动生成，如 alipays://... / weixin://scanqrcode）'
+      launchIn.value = qr.launch_url || ''
+      launchIn.addEventListener('input', () => {
+        config.tip_qrcodes[idx].launch_url = launchIn.value
+      })
+
+      bottom.appendChild(platPill)
+      bottom.appendChild(launchIn)
+
+      const rawHint = document.createElement('div')
+      rawHint.className = 'qr-raw'
+      rawHint.textContent = qr.qr_url
+        ? '已解码内容：' + qr.qr_url
+        : '提示：保存配置时后端会自动下载图片解析二维码链接，也可点右侧「解析链接」立即测试。'
+
+      urlIn.addEventListener('input', () => {
+        const v = urlIn.value.trim()
+        config.tip_qrcodes[idx].url = v
+        config.tip_qrcodes[idx].qr_url = ''
+        if (v) {
+          img.src = v
+          img.classList.remove('hidden')
+        } else {
+          img.classList.add('hidden')
+        }
+      })
+
+      decodeBtn.addEventListener('click', async () => {
+        const u = urlIn.value.trim()
+        if (!u || !window.Fanke) {
+          showToast('请先填写二维码图片 URL', false)
+          return
+        }
+        decodeBtn.disabled = true
+        decodeBtn.textContent = '解析中…'
+        try {
+          const res = await window.Fanke.callHook('interact.manage', {
+            action: 'decode_qr',
+            url: u,
+            label: labelIn.value.trim(),
+          })
+          config.tip_qrcodes[idx].qr_url = res?.qr_url || ''
+          config.tip_qrcodes[idx].platform = res?.platform || 'custom'
+          config.tip_qrcodes[idx].launch_url = res?.launch_url || ''
+          renderQRs()
+          showToast('二维码解析成功')
+        } catch (e: any) {
+          showToast('解析失败：' + (e?.message || e), false)
+        } finally {
+          decodeBtn.disabled = false
+          decodeBtn.textContent = '解析链接'
+        }
+      })
+
+      row.appendChild(top)
+      row.appendChild(bottom)
+      row.appendChild(rawHint)
       box.appendChild(row)
     })
   }
@@ -218,7 +292,13 @@ interface SeriesItem {
       tip_title: ($('tipTitle') as HTMLInputElement).value.trim(),
       tip_description: ($('tipDesc') as HTMLInputElement).value.trim(),
       tip_qrcodes: config.tip_qrcodes
-        .map((q) => ({ label: (q.label || '').trim(), url: (q.url || '').trim() }))
+        .map((q) => ({
+          label: (q.label || '').trim(),
+          url: (q.url || '').trim(),
+          qr_url: (q.qr_url || '').trim() || undefined,
+          platform: (q.platform || '').trim() || undefined,
+          launch_url: (q.launch_url || '').trim() || undefined,
+        }))
         .filter((q) => q.label || q.url),
       series_enabled: ($('seriesEnabled') as HTMLInputElement).checked,
     }
@@ -228,7 +308,11 @@ interface SeriesItem {
     if (!window.Fanke) return
     config = collectConfig()
     try {
-      await window.Fanke.callHook('interact.manage', { action: 'save_config', config })
+      const res = await window.Fanke.callHook('interact.manage', { action: 'save_config', config })
+      if (res && res.config) {
+        config = { ...config, ...res.config }
+        renderQRs()
+      }
       showToast('配置已保存')
     } catch (e: any) {
       showToast('保存配置失败：' + (e?.message || e), false)
