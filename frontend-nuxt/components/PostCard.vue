@@ -18,7 +18,7 @@ const postTo = computed(() =>
 </script>
 
 <template>
-  <article class="post-card card" :class="{ 'no-cover': !post.cover_url }">
+  <article class="post-card card" :class="{ 'no-cover': !post.cover_url, 'is-sticky': post.sticky > 0 }">
     <NuxtLink v-if="post.cover_url" class="cover-link" :to="postTo">
       <FocusImg
         img-class="cover"
@@ -34,6 +34,7 @@ const postTo = computed(() =>
     <div class="mask">
       <h3 class="m-title">
         <NuxtLink class="stretched" :to="postTo">
+          <span v-if="post.sticky > 0" class="pin-badge" title="置顶文章">置顶</span>
           <span v-if="post.locked || post.has_password" title="密码保护">🔒 </span>{{ post.title }}
         </NuxtLink>
       </h3>
@@ -117,6 +118,25 @@ const postTo = computed(() =>
 .m-title a:hover {
   text-decoration: none;
   opacity: 0.85;
+}
+.pin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  margin-right: 7px;
+  border-radius: 5px;
+  background: var(--accent, #b8432e);
+  color: #fff;
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  vertical-align: middle;
+  transform: translateY(-0.12em);
+  flex-shrink: 0;
 }
 /* 整卡可点:标题链接拉伸覆盖全卡;标签浮于其上来保持可点 */
 .stretched::after {
