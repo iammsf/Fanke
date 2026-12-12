@@ -2,6 +2,8 @@
 
 一个可自托管的个人博客系统：Go 后端 + Nuxt 3 纯静态前端 + PostgreSQL，单机即可跑起来。
 
+**在线演示**：[从 WordPress 逃离后，我手搓了一套自托管博客系统：Fanke 架构与设计思路](https://boke.masi.fan/posts/fanke-blog-architecture)
+
 - 文章：可视化编辑器（TinyMCE，可右键单块改 HTML 源码）、草稿/发布、置顶、公开/私密、定时发布时间
 - 内容组织：分类、标签、关键词搜索公开文章
 - 评论：访客评论与后台审核

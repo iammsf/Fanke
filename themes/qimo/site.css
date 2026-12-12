@@ -584,13 +584,14 @@ html[data-site-theme='qimo'] .prose .code-scroll > pre code {
   padding: 0;
 }
 
-html[data-site-theme='qimo'] .prose img {
+html[data-site-theme='qimo'] .prose > img,
+html[data-site-theme='qimo'] .prose :not(.iv-img) > img {
   border-radius: 8px;
   border: none;
 }
 
-html[data-site-theme='qimo'] .prose .iv-cap,
-html[data-site-theme='qimo'] .prose figcaption {
+/* 仅修饰普通 figcaption，绝不覆写 image-viewer 插件的 .iv-cap 对齐/位置/样式 */
+html[data-site-theme='qimo'] .prose figcaption:not(.iv-cap) {
   font-size: 13px;
   color: var(--muted);
   margin-top: 8px;

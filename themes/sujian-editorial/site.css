@@ -544,14 +544,15 @@ html[data-site-theme='sujian-editorial'] .prose .code-frame > pre code {
   padding: 0;
 }
 
-html[data-site-theme='sujian-editorial'] .prose img {
+html[data-site-theme='sujian-editorial'] .prose > img,
+html[data-site-theme='sujian-editorial'] .prose :not(.iv-img) > img {
   border-radius: 12px;
   border: 1px solid var(--border);
   box-shadow: 0 6px 22px rgba(20, 28, 24, 0.07);
 }
 
-html[data-site-theme='sujian-editorial'] .prose .iv-cap,
-html[data-site-theme='sujian-editorial'] .prose figcaption {
+/* 仅修饰普通 figcaption，绝不覆写 image-viewer 插件的 .iv-cap 对齐/位置/样式 */
+html[data-site-theme='sujian-editorial'] .prose figcaption:not(.iv-cap) {
   font-size: 13px;
   color: var(--muted);
   margin-top: 8px;
