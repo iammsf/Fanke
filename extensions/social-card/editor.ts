@@ -59,7 +59,7 @@ interface Window {
     const stat2 = String(attrs.stat2 || '').trim()
 
     const parser = new DOMParser()
-    const doc = parser.parseFromString('<div class="sc-card" data-fanke-node="social-card"></div>', 'text/html')
+    const doc = parser.parseFromString('<div class="sc-card" data-fanke-node="social-card" contenteditable="false"></div>', 'text/html')
     const root = doc.body.firstElementChild as HTMLElement
     root.setAttribute('data-platform', platform)
     if (url) root.setAttribute('data-url', url)
@@ -215,27 +215,30 @@ interface Window {
       }
     },
     apply(el: HTMLElement, values: Record<string, any>) {
-      const map: Record<string, string> = {
-        platform: 'data-platform',
-        url: 'data-url',
-        title: 'data-title',
-        subtitle: 'data-subtitle',
-        description: 'data-description',
-        avatar: 'data-avatar',
-        badge: 'data-badge',
-        stat1: 'data-stat1',
-        stat2: 'data-stat2',
+      const attrs: Record<string, string> = {
+        platform: normPlatform(values.platform || 'web'),
+        url: String(values.url ?? '').trim(),
+        title: String(values.title ?? '').trim(),
+        subtitle: String(values.subtitle ?? '').trim(),
+        description: String(values.description ?? '').trim(),
+        avatar: String(values.avatar ?? '').trim(),
+        badge: String(values.badge ?? '').trim(),
+        stat1: String(values.stat1 ?? '').trim(),
+        stat2: String(values.stat2 ?? '').trim(),
       }
-      for (const [k, attrName] of Object.entries(map)) {
-        const val = String(values[k] ?? '').trim()
-        if (k === 'platform') {
-          el.setAttribute(attrName, normPlatform(val))
-        } else if (val) {
-          el.setAttribute(attrName, val)
-        } else {
-          el.removeAttribute(attrName)
+      const freshHtml = buildEditorHtml(attrs, attrs.description)
+      const doc = new DOMParser().parseFromString(freshHtml, 'text/html')
+      const fresh = doc.body.firstElementChild as HTMLElement | null
+      if (!fresh) return
+      for (const attr of Array.from(el.attributes)) {
+        if (attr.name.startsWith('data-') && attr.name !== 'data-fanke-node') {
+          el.removeAttribute(attr.name)
         }
       }
+      for (const attr of Array.from(fresh.attributes)) {
+        el.setAttribute(attr.name, attr.value)
+      }
+      el.innerHTML = fresh.innerHTML
     },
   })
 })()

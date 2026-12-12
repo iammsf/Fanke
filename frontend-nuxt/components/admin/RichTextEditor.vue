@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import Editor from '@tinymce/tinymce-vue'
 import type { MediaItem } from '~/types'
-import type { NodeRegistration, PanelSection } from '~/composables/useEditorRegistry'
+import type { PanelSection } from '~/composables/useEditorRegistry'
 
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   /** 插入普通 <img> */
   media: [mode: 'plain']
-  /** 插入插件节点（tag），父组件弹出媒体库 */
+  /** 插入插件节点（tag），由父组件决定弹媒体库、代码块编辑器还是属性面板 */
   'insert-node': [tag: string]
   'selection-change': [text: string]
   /** 双击插件节点：带上插件提供的面板 schema 与当前值 */
@@ -17,10 +17,14 @@ const emit = defineEmits<{
 
 const { ensureContributions, uploadWithRetry } = useMediaUpload()
 const { nodes, ensureLoaded } = useEditorRegistry()
+const { styles } = useExtensions()
 const fb = useTagFallbacks()
+const config = useRuntimeConfig()
 const editor = ref<any>(null)
 const ready = ref(false)
 const value = ref('')
+const editorMode = ref<'visual' | 'code'>('visual')
+const sourceCode = ref('')
 let disposed = false
 let pendingNodeEl: HTMLElement | null = null
 let pendingTag = ''
@@ -30,6 +34,8 @@ let userEdited = false
 onBeforeUnmount(() => {
   disposed = true
 })
+
+const isEditorReady = (ed: any): boolean => !!(ed && !ed.removed && typeof ed.getBody === 'function' && ed.getBody())
 
 const esc = (s: string) =>
   (s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -49,11 +55,48 @@ const fragment = (html: string): DocumentFragment => {
   return t.content
 }
 
+/** 将所有启用插件的 site.css 同步注入到 TinyMCE iframe 的 <head>，解决插件在可视化编辑器内无样式问题 */
+const syncIframeStyles = (ed: any) => {
+  if (!isEditorReady(ed)) return
+  const doc = ed.getDoc?.()
+  const head = doc?.head
+  if (!head) return
+  const base = (config.public.apiBase || '/api/v1').replace(/\/+$/, '')
+  const active = new Set<string>(styles.value || [])
+  // 移除已禁用插件的样式
+  head.querySelectorAll('link[data-fanke-ext-style]').forEach((el: Element) => {
+    const slug = el.getAttribute('data-fanke-ext-style') || ''
+    if (!active.has(slug)) el.remove()
+  })
+  // 注入启用插件的样式
+  for (const slug of active) {
+    if (head.querySelector(`link[data-fanke-ext-style="${CSS.escape(slug)}"]`)) continue
+    const link = doc.createElement('link')
+    link.rel = 'stylesheet'
+    link.setAttribute('data-fanke-ext-style', slug)
+    link.href = `${base}/ext/${encodeURIComponent(slug)}/page/site.css`
+    link.onload = () => {
+      try {
+        if (isEditorReady(ed)) ed.dispatch('ResizeContent')
+      } catch {
+        /* ignore */
+      }
+    }
+    head.appendChild(link)
+  }
+}
+
+watch(
+  styles,
+  () => {
+    if (editor.value) syncIframeStyles(editor.value)
+  },
+  { deep: true },
+)
+
 // ---------- 落库 HTML ⇄ 画布 HTML（完全交给插件自己的 toEditor/fromEditor） ----------
 function toEditorHtml(html: string): string {
   if (!html) return ''
-  // 插件不在线(禁用/卸载/文件损坏)时,它声明过的标签先包成回落信封;
-  // 已注册进编辑器的标签交给插件自己的 toEditor。
   html = fb.wrap(html, (tag) => !!nodes.value[tag])
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html')
   const root = doc.getElementById('root')
@@ -61,7 +104,9 @@ function toEditorHtml(html: string): string {
   for (const reg of Object.values(nodes.value)) {
     root.querySelectorAll(reg.tag).forEach((el) => {
       try {
-        const out = reg.toEditor(attrMap(el), (el.textContent || '').trim())
+        // 代码块保留原始换行与缩进，不 trim；普通节点 trim
+        const rawText = reg.tag === 'fanke-code' ? (el.textContent || '') : (el.textContent || '').trim()
+        const out = reg.toEditor(attrMap(el), rawText)
         el.replaceWith(...Array.from(fragment(out).childNodes))
       } catch (e) {
         console.error('[editor] toEditor failed', reg.tag, e)
@@ -76,7 +121,6 @@ function fromEditorHtml(html: string): string {
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html')
   const root = doc.getElementById('root')
   if (!root) return html
-  // 拆回落信封:原样还原落库标签,插件停用期间的编辑不会把它写坏
   root.querySelectorAll('[data-fanke-fallback]').forEach((el) => {
     const orig = el.getAttribute('data-fanke-orig') || ''
     if (!orig.trim()) {
@@ -104,17 +148,52 @@ function fromEditorHtml(html: string): string {
   return root.innerHTML
 }
 
-// v-model 绑定给 TinyMCE 的必须是「画布 HTML」(figure 形态)；
-// 落库 HTML(fanke-img 形态)只通过 emit 往外发,绝不回灌编辑器,
-// 否则 tinymce-vue 的 watch 会 setContent 一次,把插件节点解析成裸标签并丢属性。
 const syncValue = (ed: any) => {
-  // 保存前若还停在内联 HTML 编辑态,先把它还原成真实标签
+  if (!isEditorReady(ed)) return
   if (editEl && !applyingEdit) applyInlineHtmlEdit(true)
   const canvas = ed.getContent()
   value.value = canvas
   const out = fromEditorHtml(canvas)
   lastEmitted = out
   emit('update:modelValue', out)
+}
+
+// 切换可视化编辑 / HTML 源码模式（借鉴 cpmember AdminRichEditor）
+const switchMode = (target: 'visual' | 'code') => {
+  if (target === editorMode.value) return
+  if (target === 'code') {
+    const ed = editor.value
+    if (isEditorReady(ed)) {
+      if (editEl && !applyingEdit) applyInlineHtmlEdit(true)
+      const out = fromEditorHtml(ed.getContent())
+      sourceCode.value = out
+      lastEmitted = out
+      emit('update:modelValue', out)
+    } else {
+      sourceCode.value = props.modelValue || ''
+    }
+    editorMode.value = 'code'
+  } else {
+    const html = sourceCode.value || ''
+    lastEmitted = html
+    emit('update:modelValue', html)
+    editorMode.value = 'visual'
+    nextTick(() => {
+      const ed = editor.value
+      const canvas = toEditorHtml(html)
+      value.value = canvas
+      if (isEditorReady(ed)) {
+        ed.setContent(canvas)
+        ed.dispatch('ResizeContent')
+      }
+    })
+  }
+}
+
+const onSourceInput = () => {
+  userEdited = true
+  lastEmitted = sourceCode.value
+  emit('update:modelValue', sourceCode.value)
 }
 
 const uploadImage = async (blobInfo: any, progress: (percent: number) => void) => {
@@ -127,23 +206,20 @@ const uploadImage = async (blobInfo: any, progress: (percent: number) => void) =
 
 // ---------- 右键「编辑 HTML」:整块(含 p/a/img 等外层标签)在画布内变成可编辑代码 ----------
 const inlineEditing = ref(false)
-// 选区覆盖到的正文顶层块(直接挂在 body 下的节点),含外层标签
 let pendingHtml: { html: string; first: HTMLElement; last: HTMLElement } | null = null
 let editEl: HTMLElement | null = null
 let editOrig = ''
 let applyingEdit = false
 
-// 只清理正文首尾完全空白的段落,不碰带图片/表格/代码块的容器
 const stripEmptyEdgeBlocks = (body: HTMLElement) => {
   const emptyP = (el: Element | null) =>
-    !!el && el.tagName === 'P' && !(el.textContent || '').trim() && !el.querySelector('img,figure,table,pre')
+    !!el && el.tagName === 'P' && !(el.textContent || '').trim() && !el.querySelector('img,figure,table,pre,[data-fanke-node]')
   let guard = 0
   while (emptyP(body.firstElementChild) && guard++ < 10) body.firstElementChild!.remove()
   guard = 0
   while (emptyP(body.lastElementChild) && guard++ < 10) body.lastElementChild!.remove()
 }
 
-/** 找到包含该节点的正文顶层块(直接挂在 body 下的元素)。 */
 const topBlockOf = (ed: any, node: Node | null): HTMLElement | null => {
   const body = ed.getBody()
   let el: HTMLElement | null = node ? (node.nodeType === 1 ? (node as HTMLElement) : node.parentElement) : null
@@ -152,19 +228,33 @@ const topBlockOf = (ed: any, node: Node | null): HTMLElement | null => {
   return el
 }
 
-/** 右键时记录目标:选区覆盖到的整块(含外层标签),或光标所在块。 */
+/** 选区起止点落在 body 上时，按 offset 解析出实际对应的顶层块（来自 cpmember） */
+const resolveRngBlock = (ed: any, container: Node, offset: number, isEnd: boolean): HTMLElement | null => {
+  const body = ed.getBody()
+  if (container === body) {
+    const idx = isEnd ? Math.max(0, offset - 1) : Math.min(offset, body.childNodes.length - 1)
+    const child = body.childNodes[idx] || null
+    return topBlockOf(ed, child)
+  }
+  return topBlockOf(ed, container)
+}
+
 const captureHtmlTarget = (ed: any, target: HTMLElement | null) => {
+  if (!isEditorReady(ed)) {
+    pendingHtml = null
+    return
+  }
   const body = ed.getBody()
   const sel = ed.selection
   let first: HTMLElement | null = null
   let last: HTMLElement | null = null
-  if (!sel.isCollapsed()) {
+  if (sel && !sel.isCollapsed()) {
     const rng = sel.getRng()
-    first = topBlockOf(ed, rng.startContainer)
-    last = topBlockOf(ed, rng.endContainer) || first
+    first = resolveRngBlock(ed, rng.startContainer, rng.startOffset, false)
+    last = resolveRngBlock(ed, rng.endContainer, rng.endOffset, true) || first
   } else {
     const host = target?.closest?.('[data-fanke-node]') as HTMLElement | null
-    const cur = target && target !== body && body.contains(target) ? target : (sel.getNode() as HTMLElement | null)
+    const cur = target && target !== body && body.contains(target) ? target : (sel?.getNode?.() as HTMLElement | null)
     first = topBlockOf(ed, host || cur)
     last = first
   }
@@ -172,7 +262,6 @@ const captureHtmlTarget = (ed: any, target: HTMLElement | null) => {
     pendingHtml = null
     return
   }
-  // 保证 first 在 last 之前(反向选择)
   if (first.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_PRECEDING) {
     const tmp = first
     first = last
@@ -188,7 +277,6 @@ const captureHtmlTarget = (ed: any, target: HTMLElement | null) => {
   pendingHtml = { html: parts.join('\n'), first, last }
 }
 
-/** 用给定 HTML 替换当前代码块(空内容则整块删掉)。 */
 const replaceEditBlock = (ed: any, html: string) => {
   const el = editEl
   if (!el) return
@@ -205,10 +293,9 @@ const replaceEditBlock = (ed: any, html: string) => {
   stripEmptyEdgeBlocks(ed.getBody())
 }
 
-/** 把当前代码块还原成真实 HTML。 */
 const applyInlineHtmlEdit = (silent = false) => {
   const ed = editor.value
-  if (!ed || !editEl) return
+  if (!isEditorReady(ed) || !editEl) return
   const html = (editEl.textContent || '').trim()
   applyingEdit = true
   try {
@@ -221,7 +308,6 @@ const applyInlineHtmlEdit = (silent = false) => {
       syncValue(ed)
     }
   } catch {
-    // 解析失败就还原,不让半截代码毁掉正文
     try {
       replaceEditBlock(ed, editOrig)
     } catch {
@@ -235,10 +321,9 @@ const applyInlineHtmlEdit = (silent = false) => {
   }
 }
 
-/** 取消编辑:还原成右键前的 HTML(含外层标签)。 */
 const cancelInlineHtmlEdit = () => {
   const ed = editor.value
-  if (!ed || !editEl) return
+  if (!isEditorReady(ed) || !editEl) return
   applyingEdit = true
   try {
     replaceEditBlock(ed, toEditorHtml(editOrig))
@@ -252,9 +337,8 @@ const cancelInlineHtmlEdit = () => {
   }
 }
 
-/** 把目标节点/选区换成可编辑的 HTML 代码块。 */
 const startInlineHtmlEdit = (ed: any) => {
-  if (!pendingHtml) return
+  if (!pendingHtml || !isEditorReady(ed)) return
   applyInlineHtmlEdit(true)
   const p = pendingHtml
   pendingHtml = null
@@ -263,11 +347,8 @@ const startInlineHtmlEdit = (ed: any) => {
   const el = ed.getDoc().createElement('pre')
   el.className = 'fanke-html-edit'
   el.setAttribute('contenteditable', 'true')
-  // 代码块里只露出落库形态的标签(<img> / <fanke-img>说明</fanke-img>),
-  // 画布的 figure 包装是内部表示,不外露给用户写;应用时再转回画布形态。
   const src = fromEditorHtml(p.html)
   el.textContent = src
-  // 代码块插到被选中的整块前面,再把原块删掉
   parent.insertBefore(el, p.first)
   let n: Node | null = p.first
   while (n) {
@@ -284,9 +365,8 @@ const startInlineHtmlEdit = (ed: any) => {
   el.focus?.()
 }
 
-// 「工具 → 源代码」:与内联编辑同一口径,只展示/接收落库形态的标签,
-// 不用 TinyMCE 自带 code 插件(它直接暴露画布 figure 包装)。
 const openSourceDialog = (ed: any) => {
+  if (!isEditorReady(ed)) return
   ed.windowManager.open({
     title: '源代码',
     size: 'large',
@@ -306,7 +386,15 @@ const openSourceDialog = (ed: any) => {
   })
 }
 
-const init = {
+const buildCustomElements = () => {
+  const defaults = ['fanke-img', 'social-card', 'fanke-friend-links', 'fanke-code']
+  const all = new Set<string>([...defaults, ...Object.keys(nodes.value)])
+  return Array.from(all)
+    .map((t) => `~${t}`)
+    .join(',')
+}
+
+const init = computed(() => ({
   license_key: 'gpl',
   base_url: '/tinymce',
   suffix: '.min',
@@ -317,8 +405,8 @@ const init = {
   object_resizing: false,
   toolbar_sticky: true,
   toolbar_sticky_offset: 0,
+  toolbar_mode: 'wrap',
   menubar: 'edit view insert format table tools',
-  // 源代码走自绘对话框(只露落库形态的标签),不挂 TinyMCE code 插件;「查看」里不放第二处。
   menu: {
     view: { title: '查看', items: 'visualaid' },
     tools: { title: '工具', items: 'fankeSource wordcount' },
@@ -326,19 +414,18 @@ const init = {
   language: 'zh_CN',
   plugins: 'autoresize codesample lists link table wordcount',
   toolbar:
-    'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | link fankeInsert table | codesample | removeformat',
+    'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | link fankeInsert fankeCode table | fankeSource removeformat',
   branding: false,
   promotion: false,
   convert_urls: false,
   relative_urls: false,
   verify_html: false,
-  custom_elements: '~fanke-img',
-  // 右键菜单:保留 TinyMCE 自带的链接/表格菜单,末尾追加「编辑 HTML」
+  custom_elements: buildCustomElements(),
   contextmenu: 'link table fankeHtmlEdit',
+  // 允许所有插件画布节点及其 data-* / SVG / 按钮属性无损通过 TinyMCE 序列化
   extended_valid_elements:
-    'figure[class|style|data-fanke-node|des|des_pos|des_sty|src],figcaption[class|style],' +
-    'pre[class|contenteditable],' +
-    'img[src|alt|title|width|height|class|style|loading|data-fanke-node|des|des_pos|des_sty],span[class]',
+    'div[*],span[*],figure[*],figcaption[*],pre[*],code[*],img[*],a[*],button[*],' +
+    'svg[*],path[*],circle[*],rect[*],line[*],polyline[*],polygon[*],g[*],i[*],section[*],article[*]',
   automatic_uploads: true,
   images_upload_handler: uploadImage,
   skin_url: '/tinymce/skins/ui/oxide',
@@ -356,8 +443,8 @@ const init = {
     '  line-height: 1.7; white-space: pre-wrap; outline: 2px solid #7c5cff; outline-offset: 1px; }',
     'code { background: #f2f3f5; padding: 1px 5px; border-radius: 4px; font-size: .92em; }',
     'table { border-collapse: collapse; width: 100%; } td,th { border: 1px solid #dcdfe6; padding: 6px 8px; }',
-    '[data-fanke-node]:hover { outline: 1px dashed #c0c4cc; outline-offset: 2px; }',
-    // 插件不在线时的回落信封:整块锁定(改它写不回落库标签),用暖色边框区别于正常插件节点
+    '[data-fanke-node] { cursor: pointer; position: relative; }',
+    '[data-fanke-node]:hover { outline: 2px dashed #4a7dff; outline-offset: 3px; border-radius: 10px; }',
     'div.fanke-fallback-box { padding: 4px 6px; margin: .9em 0; border: 1px dashed #e6a23c;',
     '  border-radius: 8px; background: #fdf6ec; }',
     'div.fanke-fallback-box figure { margin: 0; text-align: center; }',
@@ -368,9 +455,9 @@ const init = {
   ].join('\n'),
   setup(ed: any) {
     editor.value = ed
-    // 插入菜单：所有已注册节点 + 内置普通图片（插件没装就只剩下普通图片）
     ed.ui.registry.addMenuButton('fankeInsert', {
       icon: 'image',
+      text: '插入插件',
       tooltip: '插入图片 / 插件节点',
       fetch: (callback: any) => {
         const items: any[] = Object.values(nodes.value).map((r) => ({
@@ -378,13 +465,23 @@ const init = {
           text: r.insertLabel || r.label,
           onAction: () => emit('insert-node', r.tag),
         }))
-        items.push({ type: 'separator' })
+        if (items.length) items.push({ type: 'separator' })
         items.push({ type: 'menuitem', text: '普通 <img>', onAction: () => emit('media', 'plain') })
         callback(items)
       },
     })
-    ed.on('change input undo redo', () => {
-      // 内联编辑 HTML 代码块时不要回写内容:每一帧都解析会把正文拆碎
+    ed.ui.registry.addButton('fankeCode', {
+      icon: 'code-sample',
+      text: '代码块',
+      tooltip: '插入高亮代码块（支持自动检测语言与代码格式化）',
+      onAction: () => emit('insert-node', 'fanke-code'),
+    })
+    ed.ui.registry.addButton('fankeSource', {
+      icon: 'sourcecode',
+      tooltip: '弹窗编辑 HTML 源代码',
+      onAction: () => openSourceDialog(ed),
+    })
+    ed.on('change input undo redo blur', () => {
       if (editEl) {
         ed.dispatch('ResizeContent')
         return
@@ -394,14 +491,15 @@ const init = {
       ed.dispatch('ResizeContent')
     })
     ed.on('SelectionChange', () => {
+      if (!isEditorReady(ed)) return
       emit('selection-change', (ed.selection.getContent({ format: 'text' }) || '').trim())
     })
     // 双击插件节点 → 用插件自己的 schema 弹面板
     ed.on('dblclick', (e: any) => {
       try {
-        e?.preventDefault?.()
         const el = (e.target as HTMLElement)?.closest?.('[data-fanke-node]') as HTMLElement | null
         if (!el) return
+        e?.preventDefault?.()
         const tag = el.getAttribute('data-fanke-node') || ''
         const reg = nodes.value[tag]
         if (!reg) return
@@ -418,11 +516,9 @@ const init = {
         console.error('[editor] 打开节点设置失败', err)
       }
     })
-    // 右键:只记录目标(不改动 TinyMCE 自己的右键菜单)
     ed.on('contextmenu', (e: any) => {
       captureHtmlTarget(ed, (e?.target as HTMLElement) || null)
     })
-    // 「编辑 HTML」以 TinyMCE 菜单项形式挂进右键菜单,避免和原生菜单叠在一起
     ed.ui.registry.addMenuItem('fankeHtmlEdit', {
       text: '编辑 HTML',
       icon: 'code',
@@ -434,9 +530,11 @@ const init = {
       onAction: () => openSourceDialog(ed),
     })
     ed.ui.registry.addContextMenu('fankeHtmlEdit', {
-      update: () => (pendingHtml ? ['fankeHtmlEdit'] : []),
+      update: (el: HTMLElement) => {
+        captureHtmlTarget(ed, el)
+        return pendingHtml ? ['fankeHtmlEdit'] : []
+      },
     })
-    // 代码块内:Ctrl+Enter 应用,Esc 取消
     ed.on('keydown', (e: any) => {
       if (!editEl) return
       if (e.key === 'Escape') {
@@ -447,81 +545,154 @@ const init = {
         applyInlineHtmlEdit()
       }
     })
-    // 点到代码块外面就算编辑完成
     ed.on('click', (e: any) => {
       if (!editEl) return
       const t = e.target as HTMLElement | null
       if (!t || !editEl.contains(t)) applyInlineHtmlEdit()
     })
     ed.on('init', () => {
-      const onLoad = () => ed.dispatch('ResizeContent')
+      syncIframeStyles(ed)
+      const onLoad = () => {
+        if (isEditorReady(ed)) ed.dispatch('ResizeContent')
+      }
       const body = ed.getBody()
       body.addEventListener('load', onLoad, true)
       ed.on('remove', () => body.removeEventListener('load', onLoad, true))
     })
   },
-}
+}))
 
 /** 插入普通 <img>（不经过任何插件） */
 const insertPlainImage = (m: MediaItem) => {
-  const ed = editor.value
-  if (!ed) return
-  ed.insertContent(`<img src="${esc(m.url)}" alt="${esc(m.filename)}">`)
-  syncValue(ed)
-}
-
-/** 插入插件节点：由父组件在媒体库选中后调用 */
-const insertNode = (tag: string, media: MediaItem) => {
-  const ed = editor.value
-  const reg = nodes.value[tag]
-  if (!ed || !reg) return
-  const attrs = reg.attrsFromMedia
-    ? reg.attrsFromMedia({ url: media.url, filename: media.filename, mime: media.mime })
-    : { src: media.url }
-  const merged = { ...(reg.defaultAttrs?.() || {}), ...attrs }
-  ed.insertContent(`${reg.toEditor(merged, '')}<p>&nbsp;</p>`)
-  syncValue(ed)
-}
-
-/** 属性面板保存：交给插件 apply 写回画布节点 */
-const applyNodeSettings = (values: Record<string, any>) => {
-  const ed = editor.value
-  const reg = nodes.value[pendingTag]
-  if (!ed || !reg || !pendingNodeEl) return
-  try {
-    reg.apply(pendingNodeEl, values)
-  } catch (e) {
-    console.error('[editor] apply failed', pendingTag, e)
+  if (editorMode.value === 'code') {
+    sourceCode.value += `\n<img src="${esc(m.url)}" alt="${esc(m.filename)}">`
+    onSourceInput()
+    return
   }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return
+  ed.insertContent(`<img src="${esc(m.url)}" alt="${esc(m.filename)}">`)
   userEdited = true
   syncValue(ed)
 }
 
-const getContent = () => {
-  if (editor.value && editEl && !applyingEdit) applyInlineHtmlEdit(true)
-  return editor.value ? fromEditorHtml(editor.value.getContent()) : value.value
+/** 插入媒体类插件节点：由父组件在媒体库选中后调用 */
+const insertNode = (tag: string, media: MediaItem) => {
+  const reg = nodes.value[tag]
+  if (!reg) return
+  const attrs = reg.attrsFromMedia
+    ? reg.attrsFromMedia({ url: media.url, filename: media.filename, mime: media.mime })
+    : { src: media.url }
+  const merged = { ...(reg.defaultAttrs?.() || {}), ...attrs }
+  insertNodeDirect(tag, merged, '')
 }
+
+/** 直接插入任意插件节点（无需经过媒体库，如 social-card / fanke-code / fanke-friend-links） */
+const insertNodeDirect = (tag: string, attrs: Record<string, string>, caption = '') => {
+  const reg = nodes.value[tag]
+  if (editorMode.value === 'code') {
+    const attrStr = Object.entries(attrs || {})
+      .filter(([, v]) => v !== undefined && v !== null && String(v) !== '')
+      .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
+      .join('')
+    sourceCode.value += `\n<${tag}${attrStr}>${escapeHtml(caption || '')}</${tag}>\n`
+    onSourceInput()
+    return
+  }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return
+  let html = ''
+  if (reg) {
+    html = `${reg.toEditor(attrs || {}, caption || '')}<p>&nbsp;</p>`
+  } else {
+    const attrStr = Object.entries(attrs || {})
+      .filter(([, v]) => v !== undefined && v !== null && String(v) !== '')
+      .map(([k, v]) => ` ${k}="${esc(String(v))}"`)
+      .join('')
+    html = `<${tag}${attrStr}>${escapeHtml(caption || '')}</${tag}><p>&nbsp;</p>`
+  }
+  ed.undoManager.transact(() => {
+    ed.insertContent(html)
+  })
+  ed.nodeChanged()
+  userEdited = true
+  syncValue(ed)
+}
+
+/** 属性面板保存：在 undoManager 事务内写回画布节点，并确保立即触发落库同步 */
+const applyNodeSettings = (values: Record<string, any>) => {
+  const ed = editor.value
+  const reg = nodes.value[pendingTag]
+  if (!isEditorReady(ed) || !reg || !pendingNodeEl) return
+  ed.undoManager.transact(() => {
+    try {
+      reg.apply(pendingNodeEl!, values)
+    } catch (e) {
+      console.error('[editor] apply failed', pendingTag, e)
+    }
+  })
+  ed.nodeChanged()
+  userEdited = true
+  syncValue(ed)
+}
+
+/** 强制刷新当前编辑器状态并同步至父组件（保存前调用） */
+const flush = (): string => {
+  if (editorMode.value === 'code') {
+    lastEmitted = sourceCode.value
+    emit('update:modelValue', sourceCode.value)
+    return sourceCode.value
+  }
+  const ed = editor.value
+  if (isEditorReady(ed)) {
+    if (editEl && !applyingEdit) applyInlineHtmlEdit(true)
+    const out = fromEditorHtml(ed.getContent())
+    lastEmitted = out
+    emit('update:modelValue', out)
+    return out
+  }
+  return props.modelValue || ''
+}
+
+const getContent = () => flush()
+
 const uploadImages = async () => {
-  if (editor.value) await editor.value.uploadImages()
-  if (editor.value) syncValue(editor.value)
+  if (editorMode.value === 'code') return
+  if (isEditorReady(editor.value)) {
+    await editor.value.uploadImages()
+    syncValue(editor.value)
+  }
 }
 
 const getSelectionText = () => {
+  if (editorMode.value === 'code') return ''
   const ed = editor.value
-  return ed ? (ed.selection.getContent({ format: 'text' }) || '').trim() : ''
+  return isEditorReady(ed) ? (ed.selection.getContent({ format: 'text' }) || '').trim() : ''
 }
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const insertSelectionText = (text: string) => {
+  if (!text) return
+  if (editorMode.value === 'code') {
+    sourceCode.value += text
+    onSourceInput()
+    return
+  }
   const ed = editor.value
-  if (!ed || !text) return
+  if (!isEditorReady(ed)) return
   const html = escapeHtml(text).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>')
   ed.insertContent(html)
+  userEdited = true
   syncValue(ed)
 }
 const setContent = (html: string) => {
+  if (editorMode.value === 'code') {
+    sourceCode.value = html
+    onSourceInput()
+    return
+  }
   const ed = editor.value
-  if (!ed) {
-    value.value = html
+  if (!isEditorReady(ed)) {
+    value.value = toEditorHtml(html)
     return
   }
   ed.undoManager.transact(() => {
@@ -531,24 +702,41 @@ const setContent = (html: string) => {
   syncValue(ed)
 }
 const undo = () => {
+  if (editorMode.value === 'code') return
   const ed = editor.value
-  if (!ed) return
+  if (!isEditorReady(ed)) return
   ed.undoManager.undo()
   syncValue(ed)
 }
 
-defineExpose({ insertNode, insertPlainImage, applyNodeSettings, getContent, setContent, uploadImages, getSelectionText, insertSelectionText, undo })
+defineExpose({
+  insertNode,
+  insertNodeDirect,
+  insertPlainImage,
+  applyNodeSettings,
+  flush,
+  getContent,
+  setContent,
+  uploadImages,
+  getSelectionText,
+  insertSelectionText,
+  undo,
+})
 
 watch(
   () => props.modelValue,
   (next) => {
     const incoming = next || ''
-    if (!editor.value) {
-      value.value = incoming
+    if (incoming === lastEmitted) return
+    if (editorMode.value === 'code') {
+      sourceCode.value = incoming
+      lastEmitted = incoming
       return
     }
-    // 自己刚发出去的落库 HTML,不回灌
-    if (incoming === lastEmitted) return
+    if (!isEditorReady(editor.value)) {
+      value.value = toEditorHtml(incoming)
+      return
+    }
     const canvas = toEditorHtml(incoming)
     if (canvas === editor.value.getContent()) return
     value.value = canvas
@@ -557,11 +745,10 @@ watch(
   },
 )
 
-// 注册表变化（插件脚本刚加载完）时，若用户还没编辑，按最新能力重排一次
 watch(
   nodes,
   () => {
-    if (!editor.value || userEdited) return
+    if (!isEditorReady(editor.value) || userEdited || editorMode.value === 'code') return
     const canvas = editor.value.getContent()
     const converted = toEditorHtml(fromEditorHtml(canvas))
     if (!converted.trim() || converted === canvas) return
@@ -574,8 +761,9 @@ watch(
 onMounted(async () => {
   void ensureContributions()
   if (!import.meta.client) return
-  await ensureLoaded() // 先拿到插件注册表，再决定初始 HTML 怎么转换
-  await fb.load() // 回落账本与在线列表同源(/ext),插件不在线的标签要包成信封
+  await ensureLoaded()
+  await fb.load()
+  sourceCode.value = props.modelValue || ''
   value.value = toEditorHtml(props.modelValue || '')
   await import('tinymce/tinymce')
   await Promise.all([
@@ -597,15 +785,47 @@ onMounted(async () => {
 <template>
   <ClientOnly>
     <div class="rich-editor">
-      <Editor
-        v-if="ready"
-        v-model="value"
-        :init="init"
-        @init="(_e: any, ed: any) => { editor = ed }"
-        license-key="gpl"
+      <div class="editor-mode-bar">
+        <div class="editor-mode-tabs">
+          <button
+            type="button"
+            class="mode-tab"
+            :class="{ active: editorMode === 'visual' }"
+            @click="switchMode('visual')"
+          >可视化编辑</button>
+          <button
+            type="button"
+            class="mode-tab"
+            :class="{ active: editorMode === 'code' }"
+            @click="switchMode('code')"
+          >HTML 源码</button>
+        </div>
+        <span class="mode-hint">
+          {{ editorMode === 'visual' ? '双击插件卡片/代码块可编辑属性；右键可局部编辑 HTML' : '直接编辑落库 HTML，切换回可视化时自动渲染插件效果' }}
+        </span>
+      </div>
+
+      <div v-show="editorMode === 'visual'">
+        <Editor
+          v-if="ready"
+          v-model="value"
+          :init="init"
+          @init="(_e: any, ed: any) => { editor = ed; syncIframeStyles(ed) }"
+          license-key="gpl"
+        />
+        <div v-else class="rich-editor-loading">编辑器加载中…</div>
+      </div>
+
+      <textarea
+        v-if="editorMode === 'code'"
+        v-model="sourceCode"
+        class="source-code-area"
+        spellcheck="false"
+        placeholder="在此直接编辑文章 HTML 源码（含 <fanke-img>、<social-card>、<fanke-code> 等插件标签）…"
+        @input="onSourceInput"
       />
-      <div v-else class="rich-editor-loading">编辑器加载中…</div>
-      <div v-if="inlineEditing" class="inline-hint">
+
+      <div v-if="inlineEditing && editorMode === 'visual'" class="inline-hint">
         <span>正在编辑 HTML</span>
         <button type="button" class="hint-btn primary" @click="applyInlineHtmlEdit()">应用</button>
         <button type="button" class="hint-btn" @click="cancelInlineHtmlEdit()">取消</button>
@@ -619,6 +839,64 @@ onMounted(async () => {
 <style scoped>
 .rich-editor {
   position: relative;
+  width: 100%;
+}
+.editor-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px solid #dcdfe6;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: #f8fafc;
+}
+.editor-mode-tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: #e9eef6;
+  padding: 3px;
+  border-radius: 7px;
+}
+.mode-tab {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.mode-tab.active {
+  background: #fff;
+  color: #1e293b;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.mode-hint {
+  font-size: 12px;
+  color: #64748b;
+}
+.source-code-area {
+  width: 100%;
+  min-height: 520px;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  border: 1px solid #dcdfe6;
+  border-radius: 0 0 8px 8px;
+  background: #1e222a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  resize: vertical;
+  outline: none;
+}
+.source-code-area:focus {
+  border-color: #4a7dff;
 }
 .rich-editor-loading {
   padding: 40px 0;

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>代码高亮展示 (Enlighter 风格) · 配置</title>
+<link rel="stylesheet" href="./site.css" />
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px;
+    font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: #23272f; background: #f6f7fa;
+  }
+  .card { background: #fff; border: 1px solid #e4e7ee; border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+  .card:last-of-type { margin-bottom: 0; }
+  h2 { font-size: 15.5px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .row:last-child { margin-bottom: 0; }
+  label { color: #5f687a; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  select, input[type="number"] {
+    height: 34px; padding: 0 10px; border: 1px solid #e4e7ee; border-radius: 8px;
+    background: #fff; font: inherit; color: #23272f;
+  }
+  input[type="number"] { width: 84px; }
+  input[type="checkbox"] { accent-color: #4a7dff; margin: 0; width: 15px; height: 15px; }
+  button {
+    padding: 7px 14px; border: 1px solid #4a7dff; border-radius: 8px; cursor: pointer;
+    background: #4a7dff; color: #fff; font: inherit;
+  }
+  button:hover { opacity: 0.92; }
+  button.ghost { background: #fff; color: #23272f; border: 1px solid #e4e7ee; }
+  button.ghost:hover { border-color: #4a7dff; color: #4a7dff; opacity: 1; }
+  .theme-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px;
+  }
+  .theme-card {
+    border: 2px solid #e4e7ee; border-radius: 10px; padding: 10px 12px; cursor: pointer;
+    background: #fff; transition: border-color .15s, box-shadow .15s; text-align: left;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .theme-card:hover { border-color: #93b4ff; }
+  .theme-card.active { border-color: #4a7dff; box-shadow: 0 0 0 3px rgba(74, 125, 255, .14); }
+  .theme-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13px; color: #23272f; }
+  .theme-tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #f1f4fa; color: #64748b; font-weight: 500; }
+  .theme-swatch { display: flex; gap: 4px; align-items: center; height: 18px; border-radius: 5px; padding: 3px 6px; }
+  .theme-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .preview-wrap { margin-top: 8px; }
+  .muted { color: #7a8394; font-size: 13px; margin: 6px 0 0; }
+  code.inline { background: #eaf0ff; color: #3b66e0; border-radius: 5px; padding: 1px 6px; font-size: 12.5px; }
+  table.attrs { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  table.attrs th, table.attrs td { border: 1px solid #e4e7ee; padding: 6px 10px; font-size: 13px; text-align: left; }
+  table.attrs th { background: #f6f7fa; }
+  @media (max-width: 650px) { body { padding: 12px; } .card { padding: 14px 16px; } }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2>配色方案 (Theme)</h2>
+  <div class="theme-grid" id="themeGrid"></div>
+  <p class="muted">「跟随系统 (Auto)」会在浅色模式下自动使用 Enlighter Classic，在深色主题下自动切换为 One Dark Pro。</p>
+</div>
+
+<div class="card">
+  <h2>展示与行为设置</h2>
+  <div class="row">
+    <label><input type="checkbox" id="replacePre" /> 接管正文中的普通 &lt;pre&gt;&lt;code&gt; 代码块（替换默认样式）</label>
+    <label><input type="checkbox" id="lineNumbers" /> 默认显示行号</label>
+    <label><input type="checkbox" id="wordWrap" /> 默认开启自动换行</label>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="showToolbar" /> 显示顶栏工具按钮（复制 / 纯文本 / 换行）</label>
+    <label><input type="checkbox" id="showLang" /> 显示语言标签</label>
+  </div>
+  <div class="row">
+    <label>代码字号 (px) <input type="number" id="fontSize" min="11" max="20" value="13" /></label>
+    <label>格式化缩进空格 <input type="number" id="tabSize" min="2" max="8" value="2" /></label>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button id="saveBtn">保存配置</button>
+    <button class="ghost" id="loadBtn">重新读取</button>
+    <span class="muted" id="stateTip" style="margin:0"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>实时效果预览</h2>
+  <div class="preview-wrap" id="previewBox"></div>
+</div>
+
+<div class="card">
+  <h2>使用方法</h2>
+  <p class="muted" style="margin:0 0 8px">在富文本编辑器或 Vue 可视化编辑器中直接点击「插入代码块」即可自动检测语言并格式化代码；也可以手写标签：</p>
+  <p><code class="inline">&lt;fanke-code lang="typescript" title="server.ts" theme="tokyo-night" highlight="2,4-5" linenumbers="true"&gt;...&lt;/fanke-code&gt;</code></p>
+  <table class="attrs">
+    <tr><th>属性</th><th>说明</th><th>示例</th></tr>
+    <tr><td>lang</td><td>语言标识（支持 22+ 主流语言与别名）</td><td>go / ts / vue / bash / nginx / sql</td></tr>
+    <tr><td>title</td><td>可选标题或文件名，显示在顶栏</td><td>docker-compose.yml</td></tr>
+    <tr><td>theme</td><td>单个代码块覆盖全局配色方案</td><td>enlighter / dracula / tokyo-night</td></tr>
+    <tr><td>highlight</td><td>重点高亮行号（逗号与连字符）</td><td>2,5-7</td></tr>
+    <tr><td>linenumbers</td><td>是否显示行号</td><td>true / false</td></tr>
+    <tr><td>startline</td><td>起始行号（默认 1）</td><td>10</td></tr>
+    <tr><td>wrap</td><td>是否默认自动换行</td><td>true / false</td></tr>
+  </table>
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>

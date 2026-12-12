@@ -60,6 +60,31 @@ func TestSanitizeHTML(t *testing.T) {
 	}
 }
 
+func TestSanitizeFankeCodeTag(t *testing.T) {
+	src := `<fanke-code lang="go" title="main.go" theme="dracula" highlight="2,4-5" linenumbers="true" wrap="false" onclick="alert(1)" style="color:red">package main&#10;func main() {}</fanke-code>`
+	got := SanitizeHTML(src)
+	for _, want := range []string{
+		`<fanke-code`,
+		`lang="go"`,
+		`title="main.go"`,
+		`theme="dracula"`,
+		`highlight="2,4-5"`,
+		`linenumbers="true"`,
+		`wrap="false"`,
+		`package main`,
+		`</fanke-code>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("SanitizeHTML() missing %q in %q", want, got)
+		}
+	}
+	for _, bad := range []string{"onclick", "style="} {
+		if strings.Contains(strings.ToLower(got), bad) {
+			t.Fatalf("SanitizeHTML() retained unsafe %q in %q", bad, got)
+		}
+	}
+}
+
 func TestRewriteImagesPreservesPairedImages(t *testing.T) {
 	cfg := ImgRewrite{
 		Thumb: func(src string, width int) string {

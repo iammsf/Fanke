@@ -363,64 +363,156 @@
             </template>
 
             <template v-else-if="block.type === 'plugin_node'">
-              <el-form-item label="插件节点">
-                <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px">
-                  <el-tag size="small" type="info" effect="plain">{{ pluginReg?.label || d.tag || 'plugin_node' }}</el-tag>
-                  <el-button
-                    v-if="fetchHookCfg && hasUrlPanelField"
-                    type="primary"
-                    plain
-                    size="small"
-                    :loading="fetchingHook"
-                    @click="runFetchHook"
+              <!-- fanke-code 专用属性面板：直接读写 attrs/caption，支持自动检测语言与按规则格式化 -->
+              <template v-if="String(d.tag || '').toLowerCase() === 'fanke-code'">
+                <el-form-item label="插件节点">
+                  <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px; flex-wrap: wrap">
+                    <el-tag size="small" type="primary" effect="plain">高亮代码块</el-tag>
+                    <div style="display: flex; gap: 6px">
+                      <el-button size="small" @click="detectBuilderCodeLang">🔍 检测语言</el-button>
+                      <el-button size="small" type="primary" plain @click="formatBuilderCode">✨ 格式化</el-button>
+                    </div>
+                  </div>
+                </el-form-item>
+                <el-form-item label="编程语言">
+                  <el-select
+                    :model-value="d.attrs?.lang || 'plaintext'"
+                    filterable
+                    style="width: 100%"
+                    @update:model-value="setPluginAttr('lang', $event)"
                   >
-                    {{ fetchHookCfg.label }}
-                  </el-button>
-                </div>
-              </el-form-item>
-              <el-form-item v-if="d.attrs && Object.prototype.hasOwnProperty.call(d.attrs, 'src')" label="媒体图片">
-                <MediaPickerField :model-value="d.attrs.src || ''" @update:model-value="setPluginAttr('src', $event)" />
-              </el-form-item>
-              <el-form-item label="描述文字">
-                <el-input :model-value="d.caption || ''" placeholder="图片或节点描述" @update:model-value="setPluginCaption($event)" />
-              </el-form-item>
-              <template v-if="pluginReg?.panel?.sections?.length">
-                <div v-for="(sec, sIdx) in pluginReg.panel.sections" :key="sIdx" class="cp-plugin-sec">
-                  <div v-if="sec.title" class="cp-plugin-sec__title">{{ sec.title }}</div>
-                  <el-form-item v-for="field in sec.fields" :key="field.key" :label="field.label">
-                    <el-input-number
-                      v-if="field.type === 'number'"
-                      :model-value="Number(pluginPanelValues[field.key] ?? 0)"
-                      style="width: 100%"
-                      @update:model-value="setPluginField(field.key, $event)"
-                    />
-                    <el-color-picker
-                      v-else-if="field.type === 'color'"
-                      :model-value="String(pluginPanelValues[field.key] || '')"
-                      show-alpha
-                      @update:model-value="setPluginField(field.key, $event || '')"
-                    />
-                    <el-select
-                      v-else-if="field.type === 'select'"
-                      :model-value="String(pluginPanelValues[field.key] ?? '')"
-                      style="width: 100%"
-                      @update:model-value="setPluginField(field.key, $event)"
-                    >
-                      <el-option v-for="opt in field.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
-                    </el-select>
-                    <el-switch
-                      v-else-if="field.type === 'checkbox'"
-                      :model-value="Boolean(pluginPanelValues[field.key])"
-                      @update:model-value="setPluginField(field.key, $event)"
-                    />
+                    <el-option v-for="l in CODE_LANGUAGES" :key="l.id" :label="l.label" :value="l.id" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="配色方案（留空跟随插件默认）">
+                  <el-select
+                    :model-value="d.attrs?.theme || ''"
+                    clearable
+                    placeholder="跟随插件默认"
+                    style="width: 100%"
+                    @update:model-value="setPluginAttr('theme', $event || '')"
+                  >
+                    <el-option value="" label="跟随插件默认配色" />
+                    <el-option v-for="t in CODE_THEMES" :key="t.id" :label="t.label" :value="t.id" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="标题 / 文件名">
+                  <el-input
+                    :model-value="d.attrs?.title || ''"
+                    placeholder="例如 main.go"
+                    @update:model-value="setPluginAttr('title', $event)"
+                  />
+                </el-form-item>
+                <div class="cp-row-2">
+                  <el-form-item label="高亮行">
                     <el-input
-                      v-else
-                      :model-value="String(pluginPanelValues[field.key] ?? '')"
-                      :placeholder="field.placeholder"
-                      @update:model-value="setPluginField(field.key, $event)"
+                      :model-value="d.attrs?.highlight || ''"
+                      placeholder="2,5-7"
+                      @update:model-value="setPluginAttr('highlight', $event)"
+                    />
+                  </el-form-item>
+                  <el-form-item label="起始行号">
+                    <el-input
+                      :model-value="d.attrs?.startline || '1'"
+                      type="number"
+                      @update:model-value="setPluginAttr('startline', $event)"
                     />
                   </el-form-item>
                 </div>
+                <div class="cp-row-2">
+                  <el-form-item label="显示行号">
+                    <el-switch
+                      :model-value="d.attrs?.linenumbers !== 'false'"
+                      @update:model-value="setPluginAttr('linenumbers', $event ? 'true' : 'false')"
+                    />
+                  </el-form-item>
+                  <el-form-item label="自动换行">
+                    <el-switch
+                      :model-value="d.attrs?.wrap === 'true'"
+                      @update:model-value="setPluginAttr('wrap', $event ? 'true' : 'false')"
+                    />
+                  </el-form-item>
+                </div>
+                <el-form-item label="代码内容（支持 Tab 缩进）">
+                  <textarea
+                    :value="d.caption || ''"
+                    class="cp-code-textarea"
+                    spellcheck="false"
+                    placeholder="粘贴或输入代码…"
+                    @input="setPluginCaption(($event.target as HTMLTextAreaElement).value)"
+                    @keydown="onBuilderCodeTab"
+                  />
+                </el-form-item>
+              </template>
+
+              <template v-else>
+                <el-form-item label="插件节点">
+                  <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px">
+                    <el-tag size="small" type="info" effect="plain">{{ pluginReg?.label || d.tag || 'plugin_node' }}</el-tag>
+                    <el-button
+                      v-if="fetchHookCfg && hasUrlPanelField"
+                      type="primary"
+                      plain
+                      size="small"
+                      :loading="fetchingHook"
+                      @click="runFetchHook"
+                    >
+                      {{ fetchHookCfg.label }}
+                    </el-button>
+                  </div>
+                </el-form-item>
+                <el-form-item v-if="d.attrs && Object.prototype.hasOwnProperty.call(d.attrs, 'src')" label="媒体图片">
+                  <MediaPickerField :model-value="d.attrs.src || ''" @update:model-value="setPluginAttr('src', $event)" />
+                </el-form-item>
+                <el-form-item label="描述文字">
+                  <el-input :model-value="d.caption || ''" placeholder="图片或节点描述" @update:model-value="setPluginCaption($event)" />
+                </el-form-item>
+                <template v-if="pluginReg?.panel?.sections?.length">
+                  <div v-for="(sec, sIdx) in pluginReg.panel.sections" :key="sIdx" class="cp-plugin-sec">
+                    <div v-if="sec.title" class="cp-plugin-sec__title">{{ sec.title }}</div>
+                    <el-form-item v-for="field in sec.fields" :key="field.key" :label="field.label">
+                      <el-input-number
+                        v-if="field.type === 'number'"
+                        :model-value="Number(pluginPanelValues[field.key] ?? 0)"
+                        style="width: 100%"
+                        @update:model-value="setPluginField(field.key, $event)"
+                      />
+                      <el-color-picker
+                        v-else-if="field.type === 'color'"
+                        :model-value="String(pluginPanelValues[field.key] || '')"
+                        show-alpha
+                        @update:model-value="setPluginField(field.key, $event || '')"
+                      />
+                      <el-select
+                        v-else-if="field.type === 'select'"
+                        :model-value="String(pluginPanelValues[field.key] ?? '')"
+                        style="width: 100%"
+                        @update:model-value="setPluginField(field.key, $event)"
+                      >
+                        <el-option v-for="opt in field.options || []" :key="opt.value" :label="opt.label" :value="opt.value" />
+                      </el-select>
+                      <el-switch
+                        v-else-if="field.type === 'checkbox'"
+                        :model-value="Boolean(pluginPanelValues[field.key])"
+                        @update:model-value="setPluginField(field.key, $event)"
+                      />
+                      <el-input
+                        v-else-if="field.type === 'textarea'"
+                        type="textarea"
+                        :rows="4"
+                        :model-value="String(pluginPanelValues[field.key] ?? '')"
+                        :placeholder="field.placeholder"
+                        @update:model-value="setPluginField(field.key, $event)"
+                      />
+                      <el-input
+                        v-else
+                        :model-value="String(pluginPanelValues[field.key] ?? '')"
+                        :placeholder="field.placeholder"
+                        @update:model-value="setPluginField(field.key, $event)"
+                      />
+                    </el-form-item>
+                  </div>
+                </template>
               </template>
             </template>
           </el-form>
@@ -570,6 +662,7 @@
 
 <script setup lang="ts">
 import { BLOCK_CATALOG, type PageBlock, type PageBlockStyle, type PageLayoutTheme } from '~/components/page-blocks/types'
+import { CODE_LANGUAGES, CODE_THEMES, detectCodeLanguage, formatCodeByLanguage } from '~/utils/codeHighlighter'
 import MediaPickerField from './MediaPickerField.vue'
 import MiniVisualTextEditor from './MiniVisualTextEditor.vue'
 
@@ -709,6 +802,47 @@ function setPluginCaption(val: string) {
   }
   draftData.value = { ...draftData.value, caption: val, attrs: nextAttrs }
   emitCurrent()
+}
+
+function detectBuilderCodeLang() {
+  const code = String(d.value.caption || '')
+  if (!code.trim()) {
+    toast('请先在下方输入或粘贴代码', false)
+    return
+  }
+  const detected = detectCodeLanguage(code)
+  setPluginAttr('lang', detected)
+  toast(`已识别语言：${CODE_LANGUAGES.find((l) => l.id === detected)?.label || detected}`, true)
+}
+
+function formatBuilderCode() {
+  const code = String(d.value.caption || '')
+  if (!code.trim()) {
+    toast('请先在下方输入或粘贴代码', false)
+    return
+  }
+  let lang = String(d.value.attrs?.lang || '').trim()
+  if (!lang || lang === 'plaintext') {
+    lang = detectCodeLanguage(code)
+    setPluginAttr('lang', lang)
+  }
+  const formatted = formatCodeByLanguage(code, lang, 2)
+  setPluginCaption(formatted)
+  toast(`已按 ${CODE_LANGUAGES.find((l) => l.id === lang)?.label || lang} 规则格式化`, true)
+}
+
+function onBuilderCodeTab(e: KeyboardEvent) {
+  if (e.key !== 'Tab') return
+  e.preventDefault()
+  const el = e.target as HTMLTextAreaElement
+  const start = el.selectionStart
+  const end = el.selectionEnd
+  const cur = String(d.value.caption || '')
+  const next = cur.slice(0, start) + '  ' + cur.slice(end)
+  setPluginCaption(next)
+  nextTick(() => {
+    el.selectionStart = el.selectionEnd = start + 2
+  })
 }
 
 function setPluginField(key: string, val: any) {
@@ -876,6 +1010,24 @@ function removeSubItem(field: string, idx: number) {
   border-radius: 8px;
   padding: 10px;
   background: #fafbfd;
+}
+.cp-code-textarea {
+  width: 100%;
+  min-height: 200px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #1e222a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+.cp-code-textarea:focus {
+  border-color: #4a7dff;
 }
 .cp-subcard__bar {
   display: flex;

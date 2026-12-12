@@ -55,12 +55,15 @@ const iv = useImageViewer()
 const sc = useSocialCard()
 // friend-links 插件:启用时转换友链墙标签
 const fl = useFriendLinks()
+// code-highlighter 插件:启用时替换默认代码块与 <fanke-code>
+const ch = useCodeHighlighter()
 // 插件停用/卸载/文件损坏时,正文里它声明过的标签按安装时登记的模板回落渲染
 const fb = useTagFallbacks()
 onMounted(() => {
   iv.load()
   sc.load()
   fl.load()
+  ch.load()
   fb.load()
   try {
     const saved = localStorage.getItem('fanke-font-size') as FontScale | null
@@ -71,7 +74,7 @@ onMounted(() => {
     // 忽略
   }
 })
-const contentHtml = computed(() => fl.transform(sc.transform(iv.transform(fb.render(post.value?.content_html || '')))))
+const contentHtml = computed(() => ch.transform(fl.transform(sc.transform(iv.transform(fb.render(post.value?.content_html || ''))))))
 const isBuilderPost = computed(
   () => post.value?.editor_mode === 'builder' && Array.isArray(post.value?.page_blocks?.blocks) && post.value.page_blocks.blocks.length > 0,
 )
@@ -197,7 +200,7 @@ const detectCodeLang = (pre: HTMLElement): string => {
 const enhanceCodeBlocks = (prose: Element) => {
   const pres = Array.from(prose.querySelectorAll('pre')) as HTMLElement[]
   for (const pre of pres) {
-    if (pre.parentElement?.classList.contains('code-scroll') || pre.closest('.code-window')) continue
+    if (pre.closest('.ch-block') || pre.parentElement?.classList.contains('code-scroll') || pre.closest('.code-window')) continue
     const win = document.createElement('div')
     win.className = 'code-window'
 
@@ -243,6 +246,7 @@ const rebuildPostDom = async () => {
   const prose = articleEl.value?.querySelector('.prose')
   if (!prose) return
 
+  ch.bindInteractions(prose)
   enhanceCodeBlocks(prose)
 
   const nodes = Array.from(prose.querySelectorAll('h2, h3')) as HTMLElement[]

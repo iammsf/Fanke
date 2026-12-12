@@ -17,8 +17,11 @@ var safeSocialURLRe = regexp.MustCompile(`^((?i)https?://[^\s"'<>]+|/([^/\\\s"'<
 
 var policy = func() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
-	p.AllowElements("pre", "code", "table", "thead", "tbody", "tr", "th", "td", "figure", "figcaption", "del", "s", "sup", "sub", "hr", imageBridgeTag, fankeImgTag, socialCardTag, friendLinksTag)
-	p.AllowAttrs("class").OnElements("code", "pre", "span", "div", "table", "th", "td", "figure", "img", fankeImgTag, "a", "p", "h1", "h2", "h3", "h4", "h5", "h6")
+	p.AllowElements("pre", "code", "table", "thead", "tbody", "tr", "th", "td", "figure", "figcaption", "del", "s", "sup", "sub", "hr", imageBridgeTag, fankeImgTag, socialCardTag, friendLinksTag, fankeCodeTag)
+	p.AllowAttrs("class").OnElements("code", "pre", "span", "div", "table", "th", "td", "figure", "img", fankeImgTag, fankeCodeTag, "a", "p", "h1", "h2", "h3", "h4", "h5", "h6")
+	p.AllowAttrs("data-lang", "data-language", "data-title", "data-highlight", "data-theme").OnElements("pre", "code")
+	// 代码高亮展示组件(code-highlighter 插件):放行语义属性，禁止 style/on*。
+	p.AllowAttrs("lang", "title", "theme", "highlight", "linenumbers", "startline", "wrap").OnElements(fankeCodeTag)
 	p.AllowAttrs("id").OnElements("h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("src", "alt", "title", "loading", "decoding", "width", "height", "srcset", "sizes", "data-orig").OnElements("img", fankeImgTag)
 	p.AllowAttrs("style").OnElements("p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "img", "table", "th", "td", "figure", "figcaption")
@@ -67,6 +70,9 @@ const socialCardTag = "social-card"
 
 // friendLinksTag 是 friend-links 插件的友链墙标签。
 const friendLinksTag = "fanke-friend-links"
+
+// fankeCodeTag 是 code-highlighter 插件的正文代码块标签。
+const fankeCodeTag = "fanke-code"
 
 func sanitize(src string) string {
 	bridged := bridgeImages(src)

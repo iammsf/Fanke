@@ -7,11 +7,19 @@ import { validateMediaUpload } from '~/utils/upload'
 import type { AdminPost, MediaItem, TermRef } from '~/types'
 import { createEmptyLayout, normalizeLayoutDoc } from '~/components/page-blocks/types'
 import { convertArticleHtmlToLayoutDoc } from '~/components/page-blocks/htmlToPageBlocks'
+import {
+  CODE_LANGUAGES,
+  CODE_THEMES,
+  detectCodeLanguage,
+  formatCodeByLanguage,
+  renderCodeBlockHtml,
+} from '~/utils/codeHighlighter'
 
 const props = defineProps<{ postId?: number }>()
 
 const { api } = useAuth()
 const { options, ensureContributions, setTarget, uploadWithRetry } = useMediaUpload()
+const { nodes: editorNodes, tagSlugs } = useEditorRegistry()
 const { push } = useToast()
 const { run } = useBusy() // 与 DB/存储交互期间的全屏加载遮罩(兼防连点)
 const router = useRouter()
@@ -20,16 +28,154 @@ const router = useRouter()
 import type { PanelSection } from '~/composables/useEditorRegistry'
 
 const nodeDlgOpen = ref(false)
+const nodeInsertMode = ref(false)
 const nodeTag = ref('')
 const nodeLabel = ref('')
 const nodeSections = ref<PanelSection[]>([])
 const nodeValues = reactive<Record<string, any>>({})
 const nodeUploading = ref(false)
+const nodeFetching = ref(false)
 const nodeFile = ref<File | null>(null)
 const nodeFileEl = ref<HTMLInputElement>()
 
 const resetNodeValues = () => {
   for (const k of Object.keys(nodeValues)) delete nodeValues[k]
+}
+
+const activeNodeFetchHook = computed(() => {
+  const reg = editorNodes.value[nodeTag.value]
+  if (!reg?.fetchHook) return null
+  if (typeof reg.fetchHook === 'string') {
+    const slug = tagSlugs.value[nodeTag.value] || ''
+    return slug ? { hook: reg.fetchHook, label: '自动抓取链接信息', slug } : null
+  }
+  const slug = reg.fetchHook.slug || tagSlugs.value[nodeTag.value] || ''
+  return slug ? { hook: reg.fetchHook.hook, label: reg.fetchHook.label || '自动抓取链接信息', slug } : null
+})
+
+const fetchNodeMeta = async () => {
+  const fh = activeNodeFetchHook.value
+  const url = String(nodeValues.url || '').trim()
+  if (!fh || !url) {
+    push('请先填写目标链接 URL', false)
+    return
+  }
+  nodeFetching.value = true
+  try {
+    const res = await api<any>(`/admin/extensions/${encodeURIComponent(fh.slug)}/hook/${encodeURIComponent(fh.hook)}`, {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    })
+    const data = res?.data || res || {}
+    for (const k of ['platform', 'title', 'subtitle', 'description', 'avatar', 'badge', 'stat1', 'stat2']) {
+      if (data[k]) nodeValues[k] = data[k]
+    }
+    push('已自动填充卡片信息', true)
+  } catch (e: any) {
+    push(e?.message || '抓取链接信息失败', false)
+  } finally {
+    nodeFetching.value = false
+  }
+}
+
+// ---------- 专用代码块编辑器弹窗（自动检测语言 + 规则格式化 + 实时预览） ----------
+const codeDlgOpen = ref(false)
+const codeDlgMode = ref<'insert' | 'edit'>('insert')
+const codeForm = reactive({
+  lang: 'typescript',
+  title: '',
+  theme: '',
+  highlight: '',
+  startline: '1',
+  linenumbers: true,
+  wrap: false,
+  code: '',
+})
+const codePreviewHtml = computed(() =>
+  renderCodeBlockHtml(codeForm.code || '// 在上方粘贴或输入代码…', {
+    lang: codeForm.lang || 'plaintext',
+    title: codeForm.title,
+    theme: codeForm.theme || 'enlighter',
+    highlight: codeForm.highlight,
+    lineNumbers: codeForm.linenumbers,
+    startLine: parseInt(codeForm.startline, 10) || 1,
+    wrap: codeForm.wrap,
+    showToolbar: false,
+    showLang: true,
+  }),
+)
+
+const openCodeDialog = (mode: 'insert' | 'edit', initial?: Record<string, any>) => {
+  codeDlgMode.value = mode
+  codeForm.lang = String(initial?.lang || 'typescript')
+  codeForm.title = String(initial?.title || '')
+  codeForm.theme = String(initial?.theme || '')
+  codeForm.highlight = String(initial?.highlight || '')
+  codeForm.startline = String(initial?.startline || '1')
+  codeForm.linenumbers = initial?.linenumbers !== false && initial?.linenumbers !== 'false'
+  codeForm.wrap = initial?.wrap === true || initial?.wrap === 'true'
+  codeForm.code = String(initial?.code ?? '')
+  codeDlgOpen.value = true
+}
+
+const autoDetectCodeLang = () => {
+  if (!codeForm.code.trim()) {
+    push('请先输入或粘贴代码', false)
+    return
+  }
+  const detected = detectCodeLanguage(codeForm.code)
+  codeForm.lang = detected
+  push(`已识别为 ${CODE_LANGUAGES.find((l) => l.id === detected)?.label || detected}`, true)
+}
+
+const formatCodeContent = () => {
+  if (!codeForm.code.trim()) {
+    push('请先输入或粘贴代码', false)
+    return
+  }
+  if (!codeForm.lang || codeForm.lang === 'plaintext') {
+    codeForm.lang = detectCodeLanguage(codeForm.code)
+  }
+  codeForm.code = formatCodeByLanguage(codeForm.code, codeForm.lang, 2)
+  push(`已按 ${CODE_LANGUAGES.find((l) => l.id === codeForm.lang)?.label || codeForm.lang} 规则格式化`, true)
+}
+
+const onCodeTextareaKeydown = (e: KeyboardEvent) => {
+  if (e.key !== 'Tab') return
+  e.preventDefault()
+  const el = e.target as HTMLTextAreaElement
+  const start = el.selectionStart
+  const end = el.selectionEnd
+  codeForm.code = codeForm.code.slice(0, start) + '  ' + codeForm.code.slice(end)
+  nextTick(() => {
+    el.selectionStart = el.selectionEnd = start + 2
+  })
+}
+
+const saveCodeDialog = () => {
+  const attrs: Record<string, string> = {
+    lang: codeForm.lang || 'plaintext',
+    linenumbers: codeForm.linenumbers ? 'true' : 'false',
+  }
+  if (codeForm.title.trim()) attrs.title = codeForm.title.trim()
+  if (codeForm.theme.trim()) attrs.theme = codeForm.theme.trim()
+  if (codeForm.highlight.trim()) attrs.highlight = codeForm.highlight.trim()
+  if (codeForm.startline && codeForm.startline !== '1') attrs.startline = String(codeForm.startline)
+  if (codeForm.wrap) attrs.wrap = 'true'
+
+  if (codeDlgMode.value === 'insert') {
+    richEditor.value?.insertNodeDirect?.('fanke-code', attrs, codeForm.code)
+    push('已插入代码块', true)
+  } else {
+    richEditor.value?.applyNodeSettings?.({
+      ...attrs,
+      linenumbers: codeForm.linenumbers,
+      wrap: codeForm.wrap,
+      code: codeForm.code,
+    })
+    push('已更新代码块', true)
+  }
+  codeDlgOpen.value = false
 }
 
 // 全页只保留一个媒体选择对话框 + 一个 MediaLibrary 实例,按 target 复用。
@@ -50,14 +196,34 @@ const mediaDlgTitle = computed(() => {
     default: return '媒体库'
   }
 })
-const nodeLabelOf = (tag: string) => nodeLabel.value || tag
+const nodeLabelOf = (tag: string) => editorNodes.value[tag]?.label || nodeLabel.value || tag
 const openMedia = (t: Exclude<MediaTarget, ''>) => {
   mediaTarget.value = t
 }
 const onEditorMedia = (_mode: 'plain') => openMedia('insert-plain')
 const onPickerNode = (tag: string) => {
-  pendingNodeTag.value = tag
-  openMedia('node')
+  const reg = editorNodes.value[tag]
+  if (tag === 'fanke-code' || reg?.customEditor === 'code-block') {
+    openCodeDialog('insert', reg?.defaultAttrs?.() || {})
+    return
+  }
+  // 只有声明了 attrsFromMedia 的媒体类插件（如 fanke-img）才弹媒体库；
+  // 社交信息卡等非媒体插件直接弹属性编辑弹窗
+  if (tag === 'fanke-img' || typeof reg?.attrsFromMedia === 'function') {
+    pendingNodeTag.value = tag
+    openMedia('node')
+    return
+  }
+  if (reg) {
+    nodeInsertMode.value = true
+    nodeTag.value = tag
+    nodeLabel.value = reg.label
+    nodeSections.value = reg.panel?.sections || []
+    resetNodeValues()
+    Object.assign(nodeValues, reg.defaultAttrs?.() || {})
+    nodeFile.value = null
+    nodeDlgOpen.value = true
+  }
 }
 const onMediaPick = (m: MediaItem) => {
   if (mediaTarget.value === 'cover') pickCover(m)
@@ -206,8 +372,14 @@ const openPreviewUrl = () => {
   if (previewUrl.value) window.open(previewUrl.value, '_blank', 'noopener')
 }
 
-// 编辑器双击插件节点 → 用插件给的 schema 打开通用面板
+// 编辑器双击插件节点 → 用插件给的 schema 打开通用面板（代码块走专用弹窗）
 const openNodeDialog = (p: { tag: string; label: string; sections: PanelSection[]; values: Record<string, any> }) => {
+  const reg = editorNodes.value[p.tag]
+  if (p.tag === 'fanke-code' || reg?.customEditor === 'code-block') {
+    openCodeDialog('edit', p.values)
+    return
+  }
+  nodeInsertMode.value = false
   nodeTag.value = p.tag
   nodeLabel.value = p.label
   nodeSections.value = p.sections || []
@@ -224,6 +396,18 @@ const openCoverViewer = () => {
 }
 
 const applyNode = () => {
+  if (nodeInsertMode.value) {
+    const attrs: Record<string, string> = {}
+    for (const [k, v] of Object.entries(nodeValues)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') attrs[k] = String(v)
+    }
+    const caption = String(nodeValues.description || nodeValues.caption || '')
+    richEditor.value?.insertNodeDirect?.(nodeTag.value, attrs, caption)
+    nodeDlgOpen.value = false
+    nodeInsertMode.value = false
+    push('已插入', true)
+    return
+  }
   richEditor.value?.applyNodeSettings?.({ ...nodeValues })
   nodeDlgOpen.value = false
   push('已更新', true)
@@ -311,6 +495,7 @@ const save = async (status: 'draft' | 'published') => {
   saving.value = true
   if (form.editor_mode === 'richtext') {
     try {
+      richEditor.value?.flush?.()
       await richEditor.value?.uploadImages()
       form.content_html = richEditor.value?.getContent() ?? form.content_html
     } catch (e: any) {
@@ -637,7 +822,7 @@ const openFullscreenBuilder = async () => {
     </el-dialog>
 
     <!-- 插件节点属性面板：字段由插件 editor.ts 的 schema 决定，这里通用渲染 -->
-    <el-dialog v-model="nodeDlgOpen" :title="`${nodeLabel}设置`" width="min(760px, calc(100vw - 32px))" top="8vh">
+    <el-dialog v-model="nodeDlgOpen" :title="`${nodeInsertMode ? '插入' : ''}${nodeLabel}${nodeInsertMode ? '' : '设置'}`" width="min(760px, calc(100vw - 32px))" top="8vh">
       <p v-if="!nodeSections.length" class="muted">该插件没有提供可编辑属性。</p>
 
       <div v-if="nodeSections.some((s) => s.fields.some((f) => f.key === 'src'))" class="img-src-row">
@@ -651,7 +836,7 @@ const openFullscreenBuilder = async () => {
         <h4 v-if="sec.title" class="node-sec-title">{{ sec.title }}</h4>
         <el-form-item v-for="f in sec.fields" :key="f.key" :label="f.label">
           <el-checkbox v-if="f.type === 'checkbox'" v-model="nodeValues[f.key]">{{ f.label }}</el-checkbox>
-          <el-select v-else-if="f.type === 'select'" v-model="nodeValues[f.key]" :style="{ width: f.width || '160px' }">
+          <el-select v-else-if="f.type === 'select'" v-model="nodeValues[f.key]" :style="{ width: f.width || '200px' }">
             <el-option v-for="o in f.options || []" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
           <div v-else-if="f.type === 'color'" class="img-pos-row">
@@ -659,18 +844,97 @@ const openFullscreenBuilder = async () => {
             <el-input v-model="nodeValues[f.key]" :placeholder="f.placeholder || '选择或输入颜色'" style="width: 130px" />
           </div>
           <el-input
+            v-else-if="f.type === 'textarea'"
+            v-model="nodeValues[f.key]"
+            type="textarea"
+            :rows="5"
+            :placeholder="f.placeholder"
+            style="width: 100%"
+          />
+          <div v-else-if="f.key === 'url' && activeNodeFetchHook" class="img-pos-row" style="width: 100%">
+            <el-input v-model="nodeValues[f.key]" :placeholder="f.placeholder" style="flex: 1; min-width: 240px" />
+            <el-button :loading="nodeFetching" @click="fetchNodeMeta">{{ activeNodeFetchHook.label }}</el-button>
+          </div>
+          <el-input
             v-else
             v-model="nodeValues[f.key]"
             :type="f.type === 'number' ? 'number' : 'text'"
             :placeholder="f.placeholder"
-            :style="{ width: f.width || '220px' }"
+            :style="{ width: f.width || '100%', maxWidth: '460px' }"
           />
         </el-form-item>
       </template>
 
       <template #footer>
         <el-button @click="nodeDlgOpen = false">取消</el-button>
-        <el-button type="primary" @click="applyNode">保存</el-button>
+        <el-button type="primary" @click="applyNode">{{ nodeInsertMode ? '插入' : '保存' }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 专用代码块编辑器弹窗（支持自动检测语言 + 按语言规则格式化 + 实时预览） -->
+    <el-dialog
+      v-model="codeDlgOpen"
+      :title="codeDlgMode === 'insert' ? '插入高亮代码块' : '编辑高亮代码块'"
+      width="min(880px, calc(100vw - 32px))"
+      top="5vh"
+    >
+      <div class="code-dlg-grid">
+        <div class="code-dlg-row">
+          <div class="code-dlg-field">
+            <label>编程语言</label>
+            <el-select v-model="codeForm.lang" filterable style="width: 170px">
+              <el-option v-for="l in CODE_LANGUAGES" :key="l.id" :label="l.label" :value="l.id" />
+            </el-select>
+          </div>
+          <div class="code-dlg-field">
+            <label>配色方案（留空跟随插件默认）</label>
+            <el-select v-model="codeForm.theme" clearable placeholder="跟随默认" style="width: 190px">
+              <el-option value="" label="跟随插件默认配色" />
+              <el-option v-for="t in CODE_THEMES" :key="t.id" :label="`${t.label} (${t.mode === 'auto' ? '自适应' : t.mode === 'dark' ? '深' : '浅'})`" :value="t.id" />
+            </el-select>
+          </div>
+          <div class="code-dlg-field" style="flex: 1; min-width: 160px">
+            <label>标题 / 文件名（选填）</label>
+            <el-input v-model="codeForm.title" placeholder="例如 nginx.conf / main.go" />
+          </div>
+        </div>
+
+        <div class="code-dlg-row">
+          <div class="code-dlg-field" style="width: 170px">
+            <label>重点高亮行（选填）</label>
+            <el-input v-model="codeForm.highlight" placeholder="如 2,5-7" />
+          </div>
+          <div class="code-dlg-field" style="width: 100px">
+            <label>起始行号</label>
+            <el-input v-model="codeForm.startline" type="number" min="1" />
+          </div>
+          <div class="code-dlg-checks">
+            <el-checkbox v-model="codeForm.linenumbers">显示行号</el-checkbox>
+            <el-checkbox v-model="codeForm.wrap">自动换行</el-checkbox>
+          </div>
+          <div class="code-dlg-tools">
+            <el-button size="small" @click="autoDetectCodeLang">🔍 自动检测语言</el-button>
+            <el-button size="small" type="primary" plain @click="formatCodeContent">✨ 格式化代码</el-button>
+          </div>
+        </div>
+
+        <textarea
+          v-model="codeForm.code"
+          class="code-dlg-textarea"
+          spellcheck="false"
+          placeholder="在此粘贴或输入代码（支持 Tab 缩进；点击右上角可自动检测语言并按规则格式化）…"
+          @keydown="onCodeTextareaKeydown"
+        />
+
+        <div class="code-dlg-preview">
+          <div class="code-dlg-preview-label">实时高亮预览</div>
+          <div v-html="codePreviewHtml" />
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="codeDlgOpen = false">取消</el-button>
+        <el-button type="primary" @click="saveCodeDialog">{{ codeDlgMode === 'insert' ? '插入代码块' : '保存修改' }}</el-button>
       </template>
     </el-dialog>
 
@@ -877,6 +1141,65 @@ const openFullscreenBuilder = async () => {
   border: 1px dashed #b9c9e4;
   border-radius: 10px;
   background: rgba(64, 158, 255, 0.05);
+}
+.code-dlg-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.code-dlg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.code-dlg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.code-dlg-field label {
+  font-size: 12px;
+  color: var(--muted, #64748b);
+}
+.code-dlg-checks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+}
+.code-dlg-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.code-dlg-textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  background: #1e222a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  resize: vertical;
+  outline: none;
+}
+.code-dlg-textarea:focus {
+  border-color: #4a7dff;
+}
+.code-dlg-preview {
+  max-height: 260px;
+  overflow: auto;
+}
+.code-dlg-preview-label {
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  margin-bottom: 6px;
 }
 @media (max-width: 1200px) {
   .post-editor-form .post-meta-row {

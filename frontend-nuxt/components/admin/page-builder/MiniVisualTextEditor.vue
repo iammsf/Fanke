@@ -12,6 +12,7 @@
       <button type="button" title="有序列表" @mousedown.prevent @click="exec('insertOrderedList')">1. 列表</button>
       <button type="button" title="引用块" @mousedown.prevent @click="exec('formatBlock', '<blockquote>')">引用</button>
       <button type="button" title="插入链接" @mousedown.prevent @click="addLink">链接</button>
+      <button type="button" title="插入代码块（自动检测语言与格式化）" @mousedown.prevent @click="openCodeModal">&lt;/&gt; 代码</button>
       <button type="button" title="清除格式" @mousedown.prevent @click="exec('removeFormat')">清除</button>
     </div>
     <div
@@ -21,15 +22,45 @@
       @input="onInput"
       @blur="onInput"
     />
+
+    <el-dialog v-model="codeModalOpen" title="插入代码块" width="min(620px, calc(100vw - 32px))" append-to-body>
+      <div class="cp-mini-code-dlg">
+        <div class="cp-mini-code-bar">
+          <el-select v-model="codeLang" filterable size="small" style="width: 150px">
+            <el-option v-for="l in CODE_LANGUAGES" :key="l.id" :label="l.label" :value="l.id" />
+          </el-select>
+          <el-input v-model="codeTitle" size="small" placeholder="标题/文件名（选填）" style="flex: 1" />
+          <el-button size="small" @click="detectLang">🔍 检测</el-button>
+          <el-button size="small" type="primary" plain @click="formatCode">✨ 格式化</el-button>
+        </div>
+        <textarea
+          v-model="codeText"
+          class="cp-mini-code-ta"
+          spellcheck="false"
+          placeholder="粘贴或输入代码…"
+        />
+      </div>
+      <template #footer>
+        <el-button size="small" @click="codeModalOpen = false">取消</el-button>
+        <el-button size="small" type="primary" @click="insertCodeBlock">插入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import { CODE_LANGUAGES, detectCodeLanguage, formatCodeByLanguage } from '~/utils/codeHighlighter'
+
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const editableRef = ref<HTMLDivElement | null>(null)
 let lastEmitted = ''
+
+const codeModalOpen = ref(false)
+const codeLang = ref('typescript')
+const codeTitle = ref('')
+const codeText = ref('')
 
 onMounted(() => {
   if (editableRef.value) {
@@ -70,6 +101,48 @@ function addLink() {
   const safe = safeHref(url, true)
   if (!safe) return
   exec('createLink', safe)
+}
+
+function openCodeModal() {
+  codeText.value = ''
+  codeTitle.value = ''
+  codeLang.value = 'typescript'
+  codeModalOpen.value = true
+}
+
+function detectLang() {
+  if (!codeText.value.trim()) return
+  codeLang.value = detectCodeLanguage(codeText.value)
+}
+
+function formatCode() {
+  if (!codeText.value.trim()) return
+  if (!codeLang.value || codeLang.value === 'plaintext') {
+    codeLang.value = detectCodeLanguage(codeText.value)
+  }
+  codeText.value = formatCodeByLanguage(codeText.value, codeLang.value, 2)
+}
+
+function escHtml(s: string): string {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+function insertCodeBlock() {
+  if (!codeText.value.trim()) {
+    codeModalOpen.value = false
+    return
+  }
+  const lang = codeLang.value || detectCodeLanguage(codeText.value)
+  const titleAttr = codeTitle.value.trim() ? ` data-title="${escHtml(codeTitle.value.trim())}"` : ''
+  const html = `<pre data-lang="${escHtml(lang)}"${titleAttr}><code class="language-${escHtml(lang)}">${escHtml(codeText.value)}</code></pre><p><br></p>`
+  editableRef.value?.focus()
+  try {
+    document.execCommand('insertHTML', false, html)
+  } catch {
+    if (editableRef.value) editableRef.value.innerHTML += html
+  }
+  onInput()
+  codeModalOpen.value = false
 }
 </script>
 
@@ -112,4 +185,29 @@ function addLink() {
   outline: none;
 }
 .cp-mini-ve__body :deep(p) { margin: 0 0 0.5em; }
+.cp-mini-code-dlg {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cp-mini-code-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cp-mini-code-ta {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #1e222a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
 </style>

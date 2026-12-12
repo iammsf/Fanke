@@ -18,7 +18,7 @@
       @input="syncHtml"
       @blur="syncHtml"
     />
-    <div v-else class="cp-pb-richtext" :class="`align-${align}`" v-html="block.data?.html || '<p></p>'" />
+    <div v-else ref="viewRef" class="cp-pb-richtext" :class="`align-${align}`" v-html="renderedHtml" />
   </div>
 </template>
 
@@ -32,7 +32,21 @@ const emit = defineEmits<{
 }>()
 
 const bodyRef = ref<HTMLDivElement | null>(null)
+const viewRef = ref<HTMLDivElement | null>(null)
 const align = computed(() => props.block.style?.align || 'left')
+const ch = useCodeHighlighter()
+
+onMounted(() => {
+  ch.load()
+})
+
+const renderedHtml = computed(() => ch.transform(props.block.data?.html || '<p></p>'))
+
+watch(renderedHtml, async () => {
+  if (!import.meta.client || props.inlineActive) return
+  await nextTick()
+  if (viewRef.value) ch.bindInteractions(viewRef.value)
+}, { immediate: true })
 
 watch(
   () => props.inlineActive,

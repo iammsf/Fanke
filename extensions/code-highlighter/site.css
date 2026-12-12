@@ -1,0 +1,483 @@
+/* code-highlighter (Enlighter 风格) · 多套配色方案与前台/编辑器统一样式 */
+
+.ch-block {
+  --ch-bg: #f8f9fc;
+  --ch-bar-bg: #eef1f7;
+  --ch-border: #dce2ee;
+  --ch-fg: #24292f;
+  --ch-muted: #64748b;
+  --ch-ln-bg: #f1f4fa;
+  --ch-ln-fg: #94a3b8;
+  --ch-hl-bg: rgba(59, 130, 246, 0.11);
+  --ch-hl-bar: #3b82f6;
+  --ch-btn-bg: rgba(255, 255, 255, 0.78);
+  --ch-btn-border: #d4dce8;
+  --ch-btn-fg: #475569;
+  --ch-btn-hover: #2563eb;
+  --ch-kw: #7c3aed;
+  --ch-str: #059669;
+  --ch-num: #d97706;
+  --ch-cmt: #94a3b8;
+  --ch-fn: #2563eb;
+  --ch-type: #0284c7;
+  --ch-attr: #c026d3;
+  --ch-tag: #e11d48;
+  --ch-var: #ea580c;
+  --ch-meta: #6366f1;
+  --ch-ins: #15803d;
+  --ch-del: #dc2626;
+  --ch-fs: 13.5px;
+  --ch-tab: 2;
+
+  margin: 1.45em 0;
+  border: 1px solid var(--ch-border);
+  border-radius: 10px;
+  background: var(--ch-bg);
+  color: var(--ch-fg);
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", "Fira Code", Menlo, Monaco, Consolas, monospace;
+  font-size: var(--ch-fs);
+  line-height: 1.65;
+  tab-size: var(--ch-tab);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+/* ---------- 9 套配色方案 ---------- */
+
+/* 1. Enlighter 经典（默认） */
+.ch-block[data-ch-theme="enlighter"] {
+  --ch-bg: #f9fafc;
+  --ch-bar-bg: #eef2f8;
+  --ch-border: #d9e1ef;
+  --ch-fg: #24292f;
+  --ch-ln-bg: #f2f5fb;
+  --ch-ln-fg: #8c98ad;
+  --ch-hl-bg: rgba(37, 99, 235, 0.09);
+  --ch-hl-bar: #2563eb;
+  --ch-kw: #6d28d9;
+  --ch-str: #0d9488;
+  --ch-num: #c2410c;
+  --ch-cmt: #8b95a5;
+  --ch-fn: #1d4ed8;
+  --ch-type: #0369a1;
+  --ch-attr: #9333ea;
+  --ch-tag: #be123c;
+  --ch-var: #b45309;
+}
+
+/* 2. Beyond 清爽蓝 */
+.ch-block[data-ch-theme="beyond"] {
+  --ch-bg: #ffffff;
+  --ch-bar-bg: #f4f7fb;
+  --ch-border: #d7e3f4;
+  --ch-fg: #1e293b;
+  --ch-ln-bg: #f8fafd;
+  --ch-ln-fg: #94a3b8;
+  --ch-hl-bg: rgba(14, 165, 233, 0.11);
+  --ch-hl-bar: #0284c7;
+  --ch-kw: #0369a1;
+  --ch-str: #0f766e;
+  --ch-num: #d97706;
+  --ch-cmt: #94a3b8;
+  --ch-fn: #2563eb;
+  --ch-type: #4338ca;
+  --ch-attr: #0284c7;
+  --ch-tag: #0f172a;
+  --ch-var: #c2410c;
+}
+
+/* 3. GitHub Light */
+.ch-block[data-ch-theme="github-light"] {
+  --ch-bg: #ffffff;
+  --ch-bar-bg: #f6f8fa;
+  --ch-border: #d0d7de;
+  --ch-fg: #1f2328;
+  --ch-ln-bg: #f6f8fa;
+  --ch-ln-fg: #8c959f;
+  --ch-hl-bg: rgba(255, 248, 197, 0.75);
+  --ch-hl-bar: #d4a72c;
+  --ch-kw: #cf222e;
+  --ch-str: #0a3069;
+  --ch-num: #0550ae;
+  --ch-cmt: #6e7781;
+  --ch-fn: #8250df;
+  --ch-type: #953800;
+  --ch-attr: #0550ae;
+  --ch-tag: #116329;
+  --ch-var: #953800;
+}
+
+/* 4. GitHub Dark */
+.ch-block[data-ch-theme="github-dark"] {
+  --ch-bg: #0d1117;
+  --ch-bar-bg: #161b22;
+  --ch-border: #30363d;
+  --ch-fg: #e6edf3;
+  --ch-muted: #8b949e;
+  --ch-ln-bg: #11161d;
+  --ch-ln-fg: #6e7681;
+  --ch-hl-bg: rgba(56, 139, 253, 0.16);
+  --ch-hl-bar: #58a6ff;
+  --ch-btn-bg: rgba(33, 38, 45, 0.9);
+  --ch-btn-border: #30363d;
+  --ch-btn-fg: #c9d1d9;
+  --ch-btn-hover: #58a6ff;
+  --ch-kw: #ff7b72;
+  --ch-str: #a5d6ff;
+  --ch-num: #79c0ff;
+  --ch-cmt: #8b949e;
+  --ch-fn: #d2a8ff;
+  --ch-type: #ffa657;
+  --ch-attr: #79c0ff;
+  --ch-tag: #7ee787;
+  --ch-var: #ffa657;
+  --ch-meta: #79c0ff;
+  --ch-ins: #7ee787;
+  --ch-del: #ffa198;
+}
+
+/* 5. Dracula 暗紫 */
+.ch-block[data-ch-theme="dracula"] {
+  --ch-bg: #282a36;
+  --ch-bar-bg: #21222c;
+  --ch-border: #44475a;
+  --ch-fg: #f8f8f2;
+  --ch-muted: #9ea4c7;
+  --ch-ln-bg: #242631;
+  --ch-ln-fg: #6272a4;
+  --ch-hl-bg: rgba(189, 147, 249, 0.16);
+  --ch-hl-bar: #bd93f9;
+  --ch-btn-bg: rgba(68, 71, 90, 0.72);
+  --ch-btn-border: #555970;
+  --ch-btn-fg: #f8f8f2;
+  --ch-btn-hover: #bd93f9;
+  --ch-kw: #ff79c6;
+  --ch-str: #f1fa8c;
+  --ch-num: #bd93f9;
+  --ch-cmt: #6272a4;
+  --ch-fn: #50fa7b;
+  --ch-type: #8be9fd;
+  --ch-attr: #50fa7b;
+  --ch-tag: #ff79c6;
+  --ch-var: #ffb86c;
+  --ch-meta: #8be9fd;
+  --ch-ins: #50fa7b;
+  --ch-del: #ff5555;
+}
+
+/* 6. Monokai Pro */
+.ch-block[data-ch-theme="monokai"] {
+  --ch-bg: #272822;
+  --ch-bar-bg: #1e1f1a;
+  --ch-border: #3e3d32;
+  --ch-fg: #f8f8f2;
+  --ch-muted: #a6a28c;
+  --ch-ln-bg: #22231e;
+  --ch-ln-fg: #75715e;
+  --ch-hl-bg: rgba(166, 226, 46, 0.13);
+  --ch-hl-bar: #a6e22e;
+  --ch-btn-bg: rgba(62, 61, 50, 0.85);
+  --ch-btn-border: #4f4e41;
+  --ch-btn-fg: #f8f8f2;
+  --ch-btn-hover: #a6e22e;
+  --ch-kw: #f92672;
+  --ch-str: #e6db74;
+  --ch-num: #ae81ff;
+  --ch-cmt: #75715e;
+  --ch-fn: #a6e22e;
+  --ch-type: #66d9ef;
+  --ch-attr: #a6e22e;
+  --ch-tag: #f92672;
+  --ch-var: #fd971f;
+  --ch-meta: #66d9ef;
+  --ch-ins: #a6e22e;
+  --ch-del: #f92672;
+}
+
+/* 7. One Dark Pro */
+.ch-block[data-ch-theme="one-dark"] {
+  --ch-bg: #282c34;
+  --ch-bar-bg: #21252b;
+  --ch-border: #3b4048;
+  --ch-fg: #abb2bf;
+  --ch-muted: #7f848e;
+  --ch-ln-bg: #242830;
+  --ch-ln-fg: #5c6370;
+  --ch-hl-bg: rgba(97, 175, 239, 0.14);
+  --ch-hl-bar: #61afef;
+  --ch-btn-bg: rgba(59, 64, 72, 0.72);
+  --ch-btn-border: #4b5263;
+  --ch-btn-fg: #d7dae0;
+  --ch-btn-hover: #61afef;
+  --ch-kw: #c678dd;
+  --ch-str: #98c379;
+  --ch-num: #d19a66;
+  --ch-cmt: #5c6370;
+  --ch-fn: #61afef;
+  --ch-type: #e5c07b;
+  --ch-attr: #d19a66;
+  --ch-tag: #e06c75;
+  --ch-var: #e06c75;
+  --ch-meta: #56b6c2;
+  --ch-ins: #98c379;
+  --ch-del: #e06c75;
+}
+
+/* 8. Tokyo Night */
+.ch-block[data-ch-theme="tokyo-night"] {
+  --ch-bg: #1a1b26;
+  --ch-bar-bg: #16161e;
+  --ch-border: #2f334d;
+  --ch-fg: #c0caf5;
+  --ch-muted: #7aa2f7;
+  --ch-ln-bg: #171822;
+  --ch-ln-fg: #565f89;
+  --ch-hl-bg: rgba(122, 162, 247, 0.15);
+  --ch-hl-bar: #7aa2f7;
+  --ch-btn-bg: rgba(41, 46, 66, 0.85);
+  --ch-btn-border: #3b4261;
+  --ch-btn-fg: #c0caf5;
+  --ch-btn-hover: #7aa2f7;
+  --ch-kw: #bb9af7;
+  --ch-str: #9ece6a;
+  --ch-num: #ff9e64;
+  --ch-cmt: #565f89;
+  --ch-fn: #7aa2f7;
+  --ch-type: #2ac3de;
+  --ch-attr: #73daca;
+  --ch-tag: #f7768e;
+  --ch-var: #e0af68;
+  --ch-meta: #7dcfff;
+  --ch-ins: #9ece6a;
+  --ch-del: #f7768e;
+}
+
+/* 9. Auto：暗色模式下自动切为 Tokyo Night */
+html.dark .ch-block[data-ch-theme="auto"],
+html[data-theme="dark"] .ch-block[data-ch-theme="auto"] {
+  --ch-bg: #1a1b26;
+  --ch-bar-bg: #16161e;
+  --ch-border: #2f334d;
+  --ch-fg: #c0caf5;
+  --ch-muted: #7aa2f7;
+  --ch-ln-bg: #171822;
+  --ch-ln-fg: #565f89;
+  --ch-hl-bg: rgba(122, 162, 247, 0.15);
+  --ch-hl-bar: #7aa2f7;
+  --ch-btn-bg: rgba(41, 46, 66, 0.85);
+  --ch-btn-border: #3b4261;
+  --ch-btn-fg: #c0caf5;
+  --ch-btn-hover: #7aa2f7;
+  --ch-kw: #bb9af7;
+  --ch-str: #9ece6a;
+  --ch-num: #ff9e64;
+  --ch-cmt: #565f89;
+  --ch-fn: #7aa2f7;
+  --ch-type: #2ac3de;
+  --ch-attr: #73daca;
+  --ch-tag: #f7768e;
+  --ch-var: #e0af68;
+  --ch-meta: #7dcfff;
+  --ch-ins: #9ece6a;
+  --ch-del: #f7768e;
+}
+
+/* ---------- 顶栏与交互按钮 ---------- */
+.ch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 5px 12px;
+  background: var(--ch-bar-bg);
+  border-bottom: 1px solid var(--ch-border);
+  user-select: none;
+}
+
+.ch-bar-l,
+.ch-bar-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ch-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.ch-dots i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.ch-dots i:nth-child(1) { background: #ff5f56; }
+.ch-dots i:nth-child(2) { background: #ffbd2e; }
+.ch-dots i:nth-child(3) { background: #27c93f; }
+
+.ch-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ch-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-lang {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ch-btn-bg);
+  border: 1px solid var(--ch-btn-border);
+  color: var(--ch-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.ch-btn {
+  appearance: none;
+  padding: 2px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ch-btn-border);
+  background: var(--ch-btn-bg);
+  color: var(--ch-btn-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+.ch-btn:hover,
+.ch-btn.is-active,
+.ch-btn.is-copied {
+  border-color: var(--ch-btn-hover);
+  color: var(--ch-btn-hover);
+}
+
+/* ---------- 代码体与逐行渲染 ---------- */
+.ch-body {
+  position: relative;
+  background: var(--ch-bg);
+}
+
+.ch-lines {
+  overflow-x: auto;
+  padding: 10px 0;
+}
+
+.ch-line {
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  padding-right: 16px;
+}
+
+.ch-block.is-wrap .ch-line {
+  min-width: 0;
+}
+
+.ch-line.is-hl {
+  background: var(--ch-hl-bg);
+  box-shadow: inset 3px 0 0 var(--ch-hl-bar);
+}
+
+.ch-ln {
+  flex: 0 0 auto;
+  min-width: 42px;
+  padding: 0 12px 0 10px;
+  text-align: right;
+  color: var(--ch-ln-fg);
+  background: var(--ch-ln-bg);
+  border-right: 1px solid var(--ch-border);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-line.is-hl .ch-ln {
+  color: var(--ch-hl-bar);
+  font-weight: 600;
+}
+
+.ch-code {
+  flex: 1 1 auto;
+  padding-left: 14px;
+  white-space: pre;
+  color: var(--ch-fg);
+}
+
+.ch-block.is-wrap .ch-code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ch-raw {
+  margin: 0 !important;
+  padding: 12px 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--ch-bg) !important;
+  color: var(--ch-fg) !important;
+  overflow-x: auto;
+  font: inherit;
+  line-height: 1.65;
+}
+
+.ch-raw code {
+  background: transparent !important;
+  padding: 0 !important;
+  color: inherit !important;
+  font: inherit;
+  white-space: pre;
+}
+
+.ch-block.is-wrap .ch-raw code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- Token 语义着色 ---------- */
+.ch-tok-kw { color: var(--ch-kw); font-weight: 600; }
+.ch-tok-str { color: var(--ch-str); }
+.ch-tok-num { color: var(--ch-num); }
+.ch-tok-cmt { color: var(--ch-cmt); font-style: italic; }
+.ch-tok-fn { color: var(--ch-fn); }
+.ch-tok-type { color: var(--ch-type); }
+.ch-tok-attr { color: var(--ch-attr); }
+.ch-tok-tag { color: var(--ch-tag); }
+.ch-tok-var { color: var(--ch-var); }
+.ch-tok-meta { color: var(--ch-meta); }
+.ch-tok-ins { color: var(--ch-ins); background: rgba(34, 197, 94, 0.12); }
+.ch-tok-del { color: var(--ch-del); background: rgba(239, 68, 68, 0.12); }
+
+/* 编辑器画布内双击提示 */
+.ch-block[data-fanke-node="fanke-code"] {
+  cursor: pointer;
+}
+.ch-block[data-fanke-node="fanke-code"]:hover {
+  outline: 2px solid rgba(74, 125, 255, 0.45);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .ch-bar {
+    padding: 5px 10px;
+  }
+  .ch-ln {
+    min-width: 34px;
+    padding: 0 8px 0 6px;
+  }
+  .ch-code {
+    padding-left: 10px;
+  }
+}

@@ -29,16 +29,25 @@ const commentKey = ref(0)
 const iv = useImageViewer()
 const sc = useSocialCard()
 const fl = useFriendLinks()
+const ch = useCodeHighlighter()
 const fb = useTagFallbacks()
+const proseRef = ref<HTMLElement>()
 
 onMounted(() => {
   iv.load()
   sc.load()
   fl.load()
+  ch.load()
   fb.load()
 })
 
-const contentHtml = computed(() => fl.transform(sc.transform(iv.transform(fb.render(pagePost.value?.content_html || '')))))
+const contentHtml = computed(() => ch.transform(fl.transform(sc.transform(iv.transform(fb.render(pagePost.value?.content_html || ''))))))
+
+watch(contentHtml, async () => {
+  if (!import.meta.client) return
+  await nextTick()
+  if (proseRef.value) ch.bindInteractions(proseRef.value)
+})
 const isBuilderPage = computed(
   () => pagePost.value?.editor_mode === 'builder' && Array.isArray(pagePost.value?.page_blocks?.blocks) && pagePost.value.page_blocks.blocks.length > 0,
 )
@@ -143,7 +152,7 @@ useHead({
             <h1>{{ pagePost.title }}</h1>
             <p v-if="pagePost.summary" class="muted">{{ pagePost.summary }}</p>
           </header>
-          <div class="prose" v-html="contentHtml" />
+          <div ref="proseRef" class="prose" v-html="contentHtml" />
         </article>
 
         <CommentSection

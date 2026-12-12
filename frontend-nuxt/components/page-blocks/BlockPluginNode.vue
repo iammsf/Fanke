@@ -34,7 +34,7 @@
       </div>
     </template>
     <template v-else>
-      <div class="cp-pb-plugin-node__render" @click="onPublicClick" v-html="publicHtml" />
+      <div ref="renderRef" class="cp-pb-plugin-node__render" @click="onPublicClick" v-html="publicHtml" />
       <el-image-viewer
         v-if="viewerOpen"
         :url-list="viewerUrls"
@@ -66,12 +66,15 @@ const { nodes, ensureLoaded } = useEditorRegistry()
 const iv = useImageViewer()
 const sc = useSocialCard()
 const fl = useFriendLinks()
+const ch = useCodeHighlighter()
 const fb = useTagFallbacks()
+const renderRef = ref<HTMLElement>()
 
 onMounted(() => {
   iv.load()
   sc.load()
   fl.load()
+  ch.load()
   fb.load()
   if (props.editable) void ensureLoaded()
 })
@@ -124,8 +127,14 @@ const editorHtml = computed(() => {
 
 const publicHtml = computed(() => {
   if (!rawTagHtml.value) return ''
-  return fl.transform(sc.transform(iv.transform(fb.render(rawTagHtml.value))))
+  return ch.transform(fl.transform(sc.transform(iv.transform(fb.render(rawTagHtml.value)))))
 })
+
+watch(publicHtml, async () => {
+  if (!import.meta.client || props.editable) return
+  await nextTick()
+  if (renderRef.value) ch.bindInteractions(renderRef.value)
+}, { immediate: true })
 
 // 画布双击原地编辑描述文字（走 CanvasBlockList inline-change 协议，实时同步 v-model 并禁用父级拖拽）
 const editingCaption = computed(() => Boolean(props.editable && props.inlineActive))
