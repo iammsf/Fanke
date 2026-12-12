@@ -4,6 +4,38 @@
 
 ---
 
+## 2026.12.12
+
+### 插件
+
+- **新增「代码高亮展示 (Enlighter 风格)」插件**（`extensions/code-highlighter/`）：
+  - 类似 WordPress EnlighterJS，支持接管正文默认 `<pre><code>` 并提供 `<fanke-code>` 自定义标签（含禁用回落模板）；
+  - 内置 9 套配色方案（`auto` 自适应、`enlighter`、`beyond`、`github-light`、`github-dark`、`dracula`、`monokai`、`one-dark`、`tokyo-night`），支持行号、重点行高亮（`highlight="2,5-7"`）、标题/文件名、自动换行、纯文本视图与一键复制；
+  - 在富文本编辑器与 Vue 可视化搭建器中均内置 **自动检测代码语言** 与 **按语言规则格式化代码** 能力。
+- **修复 `social-card` 编辑器节点**（`extensions/social-card/editor.ts`）：根节点添加 `contenteditable="false"`，`apply()` 写回属性后实时重建卡片内部视觉 DOM。
+
+### 编辑器与后端
+
+- **修复可视化编辑器插件样式缺失与修改无法落盘问题**（`RichTextEditor.vue` / `PostEditor.vue`）：
+  - 自动将所有已启用插件的 `site.css` 同步注入 TinyMCE `iframe` 的 `<head>`，解决社交信息卡/代码块等插件在编辑器画布内无样式错乱问题；
+  - 放宽 TinyMCE `extended_valid_elements` 与动态 `custom_elements`，防止序列化阶段吞掉 `data-fanke-node`、`data-*` 及 SVG 节点；
+  - `applyNodeSettings` 包裹在 `undoManager.transact` 中并触发 `nodeChanged()`，保存前调用 `flush()` 强制同步落库；
+  - 修复 `onPickerNode` 对所有插件盲目弹媒体库的问题：非媒体类插件直接弹出属性面板或专用代码块编辑器，并支持通用面板的 `textarea` 与 `fetchHook` 一键抓取。
+- **借鉴 `cpmember` 优化富文本编辑器**（`RichTextEditor.vue`）：新增顶栏「可视化编辑 / HTML 源码」无缝切换、`toolbar_mode: wrap`、工具栏直出「代码块 / 源代码」按钮、`resolveRngBlock` 选区块解析与 `isEditorReady` 安全守卫。
+- **后端白名单扩展**（`backend/internal/render/render.go`）：`bluemonday` 策略新增 `<fanke-code>` 标签及 `<pre>`/`<code>` 的 `data-lang`/`data-title`/`data-highlight`/`data-theme` 安全属性，并补充单元测试。
+
+### 主题与前端
+
+- **优化 `qimo` 主题宽屏布局与首页置顶标识**（`themes/qimo/site.css` / `frontend-nuxt/components/PostCard.vue`）：
+  - 在宽屏断点（`>=1280px` / `>=1440px` / `>=1536px` / `>=1800px`）渐进放宽内容容器与文章阅读栏宽度，并在 `>=1440px` 下启用 6 轨三列首页文章网格，完整保留 1 个或 2 个末行缺位卡片的自适应补齐规则（竖屏与移动端样式完全不变）；
+  - 为首页置顶文章新增醒目的 `置顶` 徽章与英雄卡片 `PINNED / 置顶推荐` 标识，并校准徽章文字垂直水平居中对齐。
+
+### SEO 与搜索引擎收录
+
+- **新增 Go 后端原生 SEO HTML 注入**（`backend/internal/app/handlers_seo_html.go` / `backend/internal/app/router.go`）：在不引入常驻 Node 进程的前提下，为首页 `/`、归档页 `/archives` 与文章页 `/posts/{slug}` 服务端注入真实 `<title>`、`<meta name="description">`、`canonical`、OpenGraph、`WebSite` / `BlogPosting` JSON-LD 及语义化正文内容；对不存在或未发布的文章返回真实 HTTP `404`。
+- **修复 `robots.txt` 与 `sitemap.xml` 收录阻塞**（`frontend-nuxt/public/robots.txt` / `backend/internal/app/handlers_sitemap.go`）：放行公开内容接口 `/api/v1/`（保留后台与鉴权接口屏蔽），补充 `Sitemap` 声明，并将 `sitemap.xml` 中的中文文章 slug 统一按 RFC 3986 进行百分号编码。
+
+---
 ## 2026.12.09
 
 ### 插件与站长工具

@@ -117,9 +117,10 @@ func (a *App) SitemapXML(w http.ResponseWriter, r *http.Request) {
 	set.URLs = append(set.URLs, sitemapURL{Loc: base + "/"})
 	set.URLs = append(set.URLs, sitemapURL{Loc: base + "/archives"})
 	for _, e := range entries {
-		path := "/posts/" + e.Slug
+		encodedSlug := url.PathEscape(e.Slug)
+		path := "/posts/" + encodedSlug
 		if e.Type == "page" {
-			path = "/" + e.Slug
+			path = "/" + encodedSlug
 		}
 		set.URLs = append(set.URLs, sitemapURL{
 			Loc:     base + path,
