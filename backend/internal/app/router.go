@@ -39,8 +39,11 @@ func (a *App) Router() http.Handler {
 	r.Get("/sitemap.xml", a.SitemapXML)
 	// SEO:首页 / 归档 / 文章页原生 Go 首屏 Meta 与语义正文注入（零常驻 Node，浏览器接管后无缝 SPA）
 	r.Get("/", a.ServeSEOHome)
+	r.Head("/", a.ServeSEOHome)
 	r.Get("/archives", a.ServeSEOArchives)
+	r.Head("/archives", a.ServeSEOArchives)
 	r.Get("/posts/{slug}", a.ServeSEOPost)
+	r.Head("/posts/{slug}", a.ServeSEOPost)
 	// 站长验证文件后端直出兜底(GSC / BingSiteAuth.xml / IndexNow Key)
 	r.Get("/BingSiteAuth.xml", a.ServeBingSiteAuth)
 	r.Get("/{file}", a.ServeWebmasterRootFile)

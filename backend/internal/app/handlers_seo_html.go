@@ -136,6 +136,8 @@ func injectSEOIntoIndex(baseHTML, title, headExtra, bodyInner string) string {
 }
 
 func writeSEOHTML(w http.ResponseWriter, status int, doc string) {
+	// 移除全局 API 中间件写入的严格 default-src 'none' CSP，避免拦截 Nuxt SPA 的 JS/CSS
+	w.Header().Del("Content-Security-Policy")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
