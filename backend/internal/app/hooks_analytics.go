@@ -311,7 +311,11 @@ func hookAnalyticsTrack(ctx context.Context, a *App, ext *repo.Extension, payloa
 		return map[string]any{"recorded": false, "updated": tag.RowsAffected() > 0}, nil
 	}
 
-	path := truncateRunes(req.Path, 512)
+	path := strings.TrimSpace(req.Path)
+	if idx := strings.IndexAny(path, "?#"); idx >= 0 {
+		path = path[:idx]
+	}
+	path = truncateRunes(path, 512)
 	if path == "" {
 		return nil, errors.New("path required")
 	}
@@ -336,18 +340,47 @@ func hookAnalyticsTrack(ctx context.Context, a *App, ext *repo.Extension, payloa
 	}
 
 	slug := truncateRunes(req.Slug, 200)
+	if slug == "" && strings.HasPrefix(path, "/posts/") {
+		slug = strings.Trim(strings.TrimPrefix(path, "/posts/"), "/")
+	}
+	if unesc, err := url.PathUnescape(slug); err == nil && unesc != "" {
+		slug = truncateRunes(unesc, 200)
+	}
 	title := truncateRunes(req.Title, 300)
+	postID := req.PostID
+	// SPA 切换文章页时前端上报早于文章详情返回，document.title 往往还是上一页/首页标题，
+	// 因此服务端按 post_id 或 slug 权威回查真实文章 ID 与标题。
+	if postID > 0 {
+		var dbSlug, dbTitle string
+		if err := a.DB.QueryRow(ctx, `SELECT slug, title FROM posts WHERE id = $1 LIMIT 1`, postID).Scan(&dbSlug, &dbTitle); err == nil {
+			if slug == "" {
+				slug = truncateRunes(dbSlug, 200)
+			}
+			if strings.TrimSpace(dbTitle) != "" {
+				title = truncateRunes(dbTitle, 300)
+			}
+		}
+	} else if slug != "" {
+		var dbID int64
+		var dbTitle string
+		if err := a.DB.QueryRow(ctx, `SELECT id, title FROM posts WHERE slug = $1 LIMIT 1`, slug).Scan(&dbID, &dbTitle); err == nil {
+			postID = dbID
+			if strings.TrimSpace(dbTitle) != "" {
+				title = truncateRunes(dbTitle, 300)
+			}
+		}
+	}
 	device := detectDeviceType(req.UserAgent)
 
 	if _, err := a.DB.Exec(ctx,
 		`INSERT INTO visit_events(post_id, slug, path, title, visitor_hash, referrer_host, device_type, visit_id, duration_sec, scroll_pct) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		req.PostID, slug, path, title, visitorHash, refHost, device, visitID, dur, pct,
+		postID, slug, path, title, visitorHash, refHost, device, visitID, dur, pct,
 	); err != nil {
 		return nil, fmt.Errorf("记录访问事件失败: %w", err)
 	}
 
-	if req.PostID > 0 {
-		_, _ = a.DB.Exec(ctx, `UPDATE posts SET views = views + 1 WHERE id = $1`, req.PostID)
+	if postID > 0 {
+		_, _ = a.DB.Exec(ctx, `UPDATE posts SET views = views + 1 WHERE id = $1`, postID)
 	} else if slug != "" {
 		_, _ = a.DB.Exec(ctx, `UPDATE posts SET views = views + 1 WHERE slug = $1`, slug)
 	}
@@ -457,15 +490,16 @@ func hookAnalyticsReport(ctx context.Context, a *App, _ *repo.Extension, payload
 	}
 	topPosts := []topPost{}
 	pRows, err := a.DB.Query(ctx, `SELECT
-		post_id,
-		slug,
-		COALESCE(NULLIF(MAX(title), ''), COALESCE(NULLIF(slug, ''), MAX(path))) AS t,
+		COALESCE(NULLIF(MAX(p.id), 0), MAX(v.post_id), 0) AS pid,
+		v.slug,
+		COALESCE(NULLIF(MAX(p.title), ''), NULLIF(MAX(v.title), ''), COALESCE(NULLIF(v.slug, ''), MAX(v.path))) AS t,
 		COUNT(*) AS pv,
-		COUNT(DISTINCT visitor_hash) AS uv
-	FROM visit_events
-	WHERE created_at >= (DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') - (($1 - 1) * INTERVAL '1 day')) AT TIME ZONE 'UTC'
-	  AND (post_id > 0 OR slug <> '' OR path LIKE '/posts/%')
-	GROUP BY post_id, slug
+		COUNT(DISTINCT v.visitor_hash) AS uv
+	FROM visit_events v
+	LEFT JOIN posts p ON (v.post_id > 0 AND p.id = v.post_id) OR (v.post_id = 0 AND v.slug <> '' AND p.slug = v.slug)
+	WHERE v.created_at >= (DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') - (($1 - 1) * INTERVAL '1 day')) AT TIME ZONE 'UTC'
+	  AND (v.post_id > 0 OR v.slug <> '' OR v.path LIKE '/posts/%')
+	GROUP BY v.slug
 	ORDER BY pv DESC, uv DESC
 	LIMIT 15`, days)
 	if err != nil {
