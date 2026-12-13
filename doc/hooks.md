@@ -52,6 +52,10 @@
 | `interact.state` | 能力 API | **是** | 240 | 读取文章互动状态（表态计数、打赏配置、专题系列导航） |
 | `interact.react` | 能力 API | **是** | 120 | 切换当前访客的文章表态（按访客指纹去重） |
 | `interact.manage` | 能力 API | 否 | 60 | 管理互动插件配置、打赏码与专题系列 |
+| `wechat_mp.manage` | 能力 API | 否 | 30 | 读写微信公众号同步配置、测试连通性与查看文章同步状态 |
+| `wechat_mp.sync` | 能力 API | 否 | 20 | 生成微信公众号内联排版预览并将文章推送/更新至草稿箱 |
+| `icp.policy` | 能力 API | 是 | 240 | 返回当前访客所属地区生效的备案合规前台策略（不暴露隐藏清单与白名单） |
+| `icp.manage` | 能力 API | 否 | 60 | 读写备案合规优化配置、测试任意 IP 地区归属与扫描已发布文章合规风险 |
 | `beforePostCreate` | 生命周期事件 | — | 不适用 | 文章创建保存前 |
 | `afterPostCreated` | 生命周期事件 | — | 不适用 | 文章创建成功后 |
 | `beforePostUpdate` | 生命周期事件 | — | 不适用 | 文章正文更新保存前 |
@@ -1135,6 +1139,10 @@ window.FankeEditor.registerNode({
 | `interact.state` | 240 |
 | `interact.react` | 120 |
 | `interact.manage` | 60 |
+| `wechat_mp.manage` | 30 |
+| `wechat_mp.sync` | 20 |
+| `icp.policy` | 240 |
+| `icp.manage` | 60 |
 | `store.save` | 120 |
 | `store.get_batch` | 120 |
 | `store.stats` | 120 |

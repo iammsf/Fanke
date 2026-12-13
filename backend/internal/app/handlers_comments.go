@@ -45,17 +45,28 @@ func (a *App) ListComments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	items, err := a.DB.ListComments(r.Context(), p.ID, []string{"approved"})
-	if err != nil {
-		a.fail(w, http.StatusInternalServerError, "query failed")
-		return
+	pol := a.evalICPPolicy(r)
+	var items []repo.Comment
+	if !pol.HideExistingComments {
+		items, err = a.DB.ListComments(r.Context(), p.ID, []string{"approved"})
+		if err != nil {
+			a.fail(w, http.StatusInternalServerError, "query failed")
+			return
+		}
+	} else {
+		items = []repo.Comment{}
 	}
-	out := map[string]any{"items": items, "allow_comments": p.AllowComments}
-	if p.IsPublic && !p.HasPassword {
+	allowComments := p.AllowComments && !pol.DisableComments
+	out := map[string]any{"items": items, "allow_comments": allowComments}
+	if pol.DisableComments {
+		out["comment_disabled_text"] = pol.CommentDisabledText
+		out["comments_hidden"] = pol.HideExistingComments
+	}
+	if p.IsPublic && !p.HasPassword && !pol.Active {
 		writeJSONCached(w, r, http.StatusOK, out)
 		return
 	}
-	writeJSON(w, http.StatusOK, out) // 草稿预览与加密文章不可进公共缓存
+	writeJSON(w, http.StatusOK, out) // 草稿预览、加密文章及地区差异化策略不可进公共缓存
 }
 
 func (a *App) PostComment(w http.ResponseWriter, r *http.Request) {

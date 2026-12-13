@@ -1,0 +1,18 @@
+{
+  "name": "备案域名合规优化",
+  "slug": "icp-compliance",
+  "author": "電腦玩家Stan",
+  "version": "1.0.0",
+  "date": "2026.12.13",
+  "description": "按地区自动禁评、隐藏赞赏与指定文章，内置合规风险扫描。",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
+  "favico": "favico.svg",
+  "request": [
+    "store.ensure_table",
+    "icp.policy",
+    "icp.manage",
+    "beforeCommentCreate",
+    "addSettingsItems"
+  ]
+}

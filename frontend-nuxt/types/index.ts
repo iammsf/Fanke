@@ -69,7 +69,7 @@ export interface NavItem {
 }
 
 export interface SiteSettings {
-  site?: { title?: string; subtitle?: string; author?: string; footer?: string; copyright?: string; admin_name?: string }
+  site?: { title?: string; subtitle?: string; author?: string; footer?: string; copyright?: string; admin_name?: string; icp_enabled?: boolean; icp_number?: string; psb_number?: string; psb_code?: string }
   theme?: { name?: string }
   theme_site?: string
   theme_admin?: string

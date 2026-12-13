@@ -232,6 +232,10 @@ func init() {
 | 统计 | `analytics.manage` | 管理访问统计数据(留存统计、过期清理、单篇重置/校准与全表清空) |
 | 站长 | `webmaster.meta` | 读取站长验证公开 Meta 令牌(公开可调用，仅返回 Google / Bing 公开验证码) |
 | 站长 | `webmaster.manage` | 管理站长验证文件(GSC / BingSiteAuth.xml / IndexNow Key)同步与 IndexNow 主动推送 |
+| 公众号 | `wechat_mp.manage` | 读写微信公众号同步插件配置（AppSecret 与代理加密存储）、测试 IP 白名单与列出文章同步状态 |
+| 公众号 | `wechat_mp.sync` | 生成微信兼容内联 HTML 预览，并将封面与正文图（含 WebP 自动转 JPEG）转存微信素材库后推送/更新草稿箱 |
+| 合规 | `icp.policy` | 公开：返回当前访客所属地区生效的备案合规策略（禁评/隐藏赞赏/隐藏搜索等，不暴露隐藏清单） |
+| 合规 | `icp.manage` | 管理员：读写备案合规优化配置、测试任意 IP 归属与一键扫描已发布文章敏感词风险 |
 | AI | `ai.chat` | 按后台配置的 AI 连接/分组调用对话,提示词与结果解析都在插件里 |
 | 通知 | `notify.send` | 让宿主在指定范围显示通知：全局通知、插件区域内提示、弹出式通知 |
 

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>备案域名合规优化</title>
+  <style>
+    :root {
+      --bg: #f7f8fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #0f766e;
+      --primary-hover: #0d5f59;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #92400e;
+      --ok-bg: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --ok-text: #065f46;
+      --chip-bg: #f3f4f6;
+      --input-bg: #ffffff;
+    }
+    html[data-theme="dark"] {
+      --bg: #111317;
+      --card: #1b1e24;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #2e333d;
+      --primary: #14b8a6;
+      --primary-hover: #0d9488;
+      --warn-bg: #2a2112;
+      --warn-border: #78350f;
+      --warn-text: #fcd34d;
+      --ok-bg: #0f2922;
+      --ok-border: #065f46;
+      --ok-text: #6ee7b7;
+      --chip-bg: #262b34;
+      --input-bg: #14171c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    h2 { margin: 0 0 6px; font-size: 15.5px; }
+    .sub { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
+    .banner {
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
+    }
+    .banner.ok {
+      border-color: var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) { .preset-grid { grid-template-columns: 1fr; } }
+    .preset-btn {
+      text-align: left;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--chip-bg);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .preset-btn:hover { border-color: var(--primary); }
+    .preset-btn.active {
+      border-color: var(--primary);
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+    .preset-title { font-weight: 700; font-size: 13.5px; }
+    .preset-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .preset-btn.active .preset-desc { color: var(--ok-text); opacity: 0.85; }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      font-size: 12.5px;
+      color: var(--muted);
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .status-strip strong { color: var(--text); }
+    .toggle-list { display: flex; flex-direction: column; gap: 8px; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .toggle-title { font-weight: 600; font-size: 13.5px; }
+    .toggle-desc { font-size: 12px; color: var(--muted); }
+    input[type="checkbox"].sw {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    label.fld { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 500; }
+    input[type="text"], select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--input-bg);
+      color: var(--text);
+      font: inherit;
+    }
+    textarea { min-height: 70px; resize: vertical; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    button {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.sm { padding: 4px 10px; font-size: 12px; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--chip-bg);
+      font-size: 12.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.active {
+      border-color: var(--primary);
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      font-weight: 600;
+    }
+    .post-list {
+      max-height: 260px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    .post-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .post-row:last-child { border-bottom: none; }
+    .post-meta { font-size: 11.5px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+    .scan-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-right: 6px;
+    }
+    .badge.high { background: #fee2e2; color: #991b1b; }
+    .badge.medium { background: #fef3c7; color: #92400e; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .inline-form { display: flex; gap: 8px; align-items: center; }
+    .inline-form input { flex: 1; }
+    details.adv {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      padding: 12px 16px;
+    }
+    details.adv summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    details.adv summary::after { content: "展开 ▾"; font-size: 12px; color: var(--muted); font-weight: 400; }
+    details.adv[open] summary::after { content: "收起 ▴"; }
+    details.adv .adv-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- 一键场景预设 + 实时状态 -->
+    <section class="card">
+      <h2>一键模式切换</h2>
+      <div id="beianBanner" class="banner">正在读取页脚备案状态…</div>
+      <div class="preset-grid">
+        <button type="button" class="preset-btn" id="presetStrict">
+          <div class="preset-title">🛡️ 初审严防（全地区）</div>
+          <div class="preset-desc">全地区禁评、隐历史评论、隐赞赏、隐搜索</div>
+        </button>
+        <button type="button" class="preset-btn" id="presetNormal">
+          <div class="preset-title">✅ 日常境内合规（推荐）</div>
+          <div class="preset-desc">仅境内禁评、隐赞赏与隐藏文章，海外放行</div>
+        </button>
+        <button type="button" class="preset-btn" id="presetOff">
+          <div class="preset-title">⏸️ 全部放行</div>
+          <div class="preset-desc">暂停所有地区限制与隐藏规则</div>
+        </button>
+      </div>
+      <div class="status-strip">
+        <span>当前 IP：<strong id="curIp">-</strong></span>
+        <span>地区：<strong id="curRegion">-</strong></span>
+        <span>状态：<strong id="curRestrict">-</strong></span>
+        <span>离线大陆库：<strong id="cnRangeCount">-</strong></span>
+      </div>
+    </section>
+
+    <!-- 隐藏文章 / 分类 / 标签 + 一键扫描 -->
+    <section class="card">
+      <h2>对境内访客隐藏的内容</h2>
+      <p class="sub">选中的内容将从列表、归档、详情、SEO 与 Sitemap 全面隐藏（站长登录后台自动豁免）。</p>
+
+      <div class="btn-row" style="margin-top:0;margin-bottom:12px">
+        <button id="btnScanPosts" type="button">一键扫描敏感词文章</button>
+        <span id="scanSummary" class="muted"></span>
+      </div>
+      <div id="scanResults" style="margin-bottom:12px"></div>
+
+      <div class="muted" style="margin-bottom:4px">按分类隐藏</div>
+      <div id="catChips" class="chip-group"></div>
+
+      <div class="muted" style="margin:12px 0 4px">按标签隐藏</div>
+      <div id="tagChips" class="chip-group"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px">
+        <span class="muted">按文章隐藏（已选 <strong id="hiddenPostCount">0</strong> 篇）</span>
+        <input type="text" id="postFilterInput" placeholder="搜索标题…" style="max-width:220px;padding:5px 10px" />
+      </div>
+      <div id="postList" class="post-list"></div>
+
+      <div class="btn-row">
+        <button class="primary" id="btnSave" type="button">保存配置</button>
+        <span id="saveMsg" class="muted"></span>
+      </div>
+    </section>
+
+    <!-- 高级设置（默认折叠） -->
+    <details class="adv">
+      <summary>高级设置（细项开关 / 提示文案 / 白名单与 IP 测试）</summary>
+      <div class="adv-body">
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <div><div class="toggle-title">启用合规策略总开关</div></div>
+            <input type="checkbox" class="sw" id="cfgEnabled" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">全地区严查模式</div><div class="toggle-desc">开启后海外非豁免访客同样受限</div></div>
+            <input type="checkbox" class="sw" id="cfgStrictMode" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">境内禁用评论</div></div>
+            <input type="checkbox" class="sw" id="cfgDisableComments" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">同时隐藏历史评论列表</div></div>
+            <input type="checkbox" class="sw" id="cfgHideExistingComments" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">境内隐藏赞赏卡片</div></div>
+            <input type="checkbox" class="sw" id="cfgHideDonate" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">境内隐藏顶部搜索入口</div></div>
+            <input type="checkbox" class="sw" id="cfgDisableSearch" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">境内过滤 Sitemap 隐藏文章</div></div>
+            <input type="checkbox" class="sw" id="cfgFilterSitemap" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">已登录管理员自动豁免</div></div>
+            <input type="checkbox" class="sw" id="cfgExemptAdmin" />
+          </label>
+          <label class="toggle-row">
+            <div><div class="toggle-title">内网 / 局域网 IP 自动豁免</div></div>
+            <input type="checkbox" class="sw" id="cfgExemptLAN" />
+          </label>
+        </div>
+
+        <div class="field-grid">
+          <label class="fld">
+            <span>隐藏文章直接访问响应</span>
+            <select id="cfgHiddenAction">
+              <option value="404">返回 404（推荐）</option>
+              <option value="notice">返回 451 友好提示</option>
+            </select>
+          </label>
+          <label class="fld">
+            <span>禁评提示文案</span>
+            <input type="text" id="cfgCommentText" />
+          </label>
+        </div>
+        <div class="field-grid">
+          <label class="fld">
+            <span>隐藏文章提示文案（451 模式）</span>
+            <input type="text" id="cfgHiddenNotice" />
+          </label>
+          <label class="fld">
+            <span>自定义扫描词（每行一个）</span>
+            <textarea id="cfgCustomKeywords" placeholder="例如：&#10;VPS&#10;自建代理"></textarea>
+          </label>
+        </div>
+        <div class="field-grid">
+          <label class="fld">
+            <span>白名单 IP / CIDR（每行一个）</span>
+            <textarea id="cfgWhitelistIPs" placeholder="始终放行的 IP 或网段"></textarea>
+          </label>
+          <label class="fld">
+            <span>强制模拟境内 IP（每行一个，用于自测）</span>
+            <textarea id="cfgForceCNIPs" placeholder="填入测试设备公网 IP 预览境内视角"></textarea>
+          </label>
+        </div>
+
+        <div style="margin-top:14px">
+          <div style="font-size:13px;font-weight:500;margin-bottom:6px">任意 IP 归属测试</div>
+          <div class="inline-form">
+            <input type="text" id="testIpInput" placeholder="输入 IP，如 223.5.5.5 或 8.8.8.8" />
+            <button id="btnTestIp" type="button">测试</button>
+          </div>
+          <div id="testIpResult" class="muted" style="margin-top:6px"></div>
+        </div>
+
+        <div class="btn-row">
+          <button class="primary" id="btnSaveAdv" type="button">保存高级设置</button>
+        </div>
+      </div>
+    </details>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

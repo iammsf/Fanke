@@ -16,7 +16,17 @@ const loading = ref(true)
 const error = ref<any>(null)
 
 // ---- site ----
-const site = reactive({ title: '', subtitle: '', author: '', footer: '', copyright: '' })
+const site = reactive({
+  title: '',
+  subtitle: '',
+  author: '',
+  footer: '',
+  copyright: '',
+  icp_enabled: false,
+  icp_number: '',
+  psb_number: '',
+  psb_code: '',
+})
 // ---- comment_policy ----
 const commentMode = ref('moderate')
 // ---- home_sort ----
@@ -181,6 +191,10 @@ const load = async () => {
   site.author = s.site?.author || ''
   site.footer = s.site?.footer || ''
   site.copyright = s.site?.copyright || ''
+  site.icp_enabled = Boolean(s.site?.icp_enabled)
+  site.icp_number = s.site?.icp_number || ''
+  site.psb_number = s.site?.psb_number || ''
+  site.psb_code = s.site?.psb_code || ''
   const mode = s.comment_policy?.mode || 'moderate'
   commentMode.value = ['moderate', 'open', 'close'].includes(mode) ? mode : 'moderate'
   const hs = (s as any).home_sort
@@ -215,6 +229,10 @@ const saveSite = () =>
       author: site.author.trim(),
       footer: site.footer.trim(),
       copyright: site.copyright.trim(),
+      icp_enabled: Boolean(site.icp_enabled),
+      icp_number: site.icp_number.trim(),
+      psb_number: site.psb_number.trim(),
+      psb_code: site.psb_code.trim(),
     },
     '站点信息',
   )
@@ -304,6 +322,29 @@ useHead({ title: '设置 · fanke 后台' })
             <el-input v-model="site.copyright" :placeholder="`© ${new Date().getFullYear()} ${site.title || '网站标题'}`" />
             <div class="hint" style="font-size:12px;color:var(--muted);margin-top:4px">支持变量:$y = 当前年份,$admin = 管理员昵称;留空则显示默认</div>
           </el-form-item>
+          <el-form-item label="页脚备案信息（可选开关）">
+            <div style="display:flex;align-items:center;gap:10px">
+              <el-switch v-model="site.icp_enabled" />
+              <span class="hint" style="font-size:12px;color:var(--muted)">
+                开启后在全站页脚及首屏 SEO HTML 中挂载工信部 ICP / 公安联网备案链接；关闭则不渲染
+              </span>
+            </div>
+          </el-form-item>
+          <template v-if="site.icp_enabled">
+            <div class="ed-cols2">
+              <el-form-item label="ICP 备案号">
+                <el-input v-model="site.icp_number" placeholder="例如：京ICP备2026000000号-1" />
+                <div class="hint" style="font-size:12px;color:var(--muted);margin-top:4px">自动跳转至 https://beian.miit.gov.cn/</div>
+              </el-form-item>
+              <el-form-item label="公安联网备案号（可选）">
+                <el-input v-model="site.psb_number" placeholder="例如：京公网安备11010502000000号" />
+                <div class="hint" style="font-size:12px;color:var(--muted);margin-top:4px">自动提取数字跳转至公安备案查询页，留空不显示</div>
+              </el-form-item>
+            </div>
+            <el-form-item label="公安备案查询编号（可选覆盖）">
+              <el-input v-model="site.psb_code" placeholder="留空自动从上方公安备案号提取数字" />
+            </el-form-item>
+          </template>
         </el-form>
         <div style="margin-top: 12px">
           <el-button type="primary" :disabled="busy.site" @click="saveSite">保存站点信息</el-button>

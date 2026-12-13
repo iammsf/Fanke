@@ -5,16 +5,23 @@ import type { CommentItem } from '~/types'
 const props = defineProps<{ slug: string; allow: boolean }>()
 
 const api = usePublicApi()
+const { policy: icpPolicy } = useIcpPolicy()
 const items = ref<CommentItem[]>([])
 const loading = ref(true)
 const error = ref<any>(null)
-// 评论开关以后端响应为准(全局策略 × 文章开关)
+// 评论开关以后端响应为准(全局策略 × 文章开关 × 备案地区策略)
 const allowForm = ref(false)
+const commentsHidden = ref(false)
+const disabledNotice = ref('')
 
 // 表单状态
 const form = reactive({ author_name: '', author_email: '', content: '', website: '' })
 const status = ref('')
 const submitting = ref(false)
+
+const effectiveHidden = computed(() => commentsHidden.value || Boolean(icpPolicy.value?.hide_existing_comments))
+const effectiveAllowForm = computed(() => allowForm.value && !icpPolicy.value?.disable_comments)
+const effectiveNotice = computed(() => disabledNotice.value || (icpPolicy.value?.disable_comments ? icpPolicy.value.comment_disabled_text || '' : ''))
 
 const load = async () => {
   loading.value = true
@@ -25,10 +32,12 @@ const load = async () => {
     loading.value = false
     return
   }
-  const res = await api.comments(props.slug)
+  const res = (await api.comments(props.slug)) as any
   if (res) {
-    items.value = res.items
+    items.value = Array.isArray(res.items) ? res.items : []
     allowForm.value = res.allow_comments !== false
+    commentsHidden.value = Boolean(res.comments_hidden)
+    disabledNotice.value = String(res.comment_disabled_text || '')
   } else {
     error.value = new Error('评论加载失败')
   }
@@ -75,13 +84,13 @@ const submit = async () => {
 </script>
 
 <template>
-  <section id="comments" class="comments card">
+  <section v-if="!effectiveHidden" id="comments" class="comments card">
     <h3>评论({{ items.length }})</h3>
     <el-skeleton v-if="loading" :rows="6" animated />
     <ErrorBox v-else-if="error" :error="error" retry @retry="load" />
     <template v-else>
-      <p v-if="!items.length" class="muted">还没有评论,来坐沙发。</p>
-      <ul class="clist">
+      <p v-if="!items.length && effectiveAllowForm" class="muted">还没有评论,来坐沙发。</p>
+      <ul v-if="items.length" class="clist">
         <li v-for="c in items" :key="c.id" class="citem">
           <div class="cmeta muted"><strong>{{ c.author_name }}</strong> · {{ fmtDate(c.created_at) }}</div>
           <div class="ctext prose" v-html="c.content" />
@@ -89,7 +98,7 @@ const submit = async () => {
       </ul>
     </template>
 
-    <form v-if="allowForm" class="cform" autocomplete="off" @submit.prevent="submit">
+    <form v-if="effectiveAllowForm" class="cform" autocomplete="off" @submit.prevent="submit">
       <input v-model="form.website" type="text" name="website" class="hp" tabindex="-1" aria-hidden="true" />
       <div class="row">
         <el-input v-model="form.author_name" placeholder="昵称 *" maxlength="60" required />
@@ -108,6 +117,7 @@ const submit = async () => {
         <el-button type="primary" native-type="submit" :disabled="submitting">发表评论</el-button>
       </div>
     </form>
+    <p v-else-if="!loading && effectiveNotice" class="cnotice muted">{{ effectiveNotice }}</p>
   </section>
 </template>
 
@@ -140,6 +150,10 @@ const submit = async () => {
 .cform .hp {
   position: absolute;
   left: -9999px;
+}
+.cnotice {
+  margin: 14px 0 0;
+  font-size: 13px;
 }
 .row {
   display: flex;

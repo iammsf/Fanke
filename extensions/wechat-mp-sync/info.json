@@ -1,0 +1,21 @@
+{
+  "name": "微信公众号同步",
+  "slug": "wechat-mp-sync",
+  "author": "電腦玩家Stan",
+  "version": "1.0",
+  "date": "2026.12.12",
+  "description": "一键排版并同步博客文章到公众号草稿箱，自动转存正文图片。",
+  "url": "https://boke.masi.fan",
+  "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
+  "favico": "favico.svg",
+  "request": [
+    "store.ensure_table",
+    "notify.send",
+    "addEditorPanel",
+    "addSettingsItems",
+    "wechat_mp.manage",
+    "wechat_mp.sync",
+    "afterPostCreated",
+    "afterPostUpdated"
+  ]
+}

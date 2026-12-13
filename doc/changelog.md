@@ -4,6 +4,25 @@
 
 ---
 
+## 2026.12.13
+
+### 站点设置与前台
+
+- **新增页脚备案信息可选开关**（`frontend-nuxt/pages/admin/settings.vue`、`frontend-nuxt/components/AppFooter.vue`、`backend/internal/app/handlers_seo_html.go`）：
+  - 在「站点信息 (`site`)」新增 `icp_enabled` 开关及 `icp_number`、`psb_number`、`psb_code` 可选字段；关闭时完全不渲染；
+  - 开启后在全站页脚及原生 Go 首屏 SEO HTML (`ServeSEOHome` / `ServeSEOArchives`) 同步输出工信部 ICP 备案链接（`https://beian.miit.gov.cn/`）与可选公安联网备案链接（自动提取数字拼入 `https://beian.mps.gov.cn/#/query/webSearch?code=...`）。
+
+### 插件
+
+- **新增「备案域名合规优化」插件**（`extensions/icp-compliance/` + `backend/internal/app/hooks_icp.go` + `cn_ip_data.go`）：
+  - 内置 APNIC 聚合后的 4,744 段离线中国大陆 IPv4 区间，零外部 API 依赖、微秒级二分判定；
+  - 新增 `icp.policy`（公开，240 次/分）与 `icp.manage`（管理员，60 次/分）Hook，并订阅 `beforeCommentCreate` 生命周期事件；
+  - 支持对境内访客自动禁用评论（后端拦截 + 前台隐藏，可选同时隐藏历史评论）、隐藏 `post-interact` 赞赏卡片、隐藏顶部搜索入口，以及按文章 / 分类 / 标签全链路隐藏内容（覆盖文章列表、详情 404/451、相邻篇导航、首屏 SEO HTML 与 `sitemap.xml`）；
+  - 提供备案审核一键严查模式、已登录管理员/内网/白名单豁免、强制模拟境内 IP 测试、任意 IP 归属测试器与已发布文章敏感词合规风险扫描器。
+- **审查并统一全部既有插件 `info.json` 描述与作者字段**：统一 14 个第一方插件的 `author` 为 `電腦玩家Stan`，修正标点/缩进/换行，并优化 `social-card`、`image-focus`、`image-viewer`、`post-interact`、`wechat-mp-sync` 等插件的功能描述。
+
+---
+
 ## 2026.12.12
 
 ### 插件
@@ -13,6 +32,11 @@
   - 内置 9 套配色方案（`auto` 自适应、`enlighter`、`beyond`、`github-light`、`github-dark`、`dracula`、`monokai`、`one-dark`、`tokyo-night`），支持行号、重点行高亮（`highlight="2,5-7"`）、标题/文件名、自动换行、纯文本视图与一键复制；
   - 在富文本编辑器与 Vue 可视化搭建器中均内置 **自动检测代码语言** 与 **按语言规则格式化代码** 能力。
 - **修复 `social-card` 编辑器节点**（`extensions/social-card/editor.ts`）：根节点添加 `contenteditable="false"`，`apply()` 写回属性后实时重建卡片内部视觉 DOM。
+- **新增「微信公众号同步」插件**（`extensions/wechat-mp-sync/` + `backend/internal/app/hooks_wechat_mp.go`）：
+  - 面向个人订阅号与服务号，支持通过官方 `draft/add` / `draft/update` 接口将博客文章一键推送至公众号草稿箱（并在首次发布公开文章时可选自动异步推送）；
+  - 内置 Fanke → 微信内联排版转换器（青墨简约 / 暖纸书卷 / 极客深蓝 3 套主题），自动降级 `<fanke-code>`、`<fanke-img>`、`<fanke-social-card>` 并将外部链接汇总为文末「参考链接」脚注；
+  - 自动将本地 `/uploads/` 或外链封面与正文图转存微信素材库（自动把 WebP 转码为 JPEG 并按 URL 哈希缓存，避免重复上传）；
+  - 支持编辑器侧边栏实时预览与一键同步，同时支持配置微信 API 反代地址或 HTTP/SOCKS5 代理以解决家宽动态 IP 白名单限制（`AppSecret` 与代理凭据以 AES-256-GCM 加密存储）。
 
 ### 编辑器与后端
 

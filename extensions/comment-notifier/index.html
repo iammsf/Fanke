@@ -173,78 +173,85 @@
 </head>
 <body>
   <h1>评论通知与反垃圾</h1>
-  <p class="subtitle">在评论入库前拦截垃圾内容，并在新评论或回复产生时通过多种渠道即时提醒。</p>
+  <p class="subtitle">拦截垃圾评论并多渠道即时提醒，不用的渠道保持折叠留空即可。</p>
 
   <div class="init-banner" id="initBanner">
-    当前处于初始化阶段，请先完成插件安装初始化后再保存配置或测试通知渠道。
+    请先完成插件初始化后再保存配置或测试通知。
   </div>
 
   <div class="card">
     <h2>反垃圾过滤</h2>
-    <p class="card-desc">支持关键词匹配、外链数量上限与访客冷却窗口，命中规则可选择直接拒绝或转入待审核。</p>
-    <div class="check-row">
-      <label class="check-label"><input type="checkbox" id="spamEnabled" /> 启用评论反垃圾过滤</label>
+    <div class="check-row" style="align-items:center">
+      <label class="check-label"><input type="checkbox" id="spamEnabled" /> 启用反垃圾过滤</label>
+      <span style="color:var(--text-muted);font-size:12.5px">一键档位：</span>
+      <button type="button" class="sm" onclick="document.getElementById('spamEnabled').checked=true;document.getElementById('spamAction').value='pending';document.getElementById('maxLinks').value='5';document.getElementById('cooldownSeconds').value='15'">宽松</button>
+      <button type="button" class="sm" onclick="document.getElementById('spamEnabled').checked=true;document.getElementById('spamAction').value='pending';document.getElementById('maxLinks').value='2';document.getElementById('cooldownSeconds').value='30'">标准（推荐）</button>
+      <button type="button" class="sm" onclick="document.getElementById('spamEnabled').checked=true;document.getElementById('spamAction').value='reject';document.getElementById('maxLinks').value='0';document.getElementById('cooldownSeconds').value='60'">严格</button>
     </div>
-    <div class="grid-2">
-      <div class="field">
-        <label for="spamAction">命中规则后的处理方式</label>
-        <select id="spamAction">
-          <option value="pending">转入待审核（pending）</option>
-          <option value="reject">直接拦截拒绝（reject）</option>
-        </select>
+    <details style="margin-top:6px">
+      <summary style="cursor:pointer;font-size:13px;color:var(--text-muted);user-select:none">展开细项（命中动作 / 外链上限 / 冷却秒数 / 拦截词）</summary>
+      <div style="margin-top:12px">
+        <div class="grid-2">
+          <div class="field">
+            <label for="spamAction">命中处理</label>
+            <select id="spamAction">
+              <option value="pending">转入待审核</option>
+              <option value="reject">直接拒绝</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="maxLinks">单条最大外链数</label>
+            <input type="number" id="maxLinks" min="0" max="50" value="2" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="cooldownSeconds">发言冷却（秒）</label>
+            <input type="number" id="cooldownSeconds" min="0" max="86400" value="30" />
+          </div>
+          <div class="field">
+            <label for="blockedKeywords">拦截关键词（每行或逗号分隔）</label>
+            <textarea id="blockedKeywords" placeholder="例如：博彩&#10;代开发票"></textarea>
+          </div>
+        </div>
       </div>
-      <div class="field">
-        <label for="maxLinks">单条评论最大外链数</label>
-        <input type="number" id="maxLinks" min="0" max="50" value="2" />
-      </div>
-    </div>
-    <div class="grid-2">
-      <div class="field">
-        <label for="cooldownSeconds">发言冷却时间（秒）</label>
-        <input type="number" id="cooldownSeconds" min="0" max="86400" value="30" />
-      </div>
-      <div class="field">
-        <label for="blockedKeywords">拦截关键词（每行或逗号分隔）</label>
-        <textarea id="blockedKeywords" placeholder="例如：博彩&#10;代开发票&#10;spam.example"></textarea>
-      </div>
-    </div>
+    </details>
   </div>
 
   <div class="card">
-    <h2>通知策略与渠道</h2>
-    <p class="card-desc">留空的渠道不会触发发送；可单独测试某个渠道或一键测试全部已配置渠道。</p>
+    <h2>通知渠道</h2>
     <div class="check-row">
       <label class="check-label"><input type="checkbox" id="notifyEnabled" /> 启用新评论通知</label>
-      <label class="check-label"><input type="checkbox" id="notifyOnPending" /> 待审核评论也发送通知</label>
-      <label class="check-label"><input type="checkbox" id="replyNotify" /> 访客收到回复时发送邮件通知</label>
+      <label class="check-label"><input type="checkbox" id="notifyOnPending" /> 待审评论也通知</label>
+      <label class="check-label"><input type="checkbox" id="replyNotify" /> 回复时邮件提醒访客</label>
     </div>
 
-    <div class="channel-box">
-      <div class="channel-head">
+    <details class="channel-box">
+      <summary class="channel-head" style="cursor:pointer;list-style:none;margin-bottom:0">
         <strong>自定义 Webhook</strong>
-        <button type="button" class="sm test-btn" data-channel="webhook">测试 Webhook</button>
-      </div>
-      <div class="field">
+        <button type="button" class="sm test-btn" data-channel="webhook">测试</button>
+      </summary>
+      <div class="field" style="margin-top:10px">
         <input type="text" id="webhookUrl" placeholder="https://example.com/webhook" />
       </div>
-    </div>
+    </details>
 
-    <div class="channel-box">
-      <div class="channel-head">
+    <details class="channel-box">
+      <summary class="channel-head" style="cursor:pointer;list-style:none;margin-bottom:0">
         <strong>飞书机器人</strong>
-        <button type="button" class="sm test-btn" data-channel="feishu">测试飞书</button>
-      </div>
-      <div class="field">
+        <button type="button" class="sm test-btn" data-channel="feishu">测试</button>
+      </summary>
+      <div class="field" style="margin-top:10px">
         <input type="text" id="feishuWebhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
       </div>
-    </div>
+    </details>
 
-    <div class="channel-box">
-      <div class="channel-head">
+    <details class="channel-box">
+      <summary class="channel-head" style="cursor:pointer;list-style:none;margin-bottom:0">
         <strong>Telegram Bot</strong>
-        <button type="button" class="sm test-btn" data-channel="telegram">测试 Telegram</button>
-      </div>
-      <div class="grid-2">
+        <button type="button" class="sm test-btn" data-channel="telegram">测试</button>
+      </summary>
+      <div class="grid-2" style="margin-top:10px">
         <div class="field">
           <label for="telegramBotToken">Bot Token</label>
           <input type="password" id="telegramBotToken" placeholder="123456:ABC-DEF..." autocomplete="off" />
@@ -254,24 +261,24 @@
           <input type="text" id="telegramChatId" placeholder="-1001234567890" />
         </div>
       </div>
-    </div>
+    </details>
 
-    <div class="channel-box">
-      <div class="channel-head">
+    <details class="channel-box">
+      <summary class="channel-head" style="cursor:pointer;list-style:none;margin-bottom:0">
         <strong>Bark（iOS 推送）</strong>
-        <button type="button" class="sm test-btn" data-channel="bark">测试 Bark</button>
-      </div>
-      <div class="field">
+        <button type="button" class="sm test-btn" data-channel="bark">测试</button>
+      </summary>
+      <div class="field" style="margin-top:10px">
         <input type="text" id="barkUrl" placeholder="https://api.day.app/your_key" />
       </div>
-    </div>
+    </details>
 
-    <div class="channel-box">
-      <div class="channel-head">
-        <strong>SMTP 邮件（管理员通知 &amp; 访客回复提醒）</strong>
-        <button type="button" class="sm test-btn" data-channel="smtp">测试 SMTP</button>
-      </div>
-      <div class="grid-2">
+    <details class="channel-box">
+      <summary class="channel-head" style="cursor:pointer;list-style:none;margin-bottom:0">
+        <strong>SMTP 邮件</strong>
+        <button type="button" class="sm test-btn" data-channel="smtp">测试</button>
+      </summary>
+      <div class="grid-2" style="margin-top:10px">
         <div class="field">
           <label for="smtpHost">SMTP 服务器</label>
           <input type="text" id="smtpHost" placeholder="smtp.qq.com" />
@@ -297,7 +304,7 @@
           <input type="text" id="smtpTo" placeholder="admin@example.com" />
         </div>
       </div>
-    </div>
+    </details>
 
     <div class="toolbar">
       <button type="button" class="primary" id="saveBtn">保存配置</button>

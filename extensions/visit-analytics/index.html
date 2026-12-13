@@ -287,47 +287,51 @@
     </div>
   </div>
 
-  <div class="card">
-    <h2>数据留存与清理</h2>
-    <div class="cfg-row" style="margin-bottom: 12px">
-      <span class="muted" id="retentionStats">统计加载中…</span>
-    </div>
-    <div class="cfg-row">
-      <label>留存天数（0=永久）：<input type="number" id="retentionInput" min="0" max="3650" value="90" /></label>
-      <button type="button" class="sec" id="purgeExpiredBtn">立即清理过期记录</button>
-      <button type="button" class="danger" id="resetAllBtn">清空全部统计</button>
-      <span class="muted" id="manageMsg"></span>
-    </div>
-  </div>
+  <details class="card" style="cursor:default">
+    <summary style="cursor:pointer;font-weight:600;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center">
+      <span>高级设置（过滤规则 / 数据留存与清理）</span>
+      <span class="muted" style="font-size:12.5px;font-weight:400">点击展开 / 收起</span>
+    </summary>
+    <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+      <h2 style="margin-top:0">过滤与采集设置</h2>
+      <div class="cfg-row">
+        <label>去重窗口（分钟）：<input type="number" id="dedupInput" min="1" max="1440" value="30" /></label>
+        <label><input type="checkbox" id="filterBotsChk" checked /> 剔除爬虫</label>
+        <label><input type="checkbox" id="ignoreAdminChk" /> 忽略管理员</label>
+      </div>
+      <div class="cfg-grid">
+        <div class="cfg-field">
+          <span>排除 IP / CIDR</span>
+          <textarea id="excludedIpsInput" rows="3" placeholder="192.168.0.0/16&#10;127.0.0.1"></textarea>
+        </div>
+        <div class="cfg-field">
+          <span>排除域名</span>
+          <textarea id="excludedDomainsInput" rows="3" placeholder="*.local&#10;preview.example.com"></textarea>
+        </div>
+        <div class="cfg-field">
+          <span>排除路径前缀</span>
+          <textarea id="excludedPathsInput" rows="3" placeholder="/setup&#10;/preview"></textarea>
+        </div>
+      </div>
+      <div class="cfg-row">
+        <button type="button" class="primary" id="saveCfgBtn">保存设置</button>
+        <button type="button" id="addCurrentIpBtn" class="sec hidden">排除当前 IP</button>
+        <span class="muted" id="currentIpText"></span>
+        <span class="muted" id="cfgMsg"></span>
+      </div>
 
-  <div class="card">
-    <h2>过滤与采集设置</h2>
-    <div class="cfg-row">
-      <label>去重窗口（分钟）：<input type="number" id="dedupInput" min="1" max="1440" value="30" /></label>
-      <label><input type="checkbox" id="filterBotsChk" checked /> 剔除爬虫访问</label>
-      <label><input type="checkbox" id="ignoreAdminChk" /> 忽略管理员自身访问</label>
-    </div>
-    <div class="cfg-grid">
-      <div class="cfg-field">
-        <span>排除 IP / CIDR（每行或逗号分隔）</span>
-        <textarea id="excludedIpsInput" rows="3" placeholder="192.168.0.0/16&#10;127.0.0.1"></textarea>
+      <h2 style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">数据留存与清理</h2>
+      <div class="cfg-row" style="margin-bottom: 10px">
+        <span class="muted" id="retentionStats">统计加载中…</span>
       </div>
-      <div class="cfg-field">
-        <span>排除域名（支持 *.domain）</span>
-        <textarea id="excludedDomainsInput" rows="3" placeholder="*.local&#10;preview.example.com"></textarea>
-      </div>
-      <div class="cfg-field">
-        <span>排除路径前缀</span>
-        <textarea id="excludedPathsInput" rows="3" placeholder="/setup&#10;/preview"></textarea>
+      <div class="cfg-row">
+        <label>留存天数（0=永久）：<input type="number" id="retentionInput" min="0" max="3650" value="90" /></label>
+        <button type="button" class="sec" id="purgeExpiredBtn">清理过期记录</button>
+        <button type="button" class="danger" id="resetAllBtn">清空全部统计</button>
+        <span class="muted" id="manageMsg"></span>
       </div>
     </div>
-    <div class="cfg-row">
-      <button type="button" class="primary" id="saveCfgBtn">保存设置</button>
-      <button type="button" id="addCurrentIpBtn" class="sec hidden">排除当前 IP</button>
-      <span class="muted" id="currentIpText"></span>
-      <span class="muted" id="cfgMsg"></span>
-    </div>
-  </div>
+  </details>
 
   <script src="app.js"></script>
 </body>

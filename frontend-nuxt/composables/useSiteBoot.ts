@@ -74,6 +74,9 @@ export function useSiteBoot(injectPlugins = false) {
     if (isEnabled('seo-optimizer')) {
       void syncWebmasterMeta(apiBase)
     }
+    if (isEnabled('icp-compliance')) {
+      void useIcpPolicy().load()
+    }
     // 站点主题:只作用于文章页;后台主题在 admin 布局里单独注入
     await apply('site', s?.theme_site || s?.theme?.name || '')
     if (disposed) return

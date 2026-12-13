@@ -67,9 +67,51 @@ func (a *App) loadIndexHTML() (string, error) {
 }
 
 type seoSiteMeta struct {
-	Title    string `json:"title"`
-	Subtitle string `json:"subtitle"`
-	Author   string `json:"author"`
+	Title      string `json:"title"`
+	Subtitle   string `json:"subtitle"`
+	Author     string `json:"author"`
+	ICPEnabled bool   `json:"icp_enabled"`
+	ICPNumber  string `json:"icp_number"`
+	PSBNumber  string `json:"psb_number"`
+	PSBCode    string `json:"psb_code"`
+}
+
+func buildSEOFooter(site seoSiteMeta) string {
+	if !site.ICPEnabled {
+		return ""
+	}
+	icp := strings.TrimSpace(site.ICPNumber)
+	psb := strings.TrimSpace(site.PSBNumber)
+	if icp == "" && psb == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`<footer style="margin-top:24px;font-size:13px;color:#666">`)
+	if icp != "" {
+		fmt.Fprintf(&b, `<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">%s</a>`, html.EscapeString(icp))
+	}
+	if psb != "" {
+		if icp != "" {
+			b.WriteString(` · `)
+		}
+		code := strings.TrimSpace(site.PSBCode)
+		if code == "" {
+			var digits strings.Builder
+			for _, r := range psb {
+				if r >= '0' && r <= '9' {
+					digits.WriteRune(r)
+				}
+			}
+			code = digits.String()
+		}
+		psbURL := "https://beian.mps.gov.cn/"
+		if code != "" {
+			psbURL = "https://beian.mps.gov.cn/#/query/webSearch?code=" + url.QueryEscape(code)
+		}
+		fmt.Fprintf(&b, `<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>`, html.EscapeString(psbURL), html.EscapeString(psb))
+	}
+	b.WriteString(`</footer>`)
+	return b.String()
 }
 
 func (a *App) loadSiteMeta(ctx context.Context) seoSiteMeta {
@@ -201,12 +243,13 @@ func (a *App) ServeSEOHome(w http.ResponseWriter, r *http.Request) {
 		canonical = base + "/"
 	}
 
+	pol := a.evalICPPolicy(r)
 	items, _, _ := a.DB.ListPosts(r.Context(), repo.PostQuery{
 		Status:       "published",
 		PublicOnly:   true,
 		ExcludePages: true,
 		Page:         1,
-		Per:          30,
+		Per:          50,
 		SortField:    "date",
 	})
 
@@ -218,7 +261,11 @@ func (a *App) ServeSEOHome(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(items) > 0 {
 		body.WriteString(`<section><ul>`)
-		for _, p := range items {
+		for i := range items {
+			p := items[i]
+			if pol.IsPostHidden(&p) {
+				continue
+			}
 			href := "/posts/" + url.PathEscape(p.Slug)
 			fmt.Fprintf(&body, `<li><article><h2><a href="%s">%s</a></h2>`, html.EscapeString(href), html.EscapeString(p.Title))
 			if strings.TrimSpace(p.Summary) != "" && !p.HasPassword {
@@ -228,7 +275,9 @@ func (a *App) ServeSEOHome(w http.ResponseWriter, r *http.Request) {
 		}
 		body.WriteString(`</ul></section>`)
 	}
-	body.WriteString(`<nav><a href="/archives">文章归档</a></nav></main>`)
+	body.WriteString(`<nav><a href="/archives">文章归档</a></nav>`)
+	body.WriteString(buildSEOFooter(site))
+	body.WriteString(`</main>`)
 
 	var ld map[string]any
 	if canonical != "" {
@@ -264,6 +313,7 @@ func (a *App) ServeSEOArchives(w http.ResponseWriter, r *http.Request) {
 		canonical = base + "/archives"
 	}
 
+	pol := a.evalICPPolicy(r)
 	items, _, _ := a.DB.ListPosts(r.Context(), repo.PostQuery{
 		Status:       "published",
 		PublicOnly:   true,
@@ -276,7 +326,11 @@ func (a *App) ServeSEOArchives(w http.ResponseWriter, r *http.Request) {
 	var body strings.Builder
 	body.WriteString(`<main class="seo-ssr" style="max-width:960px;margin:0 auto;padding:24px">`)
 	fmt.Fprintf(&body, `<h1>%s · 归档</h1><ul>`, html.EscapeString(site.Title))
-	for _, p := range items {
+	for i := range items {
+		p := items[i]
+		if pol.IsPostHidden(&p) {
+			continue
+		}
 		href := "/posts/" + url.PathEscape(p.Slug)
 		dateStr := p.CreatedAt.Format("2006-01-02")
 		if p.PublishedAt != nil {
@@ -285,7 +339,9 @@ func (a *App) ServeSEOArchives(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&body, `<li><time>%s</time> <a href="%s">%s</a></li>`,
 			html.EscapeString(dateStr), html.EscapeString(href), html.EscapeString(p.Title))
 	}
-	body.WriteString(`</ul></main>`)
+	body.WriteString(`</ul>`)
+	body.WriteString(buildSEOFooter(site))
+	body.WriteString(`</main>`)
 
 	headExtra := buildSEOHead(pageTitle, desc, canonical, "website", "", nil)
 	writeSEOHTML(w, http.StatusOK, injectSEOIntoIndex(idx, pageTitle, headExtra, body.String()))
@@ -306,6 +362,11 @@ func (a *App) ServeSEOPost(w http.ResponseWriter, r *http.Request) {
 	p, err := a.DB.PostBySlug(r.Context(), slug, false, false)
 	if errors.Is(err, repo.ErrNotFound) || err != nil || !p.IsPublic || p.Status != "published" {
 		// 对不存在或未公开的文章返回真实 404 状态码，避免 Soft-404 污染索引
+		writeSEOHTML(w, http.StatusNotFound, idx)
+		return
+	}
+	pol := a.evalICPPolicy(r)
+	if pol.IsPostHidden(p) {
 		writeSEOHTML(w, http.StatusNotFound, idx)
 		return
 	}

@@ -8,7 +8,10 @@ const props = defineProps<{
 }>()
 
 const { active, fetchState, toggleReaction } = usePostInteract()
+const { policy: icpPolicy } = useIcpPolicy()
 const { push } = useToast()
+
+const showTip = computed(() => Boolean(state.value?.config?.tip_enabled) && validQRCodes.value.length > 0 && !icpPolicy.value?.hide_donate)
 
 const state = ref<InteractState | null>(null)
 const busyType = ref('')
@@ -104,7 +107,7 @@ const onReact = async (type: string) => {
     </div>
 
     <!-- 读者表态与赞赏触发 -->
-    <div v-if="state.config?.reactions_enabled || (state.config?.tip_enabled && validQRCodes.length)" class="pi-actions-bar">
+    <div v-if="state.config?.reactions_enabled || showTip" class="pi-actions-bar">
       <div v-if="state.config?.reactions_enabled" class="pi-react-bar">
         <button
           v-for="item in reactionItems"
@@ -122,7 +125,7 @@ const onReact = async (type: string) => {
       </div>
 
       <button
-        v-if="state.config?.tip_enabled && validQRCodes.length"
+        v-if="showTip"
         type="button"
         class="pi-tip-trigger"
         :class="{ 'is-open': tipOpen }"
@@ -133,7 +136,7 @@ const onReact = async (type: string) => {
     </div>
 
     <!-- 赞赏二维码展开区 -->
-    <div v-if="tipOpen && state.config?.tip_enabled && validQRCodes.length" class="pi-tip-card">
+    <div v-if="tipOpen && showTip" class="pi-tip-card">
       <div class="pi-tip-title">{{ state.config.tip_title || '喜欢这篇文章？请作者喝杯咖啡' }}</div>
       <p v-if="state.config.tip_description" class="pi-tip-desc">{{ state.config.tip_description }}</p>
       <div v-if="validQRCodes.length > 1" class="pi-tip-tabs">

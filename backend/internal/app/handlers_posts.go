@@ -182,10 +182,57 @@ func parsePostQuery(r *http.Request, status string) repo.PostQuery {
 }
 
 func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.PostQuery, cacheable bool) {
-	items, total, err := a.DB.ListPosts(r.Context(), q)
-	if err != nil {
-		a.failInternal(w, r, "list posts", err)
-		return
+	var pol icpEffectivePolicy
+	if q.PublicOnly {
+		pol = a.evalICPPolicy(r)
+		if pol.Active {
+			cacheable = false
+		}
+	}
+	var (
+		items []repo.Post
+		total int
+		err   error
+	)
+	if q.PublicOnly && pol.HasHiddenRules() {
+		origPage, origPer := q.Page, q.Per
+		if origPage <= 0 {
+			origPage = 1
+		}
+		if origPer <= 0 {
+			origPer = 10
+		}
+		allQ := q
+		allQ.Page = 1
+		allQ.Per = 500
+		rawItems, _, qErr := a.DB.ListPosts(r.Context(), allQ)
+		if qErr != nil {
+			a.failInternal(w, r, "list posts", qErr)
+			return
+		}
+		filtered := make([]repo.Post, 0, len(rawItems))
+		for i := range rawItems {
+			if pol.IsPostHidden(&rawItems[i]) {
+				continue
+			}
+			filtered = append(filtered, rawItems[i])
+		}
+		total = len(filtered)
+		start := (origPage - 1) * origPer
+		if start > total {
+			start = total
+		}
+		end := start + origPer
+		if end > total {
+			end = total
+		}
+		items = filtered[start:end]
+	} else {
+		items, total, err = a.DB.ListPosts(r.Context(), q)
+		if err != nil {
+			a.failInternal(w, r, "list posts", err)
+			return
+		}
 	}
 	for i := range items {
 		items[i].ContentMD = ""
@@ -269,6 +316,18 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusNotFound, "post not found")
 		return
 	}
+	pol := a.evalICPPolicy(r)
+	if !previewValid && pol.IsPostHidden(p) {
+		if pol.HiddenPostAction == "notice" {
+			writeJSON(w, http.StatusUnavailableForLegalReasons, map[string]any{
+				"error": pol.HiddenNoticeText,
+				"code":  "icp_hidden",
+			})
+			return
+		}
+		a.fail(w, http.StatusNotFound, "post not found")
+		return
+	}
 	canReadAuthor := currentUser(r).ID != 0 && canEditPost(currentUser(r), p.AuthorID)
 	unlocked := !p.HasPassword || canReadAuthor || previewValid || a.hasValidUnlockToken(r, p.ID)
 	if p.HasPassword && !unlocked {
@@ -298,9 +357,18 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				log.Printf("adjacent posts lookup failed: %v", err)
 			} else {
-				out["prev"] = prev
-				out["next"] = next
+				hiddenSlugs := a.hiddenSlugSet(r.Context(), pol)
+				if prev != nil && !hiddenSlugs[prev.Slug] {
+					out["prev"] = prev
+				}
+				if next != nil && !hiddenSlugs[next.Slug] {
+					out["next"] = next
+				}
 			}
+		}
+		if pol.Active {
+			writeJSON(w, http.StatusOK, out)
+			return
 		}
 		writeJSONCached(w, r, http.StatusOK, out)
 		return

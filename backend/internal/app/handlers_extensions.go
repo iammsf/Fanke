@@ -456,6 +456,7 @@ func (a *App) MarkExtensionInitialized(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.publicCache.clear()
+	invalidateICPCache()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -763,7 +764,7 @@ func (a *App) invokeExtensionHook(w http.ResponseWriter, r *http.Request, isPubl
 			payload = b
 		}
 	}
-	if isPublic || hookName == "analytics.manage" {
+	if isPublic || hookName == "analytics.manage" || hookName == "icp.manage" {
 		payload = a.injectAnalyticsHookContext(r, payload)
 	}
 	out, err := a.InvokeHook(r.Context(), e, hookName, payload, isPublic)

@@ -116,7 +116,15 @@ func (a *App) SitemapXML(w http.ResponseWriter, r *http.Request) {
 	set := urlset{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
 	set.URLs = append(set.URLs, sitemapURL{Loc: base + "/"})
 	set.URLs = append(set.URLs, sitemapURL{Loc: base + "/archives"})
+	pol := a.evalICPPolicy(r)
+	var hiddenSlugs map[string]bool
+	if pol.FilterSitemap && pol.HasHiddenRules() {
+		hiddenSlugs = a.hiddenSlugSet(r.Context(), pol)
+	}
 	for _, e := range entries {
+		if hiddenSlugs[e.Slug] {
+			continue
+		}
 		encodedSlug := url.PathEscape(e.Slug)
 		path := "/posts/" + encodedSlug
 		if e.Type == "page" {

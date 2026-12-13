@@ -4,6 +4,7 @@
 import { Menu, Close } from '@element-plus/icons-vue'
 
 const { site, settings } = useSettings()
+const { policy: icpPolicy } = useIcpPolicy()
 const nav = computed(() =>
   (
     settings.value?.nav ?? [
@@ -15,7 +16,7 @@ const nav = computed(() =>
     ]
   )
     .map((n) => ({ ...n, href: safeHref(n.href, true) }))
-    .filter((n) => !!n.href),
+    .filter((n) => !!n.href && !(icpPolicy.value?.disable_search && n.href === '/search')),
 )
 const isExternalHref = (href: string) => /^https?:\/\//i.test(href)
 

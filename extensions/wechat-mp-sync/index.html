@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>微信公众号同步</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --line: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #07c160;
+    --accent-hover: #06ad56;
+    --danger: #dc2626;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  body.panel-mode { padding: 12px; background: #fff; }
+  .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .sub { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  label { font-size: 13px; font-weight: 600; color: #374151; }
+  input[type="text"], input[type="password"], input[type="url"], select {
+    width: 100%;
+    padding: 8px 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 13px;
+    background: #fff;
+    color: var(--text);
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(7, 193, 96, 0.12); }
+  .hint { font-size: 12px; color: var(--muted); }
+  .checks { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 4px; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+  .btn {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .btn:hover:not(:disabled) { border-color: #cbd5e1; background: #f9fafb; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge.ok { background: #ecfdf5; color: #047857; }
+  .badge.err { background: #fef2f2; color: #b91c1c; }
+  .badge.idle { background: #f3f4f6; color: #4b5563; }
+  .post-list { display: flex; flex-direction: column; gap: 10px; }
+  .post-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fafafa;
+  }
+  .post-meta { min-width: 0; flex: 1; }
+  .post-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .post-sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .preview-box {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    background: #fff;
+    max-height: 62vh;
+    overflow-y: auto;
+  }
+  .stat-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 8px 0 12px;
+  }
+  .warn-box {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: 12px;
+  }
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #fff;
+    background: #111827;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+    max-width: 420px;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+  .toast.ok { background: #059669; }
+  .toast.error { background: #dc2626; }
+  .hidden { display: none !important; }
+  details.adv {
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 14px;
+    background: #fafafa;
+  }
+  details.adv summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+  }
+  details.adv summary::after { content: "展开 ▾"; font-weight: 400; color: var(--muted); }
+  details.adv[open] summary::after { content: "收起 ▴"; }
+  details.adv .adv-body { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div id="settingsView" class="wrap hidden">
+  <div class="card">
+    <h2>微信公众号配置</h2>
+    <p class="sub">填好 AppID / AppSecret 并配置 IP 白名单即可推送草稿箱，敏感凭据加密存储。</p>
+    <div class="grid">
+      <div class="field">
+        <label for="appId">AppID</label>
+        <input id="appId" type="text" placeholder="wx1234567890abcdef" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="appSecret">AppSecret</label>
+        <input id="appSecret" type="password" placeholder="已保存时留空不修改" autocomplete="new-password">
+        <span id="secretHint" class="hint"></span>
+      </div>
+      <div class="field">
+        <label for="theme">排版主题</label>
+        <select id="theme">
+          <option value="clean">青墨简约（推荐）</option>
+          <option value="warm">暖纸书卷</option>
+          <option value="tech">极客深蓝</option>
+        </select>
+      </div>
+      <div class="field" style="justify-content:flex-end">
+        <label class="check"><input id="autoSyncOnPublish" type="checkbox"> 首次发布公开文章时自动推送草稿箱</label>
+      </div>
+    </div>
+    <details class="adv">
+      <summary>高级设置（反代 / 代理 / 作者、封面与留言）</summary>
+      <div class="adv-body">
+        <div class="grid">
+          <div class="field">
+            <label for="apiBaseUrl">微信 API 反代地址（可选）</label>
+            <input id="apiBaseUrl" type="url" placeholder="默认 https://api.weixin.qq.com">
+          </div>
+          <div class="field">
+            <label for="httpProxy">HTTP / SOCKS5 代理（可选）</label>
+            <input id="httpProxy" type="text" placeholder="http://user:pass@1.2.3.4:8080" autocomplete="off">
+            <span id="proxyHint" class="hint"></span>
+          </div>
+          <div class="field">
+            <label for="defaultAuthor">默认作者名（≤16 字）</label>
+            <input id="defaultAuthor" type="text" placeholder="留空使用文章作者或站点名">
+          </div>
+          <div class="field">
+            <label for="defaultCoverUrl">兜底封面图 URL（可选）</label>
+            <input id="defaultCoverUrl" type="text" placeholder="/uploads/xxx.webp 或 https://...">
+          </div>
+        </div>
+        <div class="checks" style="margin-top:10px">
+          <label class="check"><input id="appendSourceFooter" type="checkbox"> 文末追加原文出处</label>
+          <label class="check"><input id="needOpenComment" type="checkbox"> 默认开启留言</label>
+          <label class="check"><input id="onlyFansCanComment" type="checkbox"> 仅关注粉丝可留言</label>
+        </div>
+      </div>
+    </details>
+    <div class="actions">
+      <button id="btnSave" class="btn primary">保存配置</button>
+      <button id="btnTest" class="btn">测试连接</button>
+      <span id="testResult" class="hint"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>已发布文章同步管理</h2>
+    <p class="sub">点击推送到草稿箱；已推送文章再次点击会自动更新原草稿。</p>
+    <div id="postList" class="post-list">加载中…</div>
+  </div>
+</div>
+
+<div id="panelView" class="wrap hidden">
+  <div class="card" style="padding:14px 16px;">
+    <h2>推送到微信公众号草稿箱</h2>
+    <div class="stat-bar">
+      <span id="panelStatus" class="badge idle">未同步</span>
+      <span id="panelStats">等待编辑器内容…</span>
+    </div>
+    <div class="actions" style="margin-top:8px;">
+      <select id="panelTheme" style="width:auto;padding:6px 10px;">
+        <option value="clean">青墨简约</option>
+        <option value="warm">暖纸书卷</option>
+        <option value="tech">极客深蓝</option>
+      </select>
+      <button id="btnRefreshPreview" class="btn sm">刷新预览</button>
+      <button id="btnSyncDraft" class="btn primary sm">推送到草稿箱</button>
+      <button id="btnSyncNew" class="btn sm" title="忽略旧草稿 ID，强制创建新草稿">另建新草稿</button>
+    </div>
+    <div id="panelWarn" class="warn-box hidden"></div>
+  </div>
+  <div class="card" style="padding:14px 16px;">
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">微信图文排版实时预览（推送时会自动将图片转存至微信图床）</div>
+    <div id="previewBox" class="preview-box">正在生成预览…</div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

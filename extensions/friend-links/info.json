@@ -4,7 +4,7 @@
   "author": "電腦玩家Stan",
   "version": "1.0.0",
   "date": "2026.12.11",
-  "description": "管理博客友情链接（分组、头像、描述、排序），支持服务端一键连通性探测、短代码 <fanke-friend-links> 与可视化积木插入，独立页或文章内优雅展示。",
+  "description": "管理分组友链与连通性检测，支持文章或独立页一键插入展示。",
   "url": "https://boke.masi.fan",
   "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",

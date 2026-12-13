@@ -375,6 +375,9 @@ const fetchData = async () => {
     nextPost.value = res.data.next ?? null
   } else if (res.status === 404) {
     notFound.value = true
+  } else if (res.status === 451) {
+    const notice = useIcpPolicy().policy.value?.hidden_notice_text || '根据个人网站备案合规要求，当前内容暂不对中国大陆地区访客展示。'
+    error.value = new Error(notice)
   } else {
     error.value = new Error(res.status === 0 ? '网络连接失败' : `加载失败(${res.status})`)
   }

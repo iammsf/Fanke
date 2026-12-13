@@ -1,10 +1,10 @@
 {
-  "name": "代码高亮展示 (Enlighter 风格)",
+  "name": "代码高亮展示",
   "slug": "code-highlighter",
   "author": "電腦玩家Stan",
   "version": "1.0.0",
   "date": "2026.12.12",
-  "description": "类似 WordPress EnlighterJS 的代码高亮展示插件，支持替换默认代码块并提供 9 套亮暗配色方案、行号、重点行高亮、纯文本视图、自动换行与一键复制；在富文本编辑器和 Vue 可视化搭建器中支持自动检测语言并按对应规则格式化代码。",
+  "description": "提供 9 套亮暗主题、行号、重点行高亮、一键复制与自动格式化。",
   "url": "https://boke.masi.fan",
   "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",

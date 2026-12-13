@@ -6,11 +6,24 @@
   "protocol_version": 1,
   "trusted_process": true,
   "entrypoint": "server/bin/${goos}-${goarch}/s3-storage-server",
-  "capabilities": ["storage.save", "storage.open", "storage.delete", "storage.list", "storage.head", "storage.setCacheControl", "storage.listBuckets", "storage.test"],
-   "date": "2026.10.27",
-  "description": "提供 S3 兼容多桶上传，在插件详情页管理桶别名、凭证和默认桶，设置页提供配置入口；与图片处理插件按先处理后存储的固定顺序协作。",
+  "capabilities": [
+    "storage.save",
+    "storage.open",
+    "storage.delete",
+    "storage.list",
+    "storage.head",
+    "storage.setCacheControl",
+    "storage.listBuckets",
+    "storage.test"
+  ],
+  "date": "2026.10.27",
+  "description": "将媒体文件上传至 S3 兼容存储，支持多桶管理与默认桶切换。",
   "url": "https://boke.masi.fan",
   "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",
-  "request": ["beforeMediaUpload", "addSettingsItems", "addUploadMediaMenuItem"]
+  "request": [
+    "beforeMediaUpload",
+    "addSettingsItems",
+    "addUploadMediaMenuItem"
+  ]
 }
