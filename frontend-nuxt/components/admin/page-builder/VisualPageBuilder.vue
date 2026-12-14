@@ -409,6 +409,56 @@ const { api } = useAuth()
 
 const doc = ref<PageLayoutDoc>(normalizeLayoutDoc(props.modelValue))
 const selectedId = ref<string | null>(doc.value.blocks[0]?.id || null)
+
+function highlightBlocks(blockIds: string[], terms: string[] = []) {
+  const root = stageRef.value
+  if (!root) return
+  root.querySelectorAll('.cp-icp-flagged').forEach((el) => el.classList.remove('cp-icp-flagged'))
+  const idSet = new Set((blockIds || []).filter(Boolean))
+  const lowerTerms = (terms || []).map((t) => t.toLowerCase()).filter(Boolean)
+  let firstEl: HTMLElement | null = null
+  root.querySelectorAll<HTMLElement>('[data-block-id]').forEach((el) => {
+    const bid = el.getAttribute('data-block-id') || ''
+    const txt = (el.textContent || '').toLowerCase()
+    const hit = (bid && idSet.has(bid)) || lowerTerms.some((t) => txt.includes(t))
+    if (hit) {
+      el.classList.add('cp-icp-flagged')
+      if (!firstEl) firstEl = el
+    }
+  })
+  if (firstEl) (firstEl as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function clearBlockHighlights() {
+  stageRef.value?.querySelectorAll('.cp-icp-flagged').forEach((el) => el.classList.remove('cp-icp-flagged'))
+}
+
+function selectAndFocusBlock(blockId?: string, term?: string) {
+  let targetId = blockId || ''
+  const root = stageRef.value
+  if (!targetId && term && root) {
+    const kw = term.toLowerCase()
+    const found = Array.from(root.querySelectorAll<HTMLElement>('[data-block-id]')).find((el) =>
+      (el.textContent || '').toLowerCase().includes(kw),
+    )
+    if (found) targetId = found.getAttribute('data-block-id') || ''
+  }
+  if (targetId) {
+    selectedId.value = targetId
+    showInspector.value = true
+    inspectorTab.value = 'content'
+    nextTick(() => {
+      const el = root?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(targetId)}"]`)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+}
+
+defineExpose({
+  highlightBlocks,
+  clearBlockHighlights,
+  selectAndFocusBlock,
+})
 const inlineEditId = ref<string | null>(null)
 const inspectorTab = ref<'content' | 'style'>('content')
 const viewport = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
@@ -1183,6 +1233,11 @@ function runCtx(action: string) {
 }
 .cp-vpb__inspector-col { height: 100%; overflow: hidden; }
 .cp-tpl-group-hd { font-size: 11px !important; font-weight: 700 !important; color: #7c8598 !important; }
+:deep(.cp-icp-flagged) {
+  outline: 2.5px dashed #ef4444 !important;
+  outline-offset: 2px;
+  background-color: rgba(254, 240, 138, 0.25) !important;
+}
 </style>
 
 <style>

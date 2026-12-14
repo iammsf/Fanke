@@ -17,7 +17,7 @@ var safeSocialURLRe = regexp.MustCompile(`^((?i)https?://[^\s"'<>]+|/([^/\\\s"'<
 
 var policy = func() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
-	p.AllowElements("pre", "code", "table", "thead", "tbody", "tr", "th", "td", "figure", "figcaption", "del", "s", "sup", "sub", "hr", imageBridgeTag, fankeImgTag, socialCardTag, friendLinksTag, fankeCodeTag)
+	p.AllowElements("pre", "code", "table", "thead", "tbody", "tr", "th", "td", "figure", "figcaption", "del", "s", "sup", "sub", "hr", imageBridgeTag, fankeImgTag, socialCardTag, friendLinksTag, fankeCodeTag, icpOverseasTag)
 	p.AllowAttrs("class").OnElements("code", "pre", "span", "div", "table", "th", "td", "figure", "img", fankeImgTag, fankeCodeTag, "a", "p", "h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("data-lang", "data-language", "data-title", "data-highlight", "data-theme").OnElements("pre", "code")
 	// 代码高亮展示组件(code-highlighter 插件):放行语义属性，禁止 style/on*。
@@ -73,6 +73,9 @@ const friendLinksTag = "fanke-friend-links"
 
 // fankeCodeTag 是 code-highlighter 插件的正文代码块标签。
 const fankeCodeTag = "fanke-code"
+
+// icpOverseasTag 是 icp-compliance 插件的「仅境外可见」区块标签。
+const icpOverseasTag = "icp-overseas"
 
 func sanitize(src string) string {
 	bridged := bridgeImages(src)

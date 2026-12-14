@@ -310,6 +310,29 @@ const applyPluginContentHtml = (html: string) => {
   form.content_html = html
   if (form.editor_mode === 'richtext') richEditor.value?.setContent?.(html)
 }
+const applyPluginReplacements = (pairs: Array<{ from: string; to: string }>) => {
+  if (!pairs?.length) return
+  const current = form.editor_mode === 'richtext'
+    ? (richEditor.value?.getContent?.() ?? form.content_html)
+    : form.content_html
+  lastFullHtmlSnapshot = current
+  let next = current
+  let changed = 0
+  for (const p of pairs) {
+    if (!p.from || p.from === p.to) continue
+    if (next.includes(p.from)) {
+      next = next.split(p.from).join(p.to)
+      changed++
+    }
+  }
+  if (changed === 0) {
+    push('未在正文中找到待替换片段，可能已修改', false)
+    return
+  }
+  form.content_html = next
+  if (form.editor_mode === 'richtext') richEditor.value?.setContent?.(next)
+  push(`已应用 ${changed} 处修改，可点击撤销恢复`, true)
+}
 const undoEditorChange = () => {
   if (lastFullHtmlSnapshot !== null) {
     const prev = lastFullHtmlSnapshot
@@ -319,6 +342,22 @@ const undoEditorChange = () => {
     return
   }
   richEditor.value?.undo?.()
+}
+const onPluginHighlight = (payload: { terms: string[] }) => {
+  if (form.editor_mode === 'richtext') richEditor.value?.highlightTerms?.(payload.terms || [])
+}
+const onPluginLocate = (payload: { term: string }) => {
+  if (form.editor_mode === 'richtext') richEditor.value?.locateTerm?.(payload.term || '')
+}
+const onPluginClearHighlight = () => {
+  if (form.editor_mode === 'richtext') richEditor.value?.clearHighlights?.()
+}
+const onPluginWrapOverseas = (payload: { term?: string }) => {
+  if (form.editor_mode !== 'richtext') return
+  lastFullHtmlSnapshot = richEditor.value?.getContent?.() ?? form.content_html
+  const ok = richEditor.value?.wrapOverseas?.(payload?.term)
+  if (ok) push('已包裹为「仅境外可见」区块，境内 IP 将自动隐藏', true)
+  else push('请先在编辑器中选中需要隐藏的文本，或点击条目定位后再包裹', false)
 }
 
 const viewPost = () => {
@@ -654,10 +693,17 @@ const openFullscreenBuilder = async () => {
           :summary="form.summary"
           :content="form.content_html"
           :selection="editorSelection"
+          :editor-mode="form.editor_mode"
+          :page-blocks="form.editor_mode === 'builder' ? form.page_blocks : null"
           @apply="applyPluginSuggestions"
           @apply-content="applyPolishText"
           @apply-content-html="applyPluginContentHtml"
+          @apply-replacements="applyPluginReplacements"
           @undo-content="undoEditorChange"
+          @highlight="onPluginHighlight"
+          @locate="onPluginLocate"
+          @clear-highlight="onPluginClearHighlight"
+          @wrap-overseas="onPluginWrapOverseas"
         />
         <el-button @click="navigateTo('/admin/posts')">返回列表</el-button>
         <el-button :disabled="saving" @click="save('draft')">保存草稿</el-button>

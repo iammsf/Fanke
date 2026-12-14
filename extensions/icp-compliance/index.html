@@ -239,10 +239,110 @@
     details.adv summary::after { content: "展开 ▾"; font-size: 12px; color: var(--muted); font-weight: 400; }
     details.adv[open] summary::after { content: "收起 ▴"; }
     details.adv .adv-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .hidden { display: none !important; }
+    .panel-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .panel-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hit-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .hit-snippet {
+      font-size: 12.5px;
+      line-height: 1.65;
+      background: var(--chip-bg);
+      padding: 7px 10px;
+      border-radius: 7px;
+      word-break: break-word;
+    }
+    .hit-snippet mark {
+      background: #fef08a;
+      color: #b91c1c;
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+    .ai-diff {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .diff-old {
+      font-size: 12.5px;
+      background: rgba(239, 68, 68, 0.09);
+      color: #b91c1c;
+      padding: 5px 8px;
+      border-radius: 6px;
+      text-decoration: line-through;
+      word-break: break-word;
+    }
+    .diff-new {
+      font-size: 12.5px;
+      background: rgba(16, 185, 129, 0.1);
+      color: #047857;
+      padding: 5px 8px;
+      border-radius: 6px;
+      word-break: break-word;
+    }
+    html[data-theme="dark"] .diff-old { color: #fca5a5; }
+    html[data-theme="dark"] .diff-new { color: #6ee7b7; }
+    .tag-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: var(--chip-bg);
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <!-- 编辑器侧边合规检查面板（?panel=1） -->
+  <div id="panelView" class="panel-wrap hidden">
+    <section class="card">
+      <h2>🛡️ 文章备案合规检查</h2>
+      <p class="sub">自动标红编辑器中的风险词；可一键调用 AI 生成合规改写建议，或用 <code>&lt;icp-overseas&gt;</code> 标签包裹（境内 IP 访客自动隐藏）。</p>
+      <div class="panel-bar">
+        <button id="btnPanelCheck" type="button" class="primary">🔍 一键合规检查</button>
+        <button id="btnPanelAI" type="button">✨ AI 修改建议</button>
+        <button id="btnPanelWrap" type="button">🌐 包裹选中为仅境外可见</button>
+        <button id="btnPanelClear" type="button">清除标红</button>
+        <button id="btnPanelUndo" type="button" disabled>↩ 撤销上次应用</button>
+      </div>
+      <div id="panelStatus" class="banner" style="margin-top:10px;margin-bottom:0">等待读取编辑器内容…</div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+        <h2 style="margin:0">风险命中列表</h2>
+        <span id="panelProtected" class="tag-pill">仅境外区块：0</span>
+      </div>
+      <div id="panelHits" style="display:flex;flex-direction:column;gap:8px">
+        <span class="muted">点击上方「一键合规检查」开始扫描当前内容。</span>
+      </div>
+    </section>
+
+    <section class="card" id="panelAiCard">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+        <h2 style="margin:0">✨ AI 合规修改建议</h2>
+        <button id="btnPanelApplyAll" type="button" class="sm primary hidden">一键应用全部</button>
+      </div>
+      <div id="panelAiBody" style="display:flex;flex-direction:column;gap:8px">
+        <span class="muted">扫描出风险词后，点击「AI 修改建议」自动生成合规改写或仅境外包裹方案。</span>
+      </div>
+    </section>
+  </div>
+
+  <div id="settingsView" class="wrap">
     <!-- 一键场景预设 + 实时状态 -->
     <section class="card">
       <h2>一键模式切换</h2>

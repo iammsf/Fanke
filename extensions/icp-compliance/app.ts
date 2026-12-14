@@ -373,4 +373,408 @@ $('postFilterInput').addEventListener('input', (ev) => {
   renderPosts((ev.target as HTMLInputElement).value)
 })
 
-void loadAll()
+// ==================== 编辑器侧边合规检查面板（?panel=1） ====================
+const isPanelMode = new URLSearchParams(location.search).get('panel') === '1'
+const targetOrigin = location.origin && location.origin !== 'null' ? location.origin : '*'
+
+interface ContentHit {
+  field: 'title' | 'summary' | 'content' | 'block'
+  block_id?: string
+  keyword: string
+  category: string
+  level: string
+  snippet: string
+  count: number
+}
+
+interface AISuggestionItem {
+  field: string
+  from: string
+  to: string
+  reason: string
+  mode?: 'rewrite' | 'overseas'
+}
+
+const editorState: {
+  title: string
+  summary: string
+  content: string
+  selection: string
+  post_id: number | null
+  editor_mode: 'richtext' | 'builder'
+  page_blocks: any
+} = {
+  title: '',
+  summary: '',
+  content: '',
+  selection: '',
+  post_id: null,
+  editor_mode: 'richtext',
+  page_blocks: null,
+}
+
+let panelHits: ContentHit[] = []
+let panelAiSuggestions: AISuggestionItem[] = []
+let panelAppliedCount = 0
+let panelAutoChecked = false
+let prevTitleSnapshot: string | null = null
+let prevSummarySnapshot: string | null = null
+
+function postToHost(msg: Record<string, any>) {
+  window.parent.postMessage(msg, targetOrigin)
+}
+
+function escapeHtmlStr(s: string): string {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+function fieldLabel(f: string): string {
+  switch (f) {
+    case 'title': return '标题'
+    case 'summary': return '摘要'
+    case 'block': return '页面模块'
+    default: return '正文'
+  }
+}
+
+function highlightSnippetHtml(snippet: string, keyword: string): string {
+  const safe = escapeHtmlStr(snippet)
+  const kw = escapeHtmlStr(keyword)
+  if (!kw) return safe
+  try {
+    const re = new RegExp(kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+    return safe.replace(re, (m) => `<mark>${m}</mark>`)
+  } catch {
+    return safe
+  }
+}
+
+function updateUndoBtn() {
+  const btn = $<HTMLButtonElement>('btnPanelUndo')
+  if (btn) btn.disabled = panelAppliedCount <= 0
+}
+
+function renderPanelHits(hits: ContentHit[], protectedBlocks: number) {
+  panelHits = hits
+  $('panelProtected').textContent = `仅境外区块：${protectedBlocks}`
+  const status = $('panelStatus')
+  const box = $('panelHits')
+  box.innerHTML = ''
+
+  if (!hits.length) {
+    status.className = 'banner ok'
+    status.textContent = protectedBlocks > 0
+      ? `✅ 未发现裸露的备案敏感词（已有 ${protectedBlocks} 处仅境外可见区块受保护）。`
+      : '✅ 未发现常见备案风险词，当前内容合规状态良好。'
+    box.innerHTML = '<span class="muted">暂无风险命中项。</span>'
+    postToHost({ type: 'fanke:editor:clear-highlight' })
+    return
+  }
+
+  const highCnt = hits.filter((h) => h.level === 'high').length
+  status.className = 'banner'
+  status.textContent = `⚠️ 共发现 ${hits.length} 处风险词（高风险 ${highCnt} 处），已在编辑器中标红。可点击下方定位、包裹为仅境外可见，或调用 AI 生成修改建议。`
+
+  for (const h of hits) {
+    const card = document.createElement('div')
+    card.className = 'hit-card'
+
+    const head = document.createElement('div')
+    head.className = 'hit-head'
+    const left = document.createElement('div')
+    left.innerHTML = `<span class="badge ${h.level === 'high' ? 'high' : 'medium'}">${h.level === 'high' ? '高风险' : '需关注'}</span>`
+      + `<strong>${escapeHtmlStr(h.keyword)}</strong> `
+      + `<span class="tag-pill">${fieldLabel(h.field)}${h.count > 1 ? ` ×${h.count}` : ''}</span> `
+      + `<span class="muted">${escapeHtmlStr(h.category)}</span>`
+
+    const actions = document.createElement('div')
+    actions.style.display = 'flex'
+    actions.style.gap = '6px'
+
+    const btnLocate = document.createElement('button')
+    btnLocate.type = 'button'
+    btnLocate.className = 'sm'
+    btnLocate.textContent = '定位'
+    btnLocate.onclick = () => {
+      postToHost({ type: 'fanke:editor:locate', payload: { term: h.keyword, block_id: h.block_id } })
+    }
+
+    const btnWrap = document.createElement('button')
+    btnWrap.type = 'button'
+    btnWrap.className = 'sm'
+    btnWrap.textContent = '🌐 仅境外可见'
+    btnWrap.title = '用 <icp-overseas> 包裹该风险内容，对境内 IP 自动隐藏'
+    btnWrap.onclick = () => {
+      panelAppliedCount++
+      updateUndoBtn()
+      postToHost({ type: 'fanke:editor:wrap-overseas', payload: { term: h.keyword, block_id: h.block_id } })
+      setTimeout(() => { void runPanelCheck() }, 350)
+    }
+
+    actions.append(btnLocate)
+    if (h.field === 'content' || h.field === 'block') actions.append(btnWrap)
+    head.append(left, actions)
+
+    const snip = document.createElement('div')
+    snip.className = 'hit-snippet'
+    snip.innerHTML = highlightSnippetHtml(h.snippet, h.keyword)
+
+    card.append(head, snip)
+    box.appendChild(card)
+  }
+}
+
+async function runPanelCheck() {
+  const btn = $<HTMLButtonElement>('btnPanelCheck')
+  btn.disabled = true
+  $('panelStatus').className = 'banner'
+  $('panelStatus').textContent = '正在扫描当前文章内容…'
+  try {
+    const res = await invokeHook('icp.manage', {
+      action: 'check_content',
+      title: editorState.title,
+      summary: editorState.summary,
+      content: editorState.content,
+      page_blocks: editorState.editor_mode === 'builder' ? editorState.page_blocks : null,
+    })
+    const hits: ContentHit[] = Array.isArray(res.hits) ? res.hits : []
+    const matchedKeywords: string[] = Array.isArray(res.matched_keywords) ? res.matched_keywords : []
+    const blockIds = Array.from(new Set(hits.map((h) => h.block_id).filter(Boolean) as string[]))
+    renderPanelHits(hits, Number(res.protected_blocks || 0))
+    if (matchedKeywords.length || blockIds.length) {
+      postToHost({
+        type: 'fanke:editor:highlight',
+        payload: { terms: matchedKeywords, block_ids: blockIds },
+      })
+    }
+  } catch (e: any) {
+    $('panelStatus').className = 'banner'
+    $('panelStatus').textContent = '检查失败：' + (e?.message || e)
+    toast('合规检查失败：' + (e?.message || e), false)
+  } finally {
+    btn.disabled = false
+  }
+}
+
+function parseAIJsonSuggestions(raw: string): AISuggestionItem[] {
+  const text = String(raw || '').trim()
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  const candidate = fenced ? fenced[1].trim() : text
+  const start = candidate.indexOf('{')
+  const arrStart = candidate.indexOf('[')
+  let slice = candidate
+  if (arrStart >= 0 && (start < 0 || arrStart < start)) {
+    const end = candidate.lastIndexOf(']')
+    if (end > arrStart) slice = candidate.slice(arrStart, end + 1)
+  } else if (start >= 0) {
+    const end = candidate.lastIndexOf('}')
+    if (end > start) slice = candidate.slice(start, end + 1)
+  }
+  const parsed = JSON.parse(slice)
+  const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : [])
+  return arr
+    .filter((x: any) => x && typeof x.from === 'string' && typeof x.to === 'string' && x.from.trim() && x.from !== x.to)
+    .map((x: any) => ({
+      field: String(x.field || 'content'),
+      from: String(x.from),
+      to: String(x.to),
+      reason: String(x.reason || '替换为更符合个人备案规范的表达'),
+      mode: x.mode === 'overseas' ? 'overseas' : 'rewrite',
+    }))
+}
+
+function applyOneSuggestion(item: AISuggestionItem) {
+  panelAppliedCount++
+  updateUndoBtn()
+  if (item.field === 'title') {
+    prevTitleSnapshot = editorState.title
+    const nextTitle = editorState.title.includes(item.from)
+      ? editorState.title.split(item.from).join(item.to)
+      : item.to
+    postToHost({ type: 'fanke:editor:apply', payload: { title: nextTitle } })
+  } else if (item.field === 'summary') {
+    prevSummarySnapshot = editorState.summary
+    const nextSummary = editorState.summary.includes(item.from)
+      ? editorState.summary.split(item.from).join(item.to)
+      : item.to
+    postToHost({ type: 'fanke:editor:apply', payload: { summary: nextSummary } })
+  } else {
+    postToHost({
+      type: 'fanke:editor:apply',
+      payload: { replace_pairs: [{ from: item.from, to: item.to }] },
+    })
+  }
+  setTimeout(() => { void runPanelCheck() }, 350)
+}
+
+function renderPanelAISuggestions(items: AISuggestionItem[]) {
+  panelAiSuggestions = items
+  const body = $('panelAiBody')
+  const btnAll = $<HTMLButtonElement>('btnPanelApplyAll')
+  body.innerHTML = ''
+  if (!items.length) {
+    btnAll.classList.add('hidden')
+    body.innerHTML = '<span class="muted">AI 未返回可应用的改写片段，可重试或直接手动使用「仅境外可见」标签包裹。</span>'
+    return
+  }
+  btnAll.classList.remove('hidden')
+  for (const item of items) {
+    const card = document.createElement('div')
+    card.className = 'ai-diff'
+
+    const head = document.createElement('div')
+    head.className = 'hit-head'
+    head.innerHTML = `<div><span class="tag-pill">${fieldLabel(item.field)}</span> `
+      + `<span class="tag-pill">${item.mode === 'overseas' ? '🌐 仅境外包裹' : '✏️ 合规改写'}</span> `
+      + `<span class="muted">${escapeHtmlStr(item.reason)}</span></div>`
+
+    const btnApply = document.createElement('button')
+    btnApply.type = 'button'
+    btnApply.className = 'sm primary'
+    btnApply.textContent = '一键应用'
+    btnApply.onclick = () => {
+      applyOneSuggestion(item)
+      btnApply.textContent = '已应用'
+      btnApply.disabled = true
+    }
+    head.appendChild(btnApply)
+
+    const oldDiv = document.createElement('div')
+    oldDiv.className = 'diff-old'
+    oldDiv.textContent = item.from
+
+    const newDiv = document.createElement('div')
+    newDiv.className = 'diff-new'
+    newDiv.textContent = item.to
+
+    card.append(head, oldDiv, newDiv)
+    body.appendChild(card)
+  }
+}
+
+async function runPanelAISuggest() {
+  if (!panelHits.length) {
+    await runPanelCheck()
+    if (!panelHits.length) {
+      toast('当前没有命中风险词，无需 AI 改写', true)
+      return
+    }
+  }
+  const btn = $<HTMLButtonElement>('btnPanelAI')
+  const body = $('panelAiBody')
+  btn.disabled = true
+  body.innerHTML = '<span class="muted">正在调用 AI 分析风险片段并生成合规改写建议…</span>'
+  try {
+    const hitLines = panelHits.slice(0, 15).map((h, i) =>
+      `${i + 1}. [${h.field}] 风险词="${h.keyword}"(${h.category}) 上下文：${h.snippet}`,
+    ).join('\n')
+    const plainContent = editorState.editor_mode === 'builder'
+      ? JSON.stringify(editorState.page_blocks || {}).slice(0, 6000)
+      : editorState.content.slice(0, 8000)
+
+    const resp = await invokeHook('ai.chat', {
+      temperature: 0.3,
+      max_tokens: 2000,
+      messages: [
+        {
+          role: 'system',
+          content: '你是中国大陆个人备案博客的合规编辑助手。请针对检出的敏感/风险词，提出自然、克制、符合个人技术博客语气的修改方案。'
+            + '规则：1) 严格输出纯 JSON 对象，格式为 {"items":[{"field":"title|summary|content|block","from":"原文中精确存在的原句或原片段","to":"改写后的合规文本，或用 <icp-overseas>原文</icp-overseas> 包裹","reason":"简短说明","mode":"rewrite|overseas"}]}；'
+            + '2) from 必须是原文中逐字精确出现的子串（不要编造，不要截断 HTML 标签）；'
+            + '3) 优先将翻墙/代理/敏感词改写为中性的网络技术/Linux/自建服务表达；若某段技术内容确实需要保留给海外读者，可用 mode="overseas" 并把 to 写成 <icp-overseas>原片段</icp-overseas>。',
+        },
+        {
+          role: 'user',
+          content: `文章标题：${editorState.title}\n文章摘要：${editorState.summary}\n\n检出的风险项：\n${hitLines}\n\n原文节选：\n${plainContent}`,
+        },
+      ],
+    })
+    const content = resp?.content || ''
+    const items = parseAIJsonSuggestions(content)
+    renderPanelAISuggestions(items)
+  } catch (e: any) {
+    body.innerHTML = `<span class="muted">AI 生成建议失败：${escapeHtmlStr(e?.message || String(e))}（请确认后台「AI 设置」已配置可用模型）</span>`
+    toast('AI 建议生成失败：' + (e?.message || e), false)
+  } finally {
+    btn.disabled = false
+  }
+}
+
+if (isPanelMode) {
+  $('settingsView').classList.add('hidden')
+  $('panelView').classList.remove('hidden')
+
+  window.addEventListener('message', (ev: MessageEvent) => {
+    const d = ev.data
+    if (!d || typeof d !== 'object') return
+    if (d.type === 'fanke:editor:content' && d.payload) {
+      editorState.title = String(d.payload.title || '')
+      editorState.summary = String(d.payload.summary || '')
+      editorState.content = String(d.payload.content || '')
+      editorState.selection = String(d.payload.selection || '')
+      editorState.post_id = d.payload.post_id ?? null
+      editorState.editor_mode = d.payload.editor_mode === 'builder' ? 'builder' : 'richtext'
+      editorState.page_blocks = d.payload.page_blocks ?? null
+      if (!panelAutoChecked && (editorState.title || editorState.content || editorState.page_blocks)) {
+        panelAutoChecked = true
+        void runPanelCheck()
+      }
+    }
+  })
+
+  $('btnPanelCheck').addEventListener('click', () => { void runPanelCheck() })
+  $('btnPanelAI').addEventListener('click', () => { void runPanelAISuggest() })
+  $('btnPanelWrap').addEventListener('click', () => {
+    panelAppliedCount++
+    updateUndoBtn()
+    postToHost({ type: 'fanke:editor:wrap-overseas', payload: {} })
+  })
+  $('btnPanelClear').addEventListener('click', () => {
+    postToHost({ type: 'fanke:editor:clear-highlight' })
+  })
+  $('btnPanelUndo').addEventListener('click', () => {
+    if (prevTitleSnapshot !== null || prevSummarySnapshot !== null) {
+      const payload: Record<string, any> = { allow_empty: true }
+      if (prevTitleSnapshot !== null) {
+        payload.title = prevTitleSnapshot
+        prevTitleSnapshot = null
+      }
+      if (prevSummarySnapshot !== null) {
+        payload.summary = prevSummarySnapshot
+        prevSummarySnapshot = null
+      }
+      postToHost({ type: 'fanke:editor:apply', payload })
+    }
+    postToHost({ type: 'fanke:editor:undo' })
+    panelAppliedCount = Math.max(0, panelAppliedCount - 1)
+    updateUndoBtn()
+    setTimeout(() => { void runPanelCheck() }, 350)
+  })
+  $('btnPanelApplyAll').addEventListener('click', () => {
+    if (!panelAiSuggestions.length) return
+    panelAppliedCount++
+    updateUndoBtn()
+    const pairs: Array<{ from: string; to: string }> = []
+    let nextTitle: string | undefined
+    let nextSummary: string | undefined
+    for (const item of panelAiSuggestions) {
+      if (item.field === 'title') {
+        prevTitleSnapshot = editorState.title
+        nextTitle = (nextTitle ?? editorState.title).split(item.from).join(item.to)
+      } else if (item.field === 'summary') {
+        prevSummarySnapshot = editorState.summary
+        nextSummary = (nextSummary ?? editorState.summary).split(item.from).join(item.to)
+      } else {
+        pairs.push({ from: item.from, to: item.to })
+      }
+    }
+    const payload: Record<string, any> = {}
+    if (nextTitle !== undefined) payload.title = nextTitle
+    if (nextSummary !== undefined) payload.summary = nextSummary
+    if (pairs.length) payload.replace_pairs = pairs
+    postToHost({ type: 'fanke:editor:apply', payload })
+    setTimeout(() => { void runPanelCheck() }, 400)
+  })
+} else {
+  void loadAll()
+}

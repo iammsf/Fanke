@@ -99,3 +99,49 @@ func TestBuildSEOFooter(t *testing.T) {
 		t.Fatalf("unexpected SEO footer HTML: %s", got)
 	}
 }
+
+func TestICPOverseasTagAndScan(t *testing.T) {
+	sample := `<p>公开内容</p><icp-overseas><p>仅境外可见：SS 与 WireGuard 测试</p></icp-overseas><p>结尾</p>`
+	// 境内访客：整段移除
+	stripped := processICPOverseasContent(sample, true)
+	if strings.Contains(stripped, "仅境外可见") || strings.Contains(stripped, "icp-overseas") {
+		t.Fatalf("expected overseas block stripped for CN, got: %s", stripped)
+	}
+	if !strings.Contains(stripped, "公开内容") || !strings.Contains(stripped, "结尾") {
+		t.Fatalf("expected public content preserved, got: %s", stripped)
+	}
+
+	// 境外访客：去除外壳标签保留正文
+	unwrapped := processICPOverseasContent(sample, false)
+	if strings.Contains(unwrapped, "icp-overseas") || !strings.Contains(unwrapped, "仅境外可见：SS 与 WireGuard 测试") {
+		t.Fatalf("expected overseas block unwrapped for overseas, got: %s", unwrapped)
+	}
+
+	// 合规扫描应忽略已被 <icp-overseas> 包裹的内容
+	rules := buildICPScanRules(defaultICPConfig())
+	if hits := scanICPFieldText("content", "", sample, rules); len(hits) != 0 {
+		t.Fatalf("expected 0 hits when sensitive text is wrapped in icp-overseas, got: %+v", hits)
+	}
+
+	// 短词边界匹配：ss 应命中 "接触SS"，但不应误报 class / https / css / pass
+	benign := `<p class="test">https://example.com css pass rss process</p>`
+	if hits := scanICPFieldText("content", "", benign, rules); len(hits) != 0 {
+		t.Fatalf("unexpected false-positive hits on benign text: %+v", hits)
+	}
+	sensitive := `<p>大概2015年接触SS，搭建了VPN</p>`
+	hits := scanICPFieldText("content", "", sensitive, rules)
+	if len(hits) < 2 {
+		t.Fatalf("expected hits for SS and VPN, got: %+v", hits)
+	}
+
+	// JSON page_blocks 过滤
+	rawJSON := []byte(`{"blocks":[{"id":"b1","props":{"html":"<p>你好</p><icp-overseas>海外专属</icp-overseas>"}}]}`)
+	cnJSON := string(processICPOverseasJSON(rawJSON, true))
+	if strings.Contains(cnJSON, "海外专属") || strings.Contains(cnJSON, "icp-overseas") {
+		t.Fatalf("expected page_blocks overseas content stripped for CN, got: %s", cnJSON)
+	}
+	usJSON := string(processICPOverseasJSON(rawJSON, false))
+	if !strings.Contains(usJSON, "海外专属") || strings.Contains(usJSON, "icp-overseas") {
+		t.Fatalf("expected page_blocks overseas content unwrapped for US, got: %s", usJSON)
+	}
+}

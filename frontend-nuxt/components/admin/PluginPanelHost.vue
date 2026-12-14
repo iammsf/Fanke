@@ -10,13 +10,22 @@ const props = defineProps<{
   content: string
   selection?: string
   postId?: number
+  editorMode?: 'richtext' | 'builder'
+  pageBlocks?: any
+  size?: 'small' | 'default' | 'large'
 }>()
 
 const emit = defineEmits<{
   apply: [payload: { title?: string; summary?: string }]
   'apply-content': [text: string]
   'apply-content-html': [html: string]
+  'apply-page-blocks': [blocks: any]
+  'apply-replacements': [pairs: Array<{ from: string; to: string; block_id?: string }>]
   'undo-content': []
+  highlight: [payload: { terms: string[]; block_ids?: string[] }]
+  locate: [payload: { term: string; block_id?: string }]
+  'clear-highlight': []
+  'wrap-overseas': [payload: { term?: string; block_id?: string }]
 }>()
 
 const { api, apiBase } = useAuth()
@@ -55,11 +64,17 @@ const sendContent = () => {
       content: props.content,
       selection: props.selection || '',
       post_id: props.postId ?? null,
+      editor_mode: props.editorMode || 'richtext',
+      page_blocks: props.pageBlocks ?? null,
     },
   }, '*')
 }
 
 watch([() => props.title, () => props.summary, () => props.content, () => props.selection], sendContent)
+watch(() => props.pageBlocks, sendContent, { deep: true })
+watch(open, (v) => {
+  if (!v) emit('clear-highlight')
+})
 
 const onMessage = async (ev: MessageEvent) => {
   // 严格通过 ev.source === iframeEl.value.contentWindow 绑定来源;沙箱去 allow-same-origin 后 ev.origin 为 'null'
@@ -130,11 +145,52 @@ const onMessage = async (ev: MessageEvent) => {
       emit('apply-content', p.content_text.trim())
       push('已用润色结果替换选中内容,可保存或撤销', true)
     }
-    // 整篇正文替换:用于 AI 根据 SEO 建议改写整篇正文,可保存或撤销
+    // 整篇正文替换:用于 AI 根据 SEO/合规建议改写整篇正文,可保存或撤销
     if (typeof p.content_html === 'string' && (p.content_html.trim() || allowEmpty)) {
       emit('apply-content-html', p.content_html)
       push('已将改写后的正文应用到编辑器,可保存或撤销', true)
     }
+    // 精准片段替换:避免覆盖整篇复杂 HTML 或页面搭建器结构
+    if (Array.isArray(p.replace_pairs) && p.replace_pairs.length) {
+      emit('apply-replacements', p.replace_pairs)
+    }
+    // 可视化搭建器整页数据替换
+    if (p.page_blocks && typeof p.page_blocks === 'object') {
+      emit('apply-page-blocks', p.page_blocks)
+      push('已更新可视化页面内容,可保存或撤销', true)
+    }
+    return
+  }
+
+  if (d.type === 'fanke:editor:highlight') {
+    const p = d.payload || {}
+    emit('highlight', {
+      terms: Array.isArray(p.terms) ? p.terms.map((s: any) => String(s || '')).filter(Boolean) : [],
+      block_ids: Array.isArray(p.block_ids) ? p.block_ids.map((s: any) => String(s || '')).filter(Boolean) : [],
+    })
+    return
+  }
+
+  if (d.type === 'fanke:editor:locate') {
+    const p = d.payload || {}
+    emit('locate', {
+      term: String(p.term || ''),
+      block_id: p.block_id ? String(p.block_id) : undefined,
+    })
+    return
+  }
+
+  if (d.type === 'fanke:editor:clear-highlight') {
+    emit('clear-highlight')
+    return
+  }
+
+  if (d.type === 'fanke:editor:wrap-overseas') {
+    const p = d.payload || {}
+    emit('wrap-overseas', {
+      term: p.term ? String(p.term) : undefined,
+      block_id: p.block_id ? String(p.block_id) : undefined,
+    })
     return
   }
 
@@ -157,6 +213,7 @@ onBeforeUnmount(() => window.removeEventListener('message', onMessage))
     <el-button
       v-for="panel in panels"
       :key="panel.plugin_slug"
+      :size="size"
       @click="openPanel(panel)"
     >
       {{ panel.name }}

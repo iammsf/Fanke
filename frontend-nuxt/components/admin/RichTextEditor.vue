@@ -25,6 +25,7 @@ const ready = ref(false)
 const value = ref('')
 const editorMode = ref<'visual' | 'code'>('visual')
 const sourceCode = ref('')
+const sourceCodeEl = ref<HTMLTextAreaElement | null>(null)
 let disposed = false
 let pendingNodeEl: HTMLElement | null = null
 let pendingTag = ''
@@ -121,6 +122,10 @@ function fromEditorHtml(html: string): string {
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html')
   const root = doc.getElementById('root')
   if (!root) return html
+  // 自动剥离合规检查产生的临时高亮 <mark data-icp-mark="1">，绝不写入落库 HTML
+  root.querySelectorAll('mark[data-icp-mark]').forEach((el) => {
+    el.replaceWith(doc.createTextNode(el.textContent || ''))
+  })
   root.querySelectorAll('[data-fanke-fallback]').forEach((el) => {
     const orig = el.getAttribute('data-fanke-orig') || ''
     if (!orig.trim()) {
@@ -387,7 +392,7 @@ const openSourceDialog = (ed: any) => {
 }
 
 const buildCustomElements = () => {
-  const defaults = ['fanke-img', 'social-card', 'fanke-friend-links', 'fanke-code']
+  const defaults = ['fanke-img', 'social-card', 'fanke-friend-links', 'fanke-code', 'icp-overseas']
   const all = new Set<string>([...defaults, ...Object.keys(nodes.value)])
   return Array.from(all)
     .map((t) => `~${t}`)
@@ -414,7 +419,7 @@ const init = computed(() => ({
   language: 'zh_CN',
   plugins: 'autoresize codesample lists link table wordcount',
   toolbar:
-    'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | link fankeInsert fankeCode table | fankeSource removeformat',
+    'undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | link fankeInsert fankeCode fankeOverseas table | fankeSource removeformat',
   branding: false,
   promotion: false,
   convert_urls: false,
@@ -424,7 +429,7 @@ const init = computed(() => ({
   contextmenu: 'link table fankeHtmlEdit',
   // 允许所有插件画布节点及其 data-* / SVG / 按钮属性无损通过 TinyMCE 序列化
   extended_valid_elements:
-    'div[*],span[*],figure[*],figcaption[*],pre[*],code[*],img[*],a[*],button[*],' +
+    'div[*],span[*],figure[*],figcaption[*],pre[*],code[*],img[*],a[*],button[*],icp-overseas[*],mark[*],' +
     'svg[*],path[*],circle[*],rect[*],line[*],polyline[*],polygon[*],g[*],i[*],section[*],article[*]',
   automatic_uploads: true,
   images_upload_handler: uploadImage,
@@ -445,6 +450,10 @@ const init = computed(() => ({
     'table { border-collapse: collapse; width: 100%; } td,th { border: 1px solid #dcdfe6; padding: 6px 8px; }',
     '[data-fanke-node] { cursor: pointer; position: relative; }',
     '[data-fanke-node]:hover { outline: 2px dashed #4a7dff; outline-offset: 3px; border-radius: 10px; }',
+    'icp-overseas { display: inline; padding: 2px 6px; border: 1.5px dashed #d97706; border-radius: 6px; background: rgba(245,158,11,0.10); }',
+    'icp-overseas::before { content: "🌐 仅境外可见 "; font-size: 11px; font-weight: 600; color: #b45309; background: #fef3c7; padding: 0 5px; border-radius: 4px; margin-right: 4px; }',
+    'mark.fanke-icp-mark { background: #fef08a; color: #b91c1c; border-bottom: 2px solid #ef4444; padding: 0 2px; border-radius: 3px; }',
+    'mark.fanke-icp-mark.is-focused { background: #fca5a5; color: #7f1d1d; outline: 2px solid #dc2626; }',
     'div.fanke-fallback-box { padding: 4px 6px; margin: .9em 0; border: 1px dashed #e6a23c;',
     '  border-radius: 8px; background: #fdf6ec; }',
     'div.fanke-fallback-box figure { margin: 0; text-align: center; }',
@@ -475,6 +484,11 @@ const init = computed(() => ({
       text: '代码块',
       tooltip: '插入高亮代码块（支持自动检测语言与代码格式化）',
       onAction: () => emit('insert-node', 'fanke-code'),
+    })
+    ed.ui.registry.addButton('fankeOverseas', {
+      text: '🌐 仅境外可见',
+      tooltip: '用 <icp-overseas> 包裹选中内容（境内 IP 自动隐藏，再次点击可取消包裹）',
+      onAction: () => { wrapOverseas() },
     })
     ed.ui.registry.addButton('fankeSource', {
       icon: 'sourcecode',
@@ -709,6 +723,230 @@ const undo = () => {
   syncValue(ed)
 }
 
+// ---------- 合规检查高亮 / 定位 / 仅境外可见标签包裹 ----------
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const isShortAsciiKw = (kw: string) => /^[a-z0-9_-]{1,4}$/i.test(kw)
+
+const buildTermRegex = (terms: string[]): RegExp | null => {
+  const cleaned = Array.from(new Set(terms.map((t) => String(t || '').trim()).filter(Boolean)))
+    .sort((a, b) => b.length - a.length)
+  if (!cleaned.length) return null
+  const parts = cleaned.map((kw) => {
+    const escKw = escapeRegex(kw)
+    return isShortAsciiKw(kw) ? `(?<![A-Za-z0-9])${escKw}(?![A-Za-z0-9])` : escKw
+  })
+  try {
+    return new RegExp(`(${parts.join('|')})`, 'gi')
+  } catch {
+    return new RegExp(`(${cleaned.map(escapeRegex).join('|')})`, 'gi')
+  }
+}
+
+const clearHighlights = () => {
+  const ed = editor.value
+  if (!isEditorReady(ed)) return
+  const doc = ed.getDoc?.()
+  const body = ed.getBody?.()
+  if (!doc || !body) return
+  body.querySelectorAll('mark[data-icp-mark]').forEach((el: Element) => {
+    el.replaceWith(doc.createTextNode(el.textContent || ''))
+  })
+  body.normalize()
+}
+
+const highlightTerms = (terms: string[]): number => {
+  if (editorMode.value === 'code') {
+    if (terms.length) locateTerm(terms[0])
+    return terms.length
+  }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return 0
+  clearHighlights()
+  const re = buildTermRegex(terms)
+  if (!re) return 0
+  const doc = ed.getDoc?.()
+  const body = ed.getBody?.()
+  if (!doc || !body) return 0
+
+  const textNodes: Text[] = []
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+    acceptNode(node: Node) {
+      const parent = node.parentElement
+      if (!parent) return NodeFilter.FILTER_REJECT
+      if (parent.closest('icp-overseas, script, style, [data-fanke-node], mark[data-icp-mark]')) {
+        return NodeFilter.FILTER_REJECT
+      }
+      return (node.nodeValue || '').trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    },
+  })
+  let cur: Node | null
+  while ((cur = walker.nextNode())) textNodes.push(cur as Text)
+
+  let count = 0
+  let firstMark: HTMLElement | null = null
+  for (const tn of textNodes) {
+    const txt = tn.nodeValue || ''
+    re.lastIndex = 0
+    if (!re.test(txt)) continue
+    re.lastIndex = 0
+    const frag = doc.createDocumentFragment()
+    let last = 0
+    let m: RegExpExecArray | null
+    while ((m = re.exec(txt)) !== null) {
+      if (m.index > last) frag.appendChild(doc.createTextNode(txt.slice(last, m.index)))
+      const mark = doc.createElement('mark')
+      mark.className = 'fanke-icp-mark'
+      mark.setAttribute('data-icp-mark', '1')
+      mark.setAttribute('data-icp-term', m[0].toLowerCase())
+      mark.textContent = m[0]
+      if (!firstMark) firstMark = mark
+      frag.appendChild(mark)
+      count++
+      last = m.index + m[0].length
+      if (m[0].length === 0) break
+    }
+    if (last < txt.length) frag.appendChild(doc.createTextNode(txt.slice(last)))
+    tn.parentNode?.replaceChild(frag, tn)
+  }
+  if (firstMark) {
+    firstMark.classList.add('is-focused')
+    firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+  return count
+}
+
+let lastLocateCursor = 0
+let lastLocateTerm = ''
+
+const locateTerm = (term: string): boolean => {
+  const kw = String(term || '').trim()
+  if (!kw) return false
+  if (editorMode.value === 'code') {
+    const ta = sourceCodeEl.value
+    const lower = sourceCode.value.toLowerCase()
+    const kwLower = kw.toLowerCase()
+    const startFrom = lastLocateTerm === kwLower ? lastLocateCursor : 0
+    let idx = lower.indexOf(kwLower, startFrom)
+    if (idx < 0 && startFrom > 0) idx = lower.indexOf(kwLower, 0)
+    if (idx < 0) return false
+    lastLocateTerm = kwLower
+    lastLocateCursor = idx + kw.length
+    if (ta) {
+      ta.focus()
+      ta.setSelectionRange(idx, idx + kw.length)
+      const ratio = idx / Math.max(1, sourceCode.value.length)
+      ta.scrollTop = Math.max(0, ta.scrollHeight * ratio - ta.clientHeight / 3)
+    }
+    return true
+  }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return false
+  const body = ed.getBody?.()
+  if (!body) return false
+  const marks = Array.from(body.querySelectorAll('mark[data-icp-mark]')) as HTMLElement[]
+  const kwLower = kw.toLowerCase()
+  const matched = marks.filter((m) => (m.getAttribute('data-icp-term') || '').toLowerCase() === kwLower || (m.textContent || '').toLowerCase().includes(kwLower))
+  if (!matched.length) {
+    highlightTerms([kw])
+    return true
+  }
+  marks.forEach((m) => m.classList.remove('is-focused'))
+  const nextIdx = lastLocateTerm === kwLower ? (lastLocateCursor % matched.length) : 0
+  lastLocateTerm = kwLower
+  lastLocateCursor = nextIdx + 1
+  const target = matched[nextIdx]
+  target.classList.add('is-focused')
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  return true
+}
+
+const wrapOverseas = (term?: string): boolean => {
+  if (editorMode.value === 'code') {
+    const ta = sourceCodeEl.value
+    if (ta && ta.selectionStart !== ta.selectionEnd) {
+      const s = ta.selectionStart
+      const e = ta.selectionEnd
+      const sel = sourceCode.value.slice(s, e)
+      const wrapped = sel.startsWith('<icp-overseas>') && sel.endsWith('</icp-overseas>')
+        ? sel.slice('<icp-overseas>'.length, -'</icp-overseas>'.length)
+        : `<icp-overseas>${sel}</icp-overseas>`
+      sourceCode.value = sourceCode.value.slice(0, s) + wrapped + sourceCode.value.slice(e)
+      onSourceInput()
+      return true
+    }
+    if (term) {
+      const idx = sourceCode.value.toLowerCase().indexOf(term.toLowerCase())
+      if (idx >= 0) {
+        const orig = sourceCode.value.slice(idx, idx + term.length)
+        sourceCode.value = sourceCode.value.slice(0, idx) + `<icp-overseas>${orig}</icp-overseas>` + sourceCode.value.slice(idx + term.length)
+        onSourceInput()
+        return true
+      }
+    }
+    return false
+  }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return false
+  const node = ed.selection?.getNode?.() as HTMLElement | null
+  const existing = node?.closest?.('icp-overseas') as HTMLElement | null
+  if (existing && !term) {
+    ed.undoManager.transact(() => {
+      const doc = ed.getDoc()
+      const frag = doc.createDocumentFragment()
+      while (existing.firstChild) frag.appendChild(existing.firstChild)
+      existing.parentNode?.replaceChild(frag, existing)
+    })
+    userEdited = true
+    syncValue(ed)
+    return true
+  }
+  const selHtml = (ed.selection?.getContent?.({ format: 'html' }) || '').trim()
+  if (selHtml && !term) {
+    ed.undoManager.transact(() => {
+      ed.selection.setContent(`<icp-overseas>${selHtml}</icp-overseas>`)
+    })
+    userEdited = true
+    syncValue(ed)
+    return true
+  }
+  if (term) {
+    const body = ed.getBody?.()
+    if (body) {
+      const kwLower = term.toLowerCase()
+      const mark = Array.from(body.querySelectorAll('mark[data-icp-mark]')).find(
+        (m: any) => (m.textContent || '').toLowerCase().includes(kwLower),
+      ) as HTMLElement | undefined
+      if (mark && !mark.closest('icp-overseas')) {
+        const block = mark.closest('p, li, blockquote, div') as HTMLElement | null
+        const targetEl = block && block !== body ? block : mark
+        ed.undoManager.transact(() => {
+          const doc = ed.getDoc()
+          const wrapper = doc.createElement('icp-overseas')
+          if (targetEl === block) {
+            wrapper.innerHTML = block.innerHTML
+            block.innerHTML = ''
+            block.appendChild(wrapper)
+          } else {
+            wrapper.textContent = mark.textContent || ''
+            mark.replaceWith(wrapper)
+          }
+        })
+        userEdited = true
+        syncValue(ed)
+        return true
+      }
+    }
+    return false
+  }
+  // 无选区时插入占位标签，方便直接输入
+  ed.undoManager.transact(() => {
+    ed.insertContent('<icp-overseas>仅境外可见内容</icp-overseas>')
+  })
+  userEdited = true
+  syncValue(ed)
+  return true
+}
+
 defineExpose({
   insertNode,
   insertNodeDirect,
@@ -721,6 +959,10 @@ defineExpose({
   getSelectionText,
   insertSelectionText,
   undo,
+  highlightTerms,
+  locateTerm,
+  clearHighlights,
+  wrapOverseas,
 })
 
 watch(
@@ -799,6 +1041,13 @@ onMounted(async () => {
             :class="{ active: editorMode === 'code' }"
             @click="switchMode('code')"
           >HTML 源码</button>
+          <button
+            v-if="editorMode === 'code'"
+            type="button"
+            class="mode-tab"
+            title="用 <icp-overseas> 包裹当前选中的源码（境内 IP 自动隐藏）"
+            @click="wrapOverseas()"
+          >🌐 仅境外可见</button>
         </div>
         <span class="mode-hint">
           {{ editorMode === 'visual' ? '双击插件卡片/代码块可编辑属性；右键可局部编辑 HTML' : '直接编辑落库 HTML，切换回可视化时自动渲染插件效果' }}
@@ -818,10 +1067,11 @@ onMounted(async () => {
 
       <textarea
         v-if="editorMode === 'code'"
+        ref="sourceCodeEl"
         v-model="sourceCode"
         class="source-code-area"
         spellcheck="false"
-        placeholder="在此直接编辑文章 HTML 源码（含 <fanke-img>、<social-card>、<fanke-code> 等插件标签）…"
+        placeholder="在此直接编辑文章 HTML 源码（含 <fanke-img>、<social-card>、<fanke-code>、<icp-overseas> 等插件标签）…"
         @input="onSourceInput"
       />
 

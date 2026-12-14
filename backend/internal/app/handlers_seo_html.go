@@ -269,7 +269,7 @@ func (a *App) ServeSEOHome(w http.ResponseWriter, r *http.Request) {
 			href := "/posts/" + url.PathEscape(p.Slug)
 			fmt.Fprintf(&body, `<li><article><h2><a href="%s">%s</a></h2>`, html.EscapeString(href), html.EscapeString(p.Title))
 			if strings.TrimSpace(p.Summary) != "" && !p.HasPassword {
-				fmt.Fprintf(&body, `<p>%s</p>`, html.EscapeString(p.Summary))
+				fmt.Fprintf(&body, `<p>%s</p>`, html.EscapeString(processICPOverseasContent(p.Summary, pol.Restrict)))
 			}
 			body.WriteString(`</article></li>`)
 		}
@@ -314,12 +314,10 @@ func (a *App) ServeSEOArchives(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pol := a.evalICPPolicy(r)
-	items, _, _ := a.DB.ListPosts(r.Context(), repo.PostQuery{
+	items, _ := a.listAllPosts(r.Context(), repo.PostQuery{
 		Status:       "published",
 		PublicOnly:   true,
 		ExcludePages: true,
-		Page:         1,
-		Per:          200,
 		SortField:    "date",
 	})
 
@@ -370,6 +368,7 @@ func (a *App) ServeSEOPost(w http.ResponseWriter, r *http.Request) {
 		writeSEOHTML(w, http.StatusNotFound, idx)
 		return
 	}
+	applyICPOverseasFilter(p, pol.Restrict)
 
 	site := a.loadSiteMeta(r.Context())
 	base := a.siteBaseURL(r)

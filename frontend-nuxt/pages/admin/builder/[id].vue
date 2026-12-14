@@ -19,6 +19,23 @@
       </div>
 
       <div class="cp-studio__right">
+        <PluginPanelHost
+          size="small"
+          :post-id="id"
+          :title="form.title"
+          :summary="form.summary"
+          content=""
+          editor-mode="builder"
+          :page-blocks="form.page_blocks"
+          @apply="applyPluginSuggestions"
+          @apply-page-blocks="applyPluginPageBlocks"
+          @apply-replacements="applyPluginReplacements"
+          @undo-content="undoPluginChange"
+          @highlight="onPluginHighlight"
+          @locate="onPluginLocate"
+          @clear-highlight="onPluginClearHighlight"
+          @wrap-overseas="onPluginWrapOverseas"
+        />
         <el-button v-if="form.slug" size="small" @click="openPublicPreview">查看页面</el-button>
         <el-button v-if="form.status !== 'published'" size="small" :loading="saving" @click="publishAndSave">
           发布上线
@@ -28,7 +45,7 @@
     </header>
 
     <div class="cp-studio__workspace">
-      <VisualPageBuilder v-model="form.page_blocks" fullscreen />
+      <VisualPageBuilder ref="builderRef" v-model="form.page_blocks" fullscreen />
     </div>
 
     <el-drawer v-model="settingsOpen" title="文章与页面设置" size="420px">
@@ -73,6 +90,7 @@
 import { ElMessage } from 'element-plus'
 import { Back } from '@element-plus/icons-vue'
 import VisualPageBuilder from '~/components/admin/page-builder/VisualPageBuilder.vue'
+import PluginPanelHost from '~/components/admin/PluginPanelHost.vue'
 import { createEmptyLayout, normalizeLayoutDoc } from '~/components/page-blocks/types'
 import { convertArticleHtmlToLayoutDoc, hasBlockConverter } from '~/components/page-blocks/htmlToPageBlocks'
 import { applyFallbacks } from '~/utils/tagFallback'
@@ -222,6 +240,97 @@ function goList() {
 
 function goClassicForm() {
   navigateTo(`/admin/posts/${id}`)
+}
+
+const builderRef = ref<any>(null)
+let lastBlocksSnapshot: any = null
+
+function cloneBlocks(v: any) {
+  return JSON.parse(JSON.stringify(v))
+}
+
+function walkReplaceStrings(node: any, replacer: (s: string) => string): any {
+  if (typeof node === 'string') return replacer(node)
+  if (Array.isArray(node)) return node.map((item) => walkReplaceStrings(item, replacer))
+  if (node && typeof node === 'object') {
+    const out: Record<string, any> = {}
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'id' || k === 'type' || k === 'url' || k === 'src' || k === 'href' || k === 'avatar') {
+        out[k] = v
+      } else {
+        out[k] = walkReplaceStrings(v, replacer)
+      }
+    }
+    return out
+  }
+  return node
+}
+
+function applyPluginSuggestions(suggestions: { title?: string; summary?: string }) {
+  if (typeof suggestions.title === 'string') form.title = suggestions.title
+  if (typeof suggestions.summary === 'string') form.summary = suggestions.summary
+}
+
+function applyPluginPageBlocks(blocks: any) {
+  lastBlocksSnapshot = cloneBlocks(form.page_blocks)
+  form.page_blocks = normalizeLayoutDoc(blocks)
+}
+
+function applyPluginReplacements(pairs: Array<{ from: string; to: string }>) {
+  if (!pairs?.length) return
+  lastBlocksSnapshot = cloneBlocks(form.page_blocks)
+  let changed = 0
+  form.page_blocks = walkReplaceStrings(form.page_blocks, (s) => {
+    let next = s
+    for (const p of pairs) {
+      if (!p.from || p.from === p.to) continue
+      if (next.includes(p.from)) {
+        next = next.split(p.from).join(p.to)
+        changed++
+      }
+    }
+    return next
+  })
+  if (changed > 0) push(`已在页面模块中应用 ${changed} 处修改，可点击撤销恢复`, true)
+  else push('未在页面模块中找到待替换片段', false)
+}
+
+function undoPluginChange() {
+  if (lastBlocksSnapshot) {
+    form.page_blocks = normalizeLayoutDoc(lastBlocksSnapshot)
+    lastBlocksSnapshot = null
+  }
+}
+
+function onPluginHighlight(payload: { terms: string[]; block_ids?: string[] }) {
+  builderRef.value?.highlightBlocks?.(payload.block_ids || [], payload.terms || [])
+}
+
+function onPluginLocate(payload: { term: string; block_id?: string }) {
+  builderRef.value?.selectAndFocusBlock?.(payload.block_id, payload.term)
+}
+
+function onPluginClearHighlight() {
+  builderRef.value?.clearBlockHighlights?.()
+}
+
+function onPluginWrapOverseas(payload: { term?: string; block_id?: string }) {
+  const kw = String(payload?.term || '').trim()
+  if (!kw) {
+    push('请在模块富文本工具栏点击「🌐 仅境外」包裹选中文字', false)
+    return
+  }
+  lastBlocksSnapshot = cloneBlocks(form.page_blocks)
+  let wrapped = 0
+  form.page_blocks = walkReplaceStrings(form.page_blocks, (s) => {
+    if (s.includes('<icp-overseas>') && s.includes(kw)) return s
+    const idx = s.toLowerCase().indexOf(kw.toLowerCase())
+    if (idx < 0) return s
+    wrapped++
+    return `<icp-overseas>${s}</icp-overseas>`
+  })
+  if (wrapped > 0) push(`已将 ${wrapped} 处含风险文本的字段包裹为「仅境外可见」`, true)
+  else push('未找到待包裹的字段或已被包裹', false)
 }
 
 function openPublicPreview() {

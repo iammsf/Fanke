@@ -13,6 +13,7 @@
       <button type="button" title="引用块" @mousedown.prevent @click="exec('formatBlock', '<blockquote>')">引用</button>
       <button type="button" title="插入链接" @mousedown.prevent @click="addLink">链接</button>
       <button type="button" title="插入代码块（自动检测语言与格式化）" @mousedown.prevent @click="openCodeModal">&lt;/&gt; 代码</button>
+      <button type="button" title="包裹/取消仅境外可见标签（境内 IP 自动隐藏）" @mousedown.prevent @click="toggleOverseas">🌐 仅境外</button>
       <button type="button" title="清除格式" @mousedown.prevent @click="exec('removeFormat')">清除</button>
     </div>
     <div
@@ -144,6 +145,37 @@ function insertCodeBlock() {
   onInput()
   codeModalOpen.value = false
 }
+
+function toggleOverseas() {
+  const el = editableRef.value
+  if (!el) return
+  el.focus()
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return
+  const range = sel.getRangeAt(0)
+  let cur: Node | null = range.commonAncestorContainer
+  while (cur && cur !== el) {
+    if (cur.nodeType === 1 && (cur as HTMLElement).tagName.toLowerCase() === 'icp-overseas') {
+      const parent = cur.parentNode
+      if (parent) {
+        while (cur.firstChild) parent.insertBefore(cur.firstChild, cur)
+        parent.removeChild(cur)
+        onInput()
+      }
+      return
+    }
+    cur = cur.parentNode
+  }
+  if (range.collapsed) {
+    document.execCommand('insertHTML', false, '<icp-overseas>仅境外可见内容</icp-overseas>')
+  } else {
+    const frag = range.extractContents()
+    const wrapper = document.createElement('icp-overseas')
+    wrapper.appendChild(frag)
+    range.insertNode(wrapper)
+  }
+  onInput()
+}
 </script>
 
 <style scoped>
@@ -183,6 +215,19 @@ function insertCodeBlock() {
   font-size: 13px;
   line-height: 1.65;
   outline: none;
+}
+.cp-mini-ve__body :deep(icp-overseas) {
+  display: inline;
+  padding: 1px 6px;
+  border: 1px dashed #d97706;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.1);
+}
+.cp-mini-ve__body :deep(icp-overseas)::before {
+  content: '🌐仅境外 ';
+  font-size: 11px;
+  color: #b45309;
+  font-weight: 600;
 }
 .cp-mini-ve__body :deep(p) { margin: 0 0 0.5em; }
 .cp-mini-code-dlg {

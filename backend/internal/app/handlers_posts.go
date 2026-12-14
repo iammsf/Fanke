@@ -203,9 +203,7 @@ func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.Post
 			origPer = 10
 		}
 		allQ := q
-		allQ.Page = 1
-		allQ.Per = 500
-		rawItems, _, qErr := a.DB.ListPosts(r.Context(), allQ)
+		rawItems, qErr := a.listAllPosts(r.Context(), allQ)
 		if qErr != nil {
 			a.failInternal(w, r, "list posts", qErr)
 			return
@@ -237,9 +235,13 @@ func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.Post
 	for i := range items {
 		items[i].ContentMD = ""
 		items[i].ContentHTML = ""
-		if q.PublicOnly && items[i].HasPassword {
-			items[i].Summary = ""
-			items[i].Locked = true
+		if q.PublicOnly {
+			if items[i].HasPassword {
+				items[i].Summary = ""
+				items[i].Locked = true
+			} else {
+				items[i].Summary = processICPOverseasContent(items[i].Summary, pol.Restrict)
+			}
 		}
 	}
 	if q.PublicOnly {
@@ -339,6 +341,7 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		coverOrDefault(p, a.defaultCovers(r.Context()))
 		a.enrichPostImages(r.Context(), p)
+		applyICPOverseasFilter(p, !previewValid && pol.Restrict)
 	}
 	n, _ := a.DB.CommentCountForPost(r.Context(), p.ID)
 	out := map[string]any{"post": p, "comments": n}

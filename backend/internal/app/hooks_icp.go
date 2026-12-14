@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -342,15 +344,112 @@ func (p icpEffectivePolicy) IsPostIDHidden(id int64) bool {
 	return p.Restrict && p.hiddenIDs[id]
 }
 
+// listAllPosts 按 repo.ListPosts 最大每页 100 条分批拉取全部匹配文章，避免 Per>100 被 repo 截断为 10。
+func (a *App) listAllPosts(ctx context.Context, base repo.PostQuery) ([]repo.Post, error) {
+	if a == nil || a.DB == nil {
+		return nil, nil
+	}
+	const batchSize = 100
+	const maxPages = 50
+	q := base
+	q.Per = batchSize
+	var all []repo.Post
+	for page := 1; page <= maxPages; page++ {
+		q.Page = page
+		batch, total, err := a.DB.ListPosts(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < batchSize || (total > 0 && len(all) >= total) {
+			break
+		}
+	}
+	return all, nil
+}
+
+// ---------- <icp-overseas> 仅境外可见标签处理 ----------
+
+var (
+	icpOverseasTagRe       = regexp.MustCompile(`(?is)<icp-overseas(?:\s[^>]*)?>(.*?)</icp-overseas>`)
+	icpOverseasShortcodeRe = regexp.MustCompile(`(?is)\[icp-overseas\](.*?)\[/icp-overseas\]`)
+	icpShortASCIIRe        = regexp.MustCompile(`^[a-z0-9_-]{1,4}$`)
+)
+
+func countICPOverseasBlocks(s string) int {
+	if !strings.Contains(strings.ToLower(s), "icp-overseas") {
+		return 0
+	}
+	return len(icpOverseasTagRe.FindAllStringIndex(s, -1)) + len(icpOverseasShortcodeRe.FindAllStringIndex(s, -1))
+}
+
+// processICPOverseasContent 处理 <icp-overseas>...</icp-overseas> 与 [icp-overseas]...[/icp-overseas]：
+// strip=true（境内受限访客）整段移除；strip=false（境外/豁免访客）剥离外壳标签保留正文。
+func processICPOverseasContent(s string, strip bool) string {
+	if s == "" || !strings.Contains(strings.ToLower(s), "icp-overseas") {
+		return s
+	}
+	repl := "$1"
+	if strip {
+		repl = ""
+	}
+	out := icpOverseasTagRe.ReplaceAllString(s, repl)
+	out = icpOverseasShortcodeRe.ReplaceAllString(out, repl)
+	return out
+}
+
+func walkICPOverseasJSONValue(v any, strip bool) any {
+	switch x := v.(type) {
+	case string:
+		return processICPOverseasContent(x, strip)
+	case []any:
+		for i := range x {
+			x[i] = walkICPOverseasJSONValue(x[i], strip)
+		}
+		return x
+	case map[string]any:
+		for k, val := range x {
+			x[k] = walkICPOverseasJSONValue(val, strip)
+		}
+		return x
+	default:
+		return v
+	}
+}
+
+func processICPOverseasJSON(raw json.RawMessage, strip bool) json.RawMessage {
+	if len(raw) == 0 || !bytes.Contains(bytes.ToLower(raw), []byte("icp-overseas")) {
+		return raw
+	}
+	var parsed any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return raw
+	}
+	parsed = walkICPOverseasJSONValue(parsed, strip)
+	out, err := json.Marshal(parsed)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+func applyICPOverseasFilter(p *repo.Post, strip bool) {
+	if p == nil {
+		return
+	}
+	p.ContentHTML = processICPOverseasContent(p.ContentHTML, strip)
+	p.ContentMD = processICPOverseasContent(p.ContentMD, strip)
+	p.Summary = processICPOverseasContent(p.Summary, strip)
+	p.PageBlocks = processICPOverseasJSON(p.PageBlocks, strip)
+}
+
 func (a *App) hiddenSlugSet(ctx context.Context, pol icpEffectivePolicy) map[string]bool {
 	if !pol.HasHiddenRules() || a == nil || a.DB == nil {
 		return nil
 	}
-	posts, _, err := a.DB.ListPosts(ctx, repo.PostQuery{
+	posts, err := a.listAllPosts(ctx, repo.PostQuery{
 		Status:     "published",
 		PublicOnly: true,
-		Page:       1,
-		Per:        500,
 		SortField:  "date",
 	})
 	if err != nil {
@@ -473,7 +572,12 @@ var defaultICPScanRules = []icpScanRule{
 	{
 		Category: "跨境网络/代理工具",
 		Level:    "high",
-		Keywords: []string{"翻墙", "科学上网", "梯子", "机场", "xray", "v2ray", "trojan", "shadowsocks", "clash", "sing-box", "vless", "vmess", "hysteria", "wireguard", "fakedns", "gfw", "代理节点", "分流规则"},
+		Keywords: []string{
+			"翻墙", "科学上网", "梯子", "机场", "小飞机", "酸酸乳", "出去看看", "特殊服务",
+			"xray", "v2ray", "trojan", "shadowsocks", "clash", "sing-box", "vless", "vmess",
+			"hysteria", "wireguard", "fakedns", "gfw", "vpn", "ss", "ssr", "sstap", "netch",
+			"代理节点", "代理软件", "分流规则",
+		},
 	},
 	{
 		Category: "版权/资源下载",
@@ -487,13 +591,191 @@ var defaultICPScanRules = []icpScanRule{
 	},
 }
 
+func isASCIIAlphaNum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+// findICPKeywordMatches 在小写文本中查找关键词出现位置。
+// 对 <=4 字符的纯 ASCII 短词（如 ss / ssr / vpn / gfw）强制要求前后非 ASCII 字母数字边界，避免误报 class/https/css/pass。
+func findICPKeywordMatches(lowerText, rawKeyword string) []int {
+	kw := strings.ToLower(strings.TrimSpace(rawKeyword))
+	if kw == "" || lowerText == "" {
+		return nil
+	}
+	needBoundary := icpShortASCIIRe.MatchString(kw)
+	var positions []int
+	start := 0
+	for {
+		idx := strings.Index(lowerText[start:], kw)
+		if idx < 0 {
+			break
+		}
+		abs := start + idx
+		ok := true
+		if needBoundary {
+			if abs > 0 && isASCIIAlphaNum(lowerText[abs-1]) {
+				ok = false
+			}
+			end := abs + len(kw)
+			if end < len(lowerText) && isASCIIAlphaNum(lowerText[end]) {
+				ok = false
+			}
+		}
+		if ok {
+			positions = append(positions, abs)
+		}
+		start = abs + len(kw)
+	}
+	return positions
+}
+
+func extractICPSnippet(plain string, bytePos int, kwLen int) string {
+	if plain == "" {
+		return ""
+	}
+	// 按 rune 截取前后各 ~26 字上下文，保证不截断 UTF-8 字符
+	if bytePos < 0 {
+		bytePos = 0
+	}
+	if bytePos > len(plain) {
+		bytePos = len(plain)
+	}
+	prefixRunes := []rune(plain[:bytePos])
+	midEnd := bytePos + kwLen
+	if midEnd > len(plain) {
+		midEnd = len(plain)
+	}
+	matchStr := plain[bytePos:midEnd]
+	suffixRunes := []rune(plain[midEnd:])
+
+	const ctxRunes = 24
+	pre := ""
+	if len(prefixRunes) > ctxRunes {
+		pre = "…" + string(prefixRunes[len(prefixRunes)-ctxRunes:])
+	} else {
+		pre = string(prefixRunes)
+	}
+	suf := ""
+	if len(suffixRunes) > ctxRunes {
+		suf = string(suffixRunes[:ctxRunes]) + "…"
+	} else {
+		suf = string(suffixRunes)
+	}
+	return strings.TrimSpace(seoSpaceRe.ReplaceAllString(pre+matchStr+suf, " "))
+}
+
+type icpContentHit struct {
+	Field    string `json:"field"`              // "title" | "summary" | "content" | "block"
+	BlockID  string `json:"block_id,omitempty"` // builder 模式下的模块 ID
+	Keyword  string `json:"keyword"`
+	Category string `json:"category"`
+	Level    string `json:"level"`
+	Snippet  string `json:"snippet"`
+	Count    int    `json:"count"`
+}
+
+func buildICPScanRules(cfg icpConfig) []icpScanRule {
+	rules := make([]icpScanRule, 0, len(defaultICPScanRules)+1)
+	rules = append(rules, defaultICPScanRules...)
+	if len(cfg.CustomScanKeywords) > 0 {
+		rules = append(rules, icpScanRule{
+			Category: "自定义关键词",
+			Level:    "high",
+			Keywords: cfg.CustomScanKeywords,
+		})
+	}
+	return rules
+}
+
+func scanICPFieldText(field, blockID, rawHTMLOrText string, rules []icpScanRule) []icpContentHit {
+	// 已被 <icp-overseas> 包裹的内容对境内不可见，不计入违规命中
+	visible := processICPOverseasContent(rawHTMLOrText, true)
+	plain := seoTagRe.ReplaceAllString(visible, " ")
+	plain = html.UnescapeString(plain)
+	plain = strings.TrimSpace(seoSpaceRe.ReplaceAllString(plain, " "))
+	if plain == "" {
+		return nil
+	}
+	lower := strings.ToLower(plain)
+	var hits []icpContentHit
+	seen := map[string]bool{}
+	for _, rule := range rules {
+		for _, kw := range rule.Keywords {
+			k := strings.ToLower(strings.TrimSpace(kw))
+			if k == "" || seen[k] {
+				continue
+			}
+			pos := findICPKeywordMatches(lower, kw)
+			if len(pos) == 0 {
+				continue
+			}
+			seen[k] = true
+			hits = append(hits, icpContentHit{
+				Field:    field,
+				BlockID:  blockID,
+				Keyword:  kw,
+				Category: rule.Category,
+				Level:    rule.Level,
+				Snippet:  extractICPSnippet(plain, pos[0], len(k)),
+				Count:    len(pos),
+			})
+		}
+	}
+	return hits
+}
+
+func collectBuilderBlockTexts(raw json.RawMessage) ([]struct{ BlockID, Text string }, int) {
+	if len(raw) == 0 {
+		return nil, 0
+	}
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		return nil, 0
+	}
+	var out []struct{ BlockID, Text string }
+	protected := 0
+	var walk func(v any, curBlockID string)
+	walk = func(v any, curBlockID string) {
+		switch x := v.(type) {
+		case map[string]any:
+			bid := curBlockID
+			if idStr, ok := x["id"].(string); ok && strings.TrimSpace(idStr) != "" {
+				bid = strings.TrimSpace(idStr)
+			}
+			for k, val := range x {
+				if k == "id" || k == "type" || k == "style" || k == "layout" || k == "url" || k == "src" || k == "href" || k == "avatar" {
+					continue
+				}
+				walk(val, bid)
+			}
+		case []any:
+			for _, item := range x {
+				walk(item, curBlockID)
+			}
+		case string:
+			s := strings.TrimSpace(x)
+			if s == "" || strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "/") {
+				return
+			}
+			protected += countICPOverseasBlocks(s)
+			out = append(out, struct{ BlockID, Text string }{BlockID: curBlockID, Text: s})
+		}
+	}
+	walk(root, "")
+	return out, protected
+}
+
 func hookICPManage(ctx context.Context, a *App, ext *repo.Extension, payload json.RawMessage) (any, error) {
 	var req struct {
-		Action   string     `json:"action"`
-		Config   *icpConfig `json:"config"`
-		TestIP   string     `json:"test_ip"`
-		ClientIP string     `json:"_client_ip"`
-		IsAdmin  bool       `json:"_is_admin"`
+		Action     string          `json:"action"`
+		Config     *icpConfig      `json:"config"`
+		TestIP     string          `json:"test_ip"`
+		Title      string          `json:"title"`
+		Summary    string          `json:"summary"`
+		Content    string          `json:"content"`
+		PageBlocks json.RawMessage `json:"page_blocks"`
+		ClientIP   string          `json:"_client_ip"`
+		IsAdmin    bool            `json:"_is_admin"`
 	}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &req); err != nil {
@@ -519,12 +801,10 @@ func hookICPManage(ctx context.Context, a *App, ext *repo.Extension, payload jso
 	case "", "get":
 		cfg := loadCfg()
 		cur := classifyVisitorIP(req.ClientIP, cfg, req.IsAdmin)
-		posts, _, err := a.DB.ListPosts(ctx, repo.PostQuery{
+		posts, err := a.listAllPosts(ctx, repo.PostQuery{
 			Status:       "published",
 			PublicOnly:   true,
 			ExcludePages: false,
-			Page:         1,
-			Per:          200,
 			SortField:    "date",
 		})
 		if err != nil {
@@ -609,33 +889,56 @@ func hookICPManage(ctx context.Context, a *App, ext *repo.Extension, payload jso
 			"hidden_post_count": len(cfg.HiddenPostIDs),
 		}, nil
 
+	case "check_content":
+		cfg := loadCfg()
+		rules := buildICPScanRules(cfg)
+		var hits []icpContentHit
+		protected := countICPOverseasBlocks(req.Title) + countICPOverseasBlocks(req.Summary) + countICPOverseasBlocks(req.Content)
+		hits = append(hits, scanICPFieldText("title", "", req.Title, rules)...)
+		hits = append(hits, scanICPFieldText("summary", "", req.Summary, rules)...)
+		hits = append(hits, scanICPFieldText("content", "", req.Content, rules)...)
+		if len(req.PageBlocks) > 0 && string(bytes.TrimSpace(req.PageBlocks)) != "null" {
+			blockTexts, bProt := collectBuilderBlockTexts(req.PageBlocks)
+			protected += bProt
+			for _, bt := range blockTexts {
+				hits = append(hits, scanICPFieldText("block", bt.BlockID, bt.Text, rules)...)
+			}
+		}
+		kwSet := map[string]bool{}
+		matchedKeywords := make([]string, 0)
+		for _, h := range hits {
+			if !kwSet[h.Keyword] {
+				kwSet[h.Keyword] = true
+				matchedKeywords = append(matchedKeywords, h.Keyword)
+			}
+		}
+		if hits == nil {
+			hits = []icpContentHit{}
+		}
+		return map[string]any{
+			"clean":            len(hits) == 0,
+			"hits":             hits,
+			"matched_keywords": matchedKeywords,
+			"protected_blocks": protected,
+		}, nil
+
 	case "scan_posts":
 		cfg := loadCfg()
 		hiddenSet := map[int64]bool{}
 		for _, id := range cfg.HiddenPostIDs {
 			hiddenSet[id] = true
 		}
-		posts, _, err := a.DB.ListPosts(ctx, repo.PostQuery{
+		posts, err := a.listAllPosts(ctx, repo.PostQuery{
 			Status:       "published",
 			PublicOnly:   true,
 			ExcludePages: false,
-			Page:         1,
-			Per:          200,
 			SortField:    "date",
 		})
 		if err != nil {
 			return nil, err
 		}
 
-		rules := make([]icpScanRule, 0, len(defaultICPScanRules)+1)
-		rules = append(rules, defaultICPScanRules...)
-		if len(cfg.CustomScanKeywords) > 0 {
-			rules = append(rules, icpScanRule{
-				Category: "自定义关键词",
-				Level:    "high",
-				Keywords: cfg.CustomScanKeywords,
-			})
-		}
+		rules := buildICPScanRules(cfg)
 
 		type scanHit struct {
 			ID         int64    `json:"id"`
@@ -649,12 +952,19 @@ func hookICPManage(ctx context.Context, a *App, ext *repo.Extension, payload jso
 		hits := []scanHit{}
 		for _, p := range posts {
 			full, err := a.DB.PostBySlug(ctx, p.Slug, false, false)
-			bodyText := p.Summary
+			bodyText := processICPOverseasContent(p.Summary, true)
 			if err == nil && full != nil {
-				plain := seoTagRe.ReplaceAllString(full.ContentHTML, " ")
-				bodyText = p.Title + " " + p.Summary + " " + html.UnescapeString(plain)
+				visibleHTML := processICPOverseasContent(full.ContentHTML, true)
+				plain := seoTagRe.ReplaceAllString(visibleHTML, " ")
+				bodyText = p.Title + " " + processICPOverseasContent(p.Summary, true) + " " + html.UnescapeString(plain)
+				if len(full.PageBlocks) > 0 {
+					blockTexts, _ := collectBuilderBlockTexts(full.PageBlocks)
+					for _, bt := range blockTexts {
+						bodyText += " " + seoTagRe.ReplaceAllString(processICPOverseasContent(bt.Text, true), " ")
+					}
+				}
 			} else {
-				bodyText = p.Title + " " + p.Summary
+				bodyText = p.Title + " " + bodyText
 			}
 			for _, t := range p.Terms {
 				bodyText += " " + t.Name + " " + t.Slug
@@ -666,11 +976,7 @@ func hookICPManage(ctx context.Context, a *App, ext *repo.Extension, payload jso
 			level := "medium"
 			for _, rule := range rules {
 				for _, kw := range rule.Keywords {
-					k := strings.ToLower(strings.TrimSpace(kw))
-					if k == "" {
-						continue
-					}
-					if strings.Contains(lower, k) {
+					if len(findICPKeywordMatches(lower, kw)) > 0 {
 						matchedCats[rule.Category] = true
 						matchedKws[kw] = true
 						if rule.Level == "high" {
