@@ -49,6 +49,94 @@ function fmtTime(iso?: string): string {
   }
 }
 
+let stripTags: string[] = ['icp-overseas']
+let defaultStripTags: string[] = ['icp-overseas']
+let registeredTags: string[] = []
+const TAG_NAME_RE = /^[a-z][a-z0-9-]{0,47}$/
+
+function normalizeTagName(raw: string): string {
+  const t = String(raw || '')
+    .trim()
+    .replace(/^<\/?/, '')
+    .replace(/\/?>$/, '')
+    .trim()
+    .toLowerCase()
+  if (!t || t.endsWith('-') || !TAG_NAME_RE.test(t)) return ''
+  return t
+}
+
+function renderStripTags() {
+  const list = $('stripTagsList')
+  if (list) {
+    if (!stripTags.length) {
+      list.innerHTML = '<span class="hint">当前为空（仅保留内置 script/style/iframe 等安全过滤）</span>'
+    } else {
+      list.innerHTML = stripTags
+        .map(
+          (t) =>
+            `<span class="tag-chip">&lt;${esc(t)}&gt;<button type="button" data-remove-tag="${esc(t)}" title="移除">×</button></span>`
+        )
+        .join('')
+      list.querySelectorAll('button[data-remove-tag]').forEach((btn: HTMLButtonElement) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-remove-tag') || ''
+          stripTags = stripTags.filter((x) => x !== target)
+          renderStripTags()
+        })
+      })
+    }
+  }
+  const wrap = $('registeredTagsWrap')
+  const bar = $('registeredTagsBar')
+  if (wrap && bar) {
+    const avail = registeredTags.filter((t) => !stripTags.includes(t))
+    if (!avail.length) {
+      wrap.classList.add('hidden')
+      bar.innerHTML = ''
+    } else {
+      wrap.classList.remove('hidden')
+      bar.innerHTML = avail
+        .map((t) => `<button type="button" class="tag-chip suggest" data-add-tag="${esc(t)}">+ &lt;${esc(t)}&gt;</button>`)
+        .join('')
+      bar.querySelectorAll('button[data-add-tag]').forEach((btn: HTMLButtonElement) => {
+        btn.addEventListener('click', () => {
+          const target = normalizeTagName(btn.getAttribute('data-add-tag') || '')
+          if (target && !stripTags.includes(target) && stripTags.length < 64) {
+            stripTags.push(target)
+            renderStripTags()
+          }
+        })
+      })
+    }
+  }
+}
+
+function addStripTagsFromInput(silent = false) {
+  const input = $('stripTagInput') as HTMLInputElement | null
+  if (!input) return
+  const raw = input.value.trim()
+  if (!raw) return
+  const parts = raw.split(/[,，\s;；]+/).filter(Boolean)
+  const invalid: string[] = []
+  let added = 0
+  for (const part of parts) {
+    const tag = normalizeTagName(part)
+    if (!tag) {
+      invalid.push(part)
+      continue
+    }
+    if (!stripTags.includes(tag) && stripTags.length < 64) {
+      stripTags.push(tag)
+      added++
+    }
+  }
+  input.value = invalid.join(', ')
+  if (added > 0) renderStripTags()
+  if (invalid.length && !silent) {
+    showToast(`已忽略无效标签名：${invalid.join('、')}（仅支持字母开头、含数字或连字符）`, false)
+  }
+}
+
 // ==================== 设置页模式 ====================
 async function loadSettings() {
   try {
@@ -67,12 +155,19 @@ async function loadSettings() {
     $('appendSourceFooter').checked = cfg.append_source_footer !== false
     $('needOpenComment').checked = cfg.need_open_comment !== false
     $('onlyFansCanComment').checked = !!cfg.only_fans_can_comment
+    defaultStripTags = Array.isArray(res?.default_strip_tags) && res.default_strip_tags.length
+      ? [...res.default_strip_tags]
+      : ['icp-overseas']
+    registeredTags = Array.isArray(res?.registered_tags) ? [...res.registered_tags] : []
+    stripTags = Array.isArray(cfg.strip_tags) ? [...cfg.strip_tags] : [...defaultStripTags]
+    renderStripTags()
   } catch (e: any) {
     showToast('加载配置失败: ' + (e?.message || e), false)
   }
 }
 
 async function saveSettings() {
+  addStripTagsFromInput(true)
   const btn = $('btnSave')
   btn.disabled = true
   try {
@@ -86,7 +181,8 @@ async function saveSettings() {
       auto_sync_on_publish: $('autoSyncOnPublish').checked,
       append_source_footer: $('appendSourceFooter').checked,
       need_open_comment: $('needOpenComment').checked,
-      only_fans_can_comment: $('onlyFansCanComment').checked
+      only_fans_can_comment: $('onlyFansCanComment').checked,
+      strip_tags: [...stripTags]
     }
     const sec = $('appSecret').value.trim()
     if (sec) payload.app_secret = sec
@@ -289,6 +385,17 @@ async function boot() {
     $('settingsView').classList.remove('hidden')
     $('btnSave').addEventListener('click', saveSettings)
     $('btnTest').addEventListener('click', testConnection)
+    $('btnAddStripTag').addEventListener('click', () => addStripTagsFromInput(false))
+    $('btnResetStripTags').addEventListener('click', () => {
+      stripTags = [...defaultStripTags]
+      renderStripTags()
+    })
+    $('stripTagInput').addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (ev.key === 'Enter' || ev.key === ',' || ev.key === '，') {
+        ev.preventDefault()
+        addStripTagsFromInput(false)
+      }
+    })
     await loadSettings()
     await loadPostList()
   }

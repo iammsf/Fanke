@@ -19,6 +19,8 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,20 +42,27 @@ const (
 	wechatDefaultAPIBase    = "https://api.weixin.qq.com"
 	wechatMaxImageBytes     = 10 << 20 // 10 MiB
 	wechatMaxMediaCacheSize = 500
+	wechatMaxStripTags      = 64
+)
+
+var (
+	defaultWeChatStripTags = []string{"icp-overseas"}
+	wechatStripTagNameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,47}$`)
 )
 
 type wechatMPConfig struct {
-	AppID              string `json:"app_id"`
-	AppSecret          string `json:"app_secret,omitempty"`
-	APIBaseURL         string `json:"api_base_url,omitempty"`
-	HTTPProxy          string `json:"http_proxy,omitempty"`
-	DefaultAuthor      string `json:"default_author,omitempty"`
-	DefaultCoverURL    string `json:"default_cover_url,omitempty"`
-	Theme              string `json:"theme,omitempty"` // clean | warm | tech
-	AutoSyncOnPublish  bool   `json:"auto_sync_on_publish"`
-	AppendSourceFooter bool   `json:"append_source_footer"`
-	NeedOpenComment    bool   `json:"need_open_comment"`
-	OnlyFansCanComment bool   `json:"only_fans_can_comment"`
+	AppID              string   `json:"app_id"`
+	AppSecret          string   `json:"app_secret,omitempty"`
+	APIBaseURL         string   `json:"api_base_url,omitempty"`
+	HTTPProxy          string   `json:"http_proxy,omitempty"`
+	DefaultAuthor      string   `json:"default_author,omitempty"`
+	DefaultCoverURL    string   `json:"default_cover_url,omitempty"`
+	Theme              string   `json:"theme,omitempty"` // clean | warm | tech
+	AutoSyncOnPublish  bool     `json:"auto_sync_on_publish"`
+	AppendSourceFooter bool     `json:"append_source_footer"`
+	NeedOpenComment    bool     `json:"need_open_comment"`
+	OnlyFansCanComment bool     `json:"only_fans_can_comment"`
+	StripTags          []string `json:"strip_tags"`
 }
 
 type wechatSyncRecord struct {
@@ -107,7 +116,51 @@ func defaultWeChatMPConfig() wechatMPConfig {
 		AppendSourceFooter: true,
 		NeedOpenComment:    true,
 		OnlyFansCanComment: false,
+		StripTags:          append([]string(nil), defaultWeChatStripTags...),
 	}
+}
+
+func normalizeWeChatStripTags(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]bool, len(in))
+	for _, raw := range in {
+		t := strings.TrimSpace(raw)
+		t = strings.TrimPrefix(t, "</")
+		t = strings.TrimPrefix(t, "<")
+		t = strings.TrimSuffix(t, "/>")
+		t = strings.TrimSuffix(t, ">")
+		t = strings.ToLower(strings.TrimSpace(t))
+		if t == "" || strings.HasSuffix(t, "-") || !wechatStripTagNameRe.MatchString(t) {
+			continue
+		}
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+		if len(out) >= wechatMaxStripTags {
+			break
+		}
+	}
+	return out
+}
+
+func stripWeChatTagsPlain(s string, stripTags []string) string {
+	tags := normalizeWeChatStripTags(stripTags)
+	if strings.TrimSpace(s) == "" || len(tags) == 0 {
+		return s
+	}
+	out := s
+	for _, tag := range tags {
+		if !strings.Contains(strings.ToLower(out), tag) {
+			continue
+		}
+		q := regexp.QuoteMeta(tag)
+		out = regexp.MustCompile(`(?is)<`+q+`(?:\s[^>]*)?>.*?</`+q+`>`).ReplaceAllString(out, "")
+		out = regexp.MustCompile(`(?is)<`+q+`(?:\s[^>]*)?/>`).ReplaceAllString(out, "")
+		out = regexp.MustCompile(`(?is)\[`+q+`\].*?\[/`+q+`\]`).ReplaceAllString(out, "")
+	}
+	return strings.TrimSpace(out)
 }
 
 func ensureWeChatMPTable(ctx context.Context, a *App) error {
@@ -151,6 +204,7 @@ func loadWeChatMPConfig(ctx context.Context, a *App) (wechatMPConfig, error) {
 	if cfg.Theme != "clean" && cfg.Theme != "warm" && cfg.Theme != "tech" {
 		cfg.Theme = "clean"
 	}
+	cfg.StripTags = normalizeWeChatStripTags(cfg.StripTags)
 	return cfg, nil
 }
 
@@ -159,6 +213,7 @@ func saveWeChatMPConfig(ctx context.Context, a *App, cfg wechatMPConfig) error {
 		return err
 	}
 	stored := cfg
+	stored.StripTags = normalizeWeChatStripTags(stored.StripTags)
 	if stored.AppSecret != "" && a.DB.Box != nil {
 		enc, err := a.DB.Box.Seal(stored.AppSecret)
 		if err != nil {
@@ -264,6 +319,7 @@ func maskWeChatConfig(cfg wechatMPConfig) map[string]any {
 		"append_source_footer":  cfg.AppendSourceFooter,
 		"need_open_comment":     cfg.NeedOpenComment,
 		"only_fans_can_comment": cfg.OnlyFansCanComment,
+		"strip_tags":            normalizeWeChatStripTags(cfg.StripTags),
 	}
 }
 
@@ -603,11 +659,20 @@ type wechatFootLink struct {
 	URL  string
 }
 
-func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFooter bool, resolveImg func(src string) (string, error)) wechatRenderResult {
+func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFooter bool, stripTags []string, resolveImg func(src string) (string, error)) wechatRenderResult {
 	pal := wechatPalette(themeName)
 	res := wechatRenderResult{}
 	if strings.TrimSpace(rawHTML) == "" {
 		return res
+	}
+	normalizedStrip := normalizeWeChatStripTags(stripTags)
+	stripSet := make(map[string]bool, len(normalizedStrip))
+	for _, tag := range normalizedStrip {
+		stripSet[tag] = true
+		if strings.Contains(strings.ToLower(rawHTML), "["+tag+"]") {
+			q := regexp.QuoteMeta(tag)
+			rawHTML = regexp.MustCompile(`(?is)\[`+q+`\].*?\[/`+q+`\]`).ReplaceAllString(rawHTML, "")
+		}
 	}
 	doc, err := xhtml.Parse(strings.NewReader("<!doctype html><html><body>" + rawHTML + "</body></html>"))
 	if err != nil {
@@ -743,6 +808,9 @@ func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFoote
 		}
 
 		tag := strings.ToLower(n.Data)
+		if stripSet[tag] {
+			return
+		}
 		switch tag {
 		case "script", "style", "iframe", "object", "embed", "noscript":
 			return
@@ -766,25 +834,42 @@ func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFoote
 			renderCodeBlock(out, lang, title, codeText)
 			return
 		case "fanke-img":
-			renderImage(out, getAttr(n, "src"), getAttr(n, "alt"), textContent(n))
+			capText := strings.TrimSpace(textContent(n))
+			if capText == "" {
+				capText = strings.TrimSpace(getAttr(n, "des"))
+			}
+			renderImage(out, getAttr(n, "src"), getAttr(n, "alt"), capText)
 			return
 		case "img":
 			renderImage(out, getAttr(n, "src"), getAttr(n, "alt"), "")
 			return
-		case "fanke-social-card":
-			title := getAttr(n, "title")
-			desc := getAttr(n, "desc")
-			cardURL := getAttr(n, "url")
-			badge := getAttr(n, "platform")
+		case "social-card", "fanke-social-card":
+			title := strings.TrimSpace(getAttr(n, "title"))
+			subtitle := strings.TrimSpace(getAttr(n, "subtitle"))
+			desc := strings.TrimSpace(getAttr(n, "description"))
+			if desc == "" {
+				desc = strings.TrimSpace(getAttr(n, "desc"))
+			}
+			bodyText := strings.TrimSpace(textContent(n))
 			if title == "" {
-				title = textContent(n)
+				title = bodyText
+			} else if desc == "" {
+				desc = bodyText
+			}
+			cardURL := strings.TrimSpace(getAttr(n, "url"))
+			badge := strings.TrimSpace(getAttr(n, "badge"))
+			if badge == "" {
+				badge = strings.TrimSpace(getAttr(n, "platform"))
 			}
 			out.WriteString(`<section style="margin:16px 0;padding:14px 16px;border:1px solid ` + pal.Border + `;border-left:4px solid ` + pal.Accent + `;border-radius:8px;background:` + pal.QuoteBg + `;">`)
 			if badge != "" {
 				out.WriteString(`<p style="margin:0 0 4px;font-size:12px;color:` + pal.Accent + `;font-weight:600;">` + html.EscapeString(badge) + `</p>`)
 			}
 			if title != "" {
-				out.WriteString(`<p style="margin:0 0 6px;font-size:15px;font-weight:700;color:` + pal.Text + `;">` + html.EscapeString(title) + `</p>`)
+				out.WriteString(`<p style="margin:0 0 4px;font-size:15px;font-weight:700;color:` + pal.Text + `;">` + html.EscapeString(title) + `</p>`)
+			}
+			if subtitle != "" {
+				out.WriteString(`<p style="margin:0 0 6px;font-size:12px;color:` + pal.Muted + `;">` + html.EscapeString(subtitle) + `</p>`)
 			}
 			if desc != "" {
 				out.WriteString(`<p style="margin:0 0 6px;font-size:13px;line-height:1.6;color:` + pal.Muted + `;">` + html.EscapeString(desc) + `</p>`)
@@ -1031,7 +1116,8 @@ func (a *App) syncPostToWeChatDraft(ctx context.Context, postID int64, forceNew 
 		postURL = base + "/posts/" + url.PathEscape(p.Slug)
 	}
 
-	rendered := renderWeChatHTML(contentHTML, cfg.Theme, site.Title, postURL, cfg.AppendSourceFooter, func(src string) (string, error) {
+	summary = stripWeChatTagsPlain(summary, cfg.StripTags)
+	rendered := renderWeChatHTML(contentHTML, cfg.Theme, site.Title, postURL, cfg.AppendSourceFooter, cfg.StripTags, func(src string) (string, error) {
 		ck := wechatHashKey("img", src)
 		_, existed := mediaCache[ck]
 		wxURL, upErr := a.uploadWeChatContentImage(ctx, cfg, token, src, mediaCache)
@@ -1197,9 +1283,10 @@ func hookWeChatMPManage(ctx context.Context, a *App, _ *repo.Extension, payload 
 		Theme              *string `json:"theme"`
 		AutoSyncOnPublish  *bool   `json:"auto_sync_on_publish"`
 		AppendSourceFooter *bool   `json:"append_source_footer"`
-		NeedOpenComment    *bool   `json:"need_open_comment"`
-		OnlyFansCanComment *bool   `json:"only_fans_can_comment"`
-		Limit              int     `json:"limit"`
+		NeedOpenComment    *bool     `json:"need_open_comment"`
+		OnlyFansCanComment *bool     `json:"only_fans_can_comment"`
+		StripTags          *[]string `json:"strip_tags"`
+		Limit              int       `json:"limit"`
 	}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &req); err != nil {
@@ -1217,9 +1304,18 @@ func hookWeChatMPManage(ctx context.Context, a *App, _ *repo.Extension, payload 
 			return nil, err
 		}
 		recs := loadWeChatSyncRecords(ctx, a)
+		regTags := make([]string, 0)
+		if ledger, lerr := loadSanitizeTags(ctx, a.DB); lerr == nil {
+			for tag := range ledger {
+				regTags = append(regTags, tag)
+			}
+			sort.Strings(regTags)
+		}
 		return map[string]any{
-			"config":  maskWeChatConfig(cfg),
-			"records": recs,
+			"config":             maskWeChatConfig(cfg),
+			"records":            recs,
+			"registered_tags":    regTags,
+			"default_strip_tags": append([]string(nil), defaultWeChatStripTags...),
 		}, nil
 
 	case "save":
@@ -1274,6 +1370,9 @@ func hookWeChatMPManage(ctx context.Context, a *App, _ *repo.Extension, payload 
 		}
 		if req.OnlyFansCanComment != nil {
 			cfg.OnlyFansCanComment = *req.OnlyFansCanComment
+		}
+		if req.StripTags != nil {
+			cfg.StripTags = normalizeWeChatStripTags(*req.StripTags)
 		}
 		if err := saveWeChatMPConfig(ctx, a, cfg); err != nil {
 			return nil, err
@@ -1381,8 +1480,9 @@ func hookWeChatMPSync(ctx context.Context, a *App, _ *repo.Extension, payload js
 				}
 			}
 		}
+		summary = stripWeChatTagsPlain(summary, cfg.StripTags)
 		site := a.loadSiteMeta(ctx)
-		rendered := renderWeChatHTML(content, theme, site.Title, postURL, cfg.AppendSourceFooter, nil)
+		rendered := renderWeChatHTML(content, theme, site.Title, postURL, cfg.AppendSourceFooter, cfg.StripTags, nil)
 		recs := loadWeChatSyncRecords(ctx, a)
 		var existing *wechatSyncRecord
 		if req.PostID > 0 {

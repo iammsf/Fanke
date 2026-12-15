@@ -561,7 +561,7 @@ async function checkPolish() {
     try {
       const prompt = [
         '你是资深中文博客编辑。请对下面这篇文章的正文 HTML 做轻度润色：修正病句与口语、统一标点、提升流畅度，但严格保留原意与事实。',
-        '重要要求：必须完整保留所有原有图片标签、链接、代码块及自定义标签（如 <fanke-img>、<fanke-social-card>、<social-card> 等）及其属性，不要删除或破坏标签结构。',
+        '重要要求：必须完整保留所有原有图片标签、链接、代码块及自定义标签（如 <fanke-img>、<fanke-code>、<fanke-friend-links>、<social-card>、<fanke-social-card>、<icp-overseas> 等）及其全部属性与包裹范围，严禁删除、拆分或破坏标签结构。',
         '只返回 JSON，不要额外解释：{"content_html":"润色后的完整 HTML"}',
         '原正文 HTML：',
         rawHtml
@@ -693,7 +693,7 @@ async function runContentRewrite(suggestions, label, triggerBtn, previewContaine
       suggestions.map((s, i) => (i + 1) + '. ' + s).join('\n'),
       '重要要求：',
       '1. 保留文章原有核心事实、观点与代码内容，不凭空编造信息；',
-      '2. 完整保留原有图片标签（<img>）、链接及自定义标签（如 <fanke-img>、<fanke-social-card>、<social-card> 等）及其全部属性；',
+      '2. 完整保留原有图片标签（<img>）、链接、代码块及自定义标签（如 <fanke-img>、<fanke-code>、<fanke-friend-links>、<social-card>、<fanke-social-card>、<icp-overseas> 等）及其全部属性与包裹范围，严禁删除、拆分或破坏标签结构；',
       '3. 只返回 JSON，不要额外解释：{"content_html":"改写后的完整 HTML"}',
       '原正文 HTML：',
       rawHtml.slice(0, 20000)
