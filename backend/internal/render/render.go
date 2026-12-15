@@ -37,6 +37,9 @@ var policy = func() *bluemonday.Policy {
 	p.AllowAttrs("group", "columns", "layout", "title", "show_status").OnElements(friendLinksTag)
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
 	p.AllowAttrs("start", "reversed").OnElements("ol")
+	// bluemonday 默认会剥离“无属性”的自定义元素，必须显式调用 AllowNoAttrs().OnElements(icpOverseasTag)
+	// 才能在保存文章消毒时保留无属性的 <icp-overseas>...</icp-overseas> 标签。
+	p.AllowNoAttrs().OnElements(icpOverseasTag)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	return p
 }()
