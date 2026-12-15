@@ -6,13 +6,27 @@
 .iv-img img {
   display: block;
   width: 100%;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 .iv-img .iv-cap {
   font-size: 13.5px;
   color: var(--muted);
-  padding: 6px 2px;
+  padding: 6px 4px;
   line-height: 1.5;
+}
+.iv-img .iv-cap:empty {
+  display: none;
+}
+/* 带背景色的图注与图片合为统一圆角卡片，消除“上图圆角 + 下框直角”的割裂感 */
+.iv-img:has(.iv-cap[style*="background"]) {
+  border-radius: 10px;
+  overflow: hidden;
+}
+.iv-img:has(.iv-cap[style*="background"]) img {
+  border-radius: 0 !important;
+}
+.iv-img .iv-cap[style*="background"] {
+  padding: 8px 12px;
 }
 .iv-img.iv-pos-top {
   display: flex;
