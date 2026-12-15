@@ -4,6 +4,36 @@
 
 ---
 
+## 2026.12.16
+
+### 后端与插件架构
+
+- **新增声明式插件 HTML 标签白名单 (`sanitize_tags`)**（`backend/internal/app/extensions_sanitize_tags.go`、`backend/internal/render/render.go`、`handlers_extensions*.go`）：
+  - 插件可在 `info.json` 的 `sanitize_tags` 字段声明自定义 HTML 标签与允许属性（校验带连字符的自定义元素名，拒绝 `on*`/`style`/`srcdoc` 等高危属性，默认允许无属性标签）；
+  - 启动、安装与更新插件时自动同步至 `settings.tag_sanitize_rules` 并通过 `atomic.Pointer[bluemonday.Policy]` 热切换，后续新增带自定义标签的插件无需修改后端代码；
+  - 为 `code-highlighter`（`<fanke-code>`）、`friend-links`（`<fanke-friend-links>`）、`icp-compliance`（`<icp-overseas>`）、`image-viewer`（`<fanke-img>`）、`social-card`（`<social-card>`）补齐声明，并修复无属性 `<icp-overseas>` 标签被 `bluemonday` 过滤的问题（补充单元测试）。
+- **新增中国大陆 IPv6 离线归属判定**（`backend/internal/app/cn_ipv6_ranges.go`、`hooks_icp.go`）：内置 20 段中国大陆 IPv6 CIDR（排除阿里云/腾讯云海外段），使 `icp-compliance` 在双栈及纯 IPv6 回源环境下同样准确生效。
+
+### 插件
+
+- **优化 `wechat-mp-sync` 与 `seo-optimizer` 自定义标签兼容**（`backend/internal/app/hooks_wechat_mp.go`、`extensions/wechat-mp-sync/`、`extensions/seo-optimizer/app.ts`）：
+  - 微信公众号同步新增可配置 `strip_tags` 过滤标签列表（默认 `["icp-overseas"]`，后台提供可视化编辑与已注册标签建议），兼容渲染 `<social-card>` / `<fanke-social-card>`，并补齐 `<fanke-img>` 的 `des` 图注回退读取；
+  - `seo-optimizer` AI 提示词补齐保留全部 5 个官方插件自定义标签，避免优化改写时破坏组件结构。
+
+---
+
+## 2026.12.15
+
+### 插件与编辑器
+
+- **升级「备案域名合规优化」至 v2.0**（`extensions/icp-compliance/`、`backend/internal/app/hooks_icp.go`、`handlers_posts.go`、`handlers_seo_html.go`、`frontend-nuxt/components/admin/`）：
+  - 富文本编辑器与 Vue 可视化搭建器均支持一键合规检测（词边界高亮标注，保存/切换源码时自动剥离）与 AI 改写建议；
+  - 新增 `<icp-overseas>` 仅境外可见标签：境内受限访客在文章详情 API、列表摘要、`page_blocks` 与 Go SEO HTML 全链路服务端剔除包裹内容，境外/豁免访客无感直出，并在 TinyMCE 中注册为带虚线徽章的块级容器；
+  - 修复 `ListPosts` 在 `Per > 100` 时静默截断导致的境内分页异常，统一在列表、归档 SEO、合规扫描与相邻文章过滤处按 100 分批分页。
+- **优化 `image-viewer` 卡片圆角样式**（`extensions/image-viewer/site.css`）：统一带背景图注的图片卡片圆角视觉表现。
+
+---
+
 ## 2026.12.13
 
 ### 站点设置与前台
@@ -13,6 +43,8 @@
   - 开启后在全站页脚及原生 Go 首屏 SEO HTML (`ServeSEOHome` / `ServeSEOArchives`) 同步输出工信部 ICP 备案链接（`https://beian.miit.gov.cn/`）与可选公安联网备案链接（自动提取数字拼入 `https://beian.mps.gov.cn/#/query/webSearch?code=...`）。
 
 ### 插件
+
+- **修复访问统计 SPA 切页标题滞后**（`backend/internal/app/hooks_analytics.go`）：根据 `/posts/<slug>` 从数据库权威解析并回填真实 `post_id` 与文章标题，避免前端切页 120ms 上报记录成首页标题。
 
 - **新增「备案域名合规优化」插件**（`extensions/icp-compliance/` + `backend/internal/app/hooks_icp.go` + `cn_ip_data.go`）：
   - 内置 APNIC 聚合后的 4,744 段离线中国大陆 IPv4 区间，零外部 API 依赖、微秒级二分判定；
