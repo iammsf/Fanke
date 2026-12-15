@@ -18,5 +18,19 @@
   ],
   "fallback": {
     "fanke-code": "<pre class=\"fanke-code-fallback\" data-lang=\"{{lang}}\"><code>{{caption}}</code></pre>"
+  },
+  "sanitize_tags": {
+    "fanke-code": {
+      "attrs": [
+        "class",
+        "lang",
+        "title",
+        "theme",
+        "highlight",
+        "linenumbers",
+        "startline",
+        "wrap"
+      ]
+    }
   }
 }

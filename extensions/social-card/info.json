@@ -15,5 +15,23 @@
   ],
   "fallback": {
     "social-card": "<a class=\"sc-card sc-fallback\" href=\"{{url}}\" target=\"_blank\" rel=\"noopener noreferrer\" data-platform=\"{{platform}}\"><span class=\"sc-inner\"><span class=\"sc-body\"><span class=\"sc-head\"><span class=\"sc-title\">{{title}}</span><span class=\"sc-badge\">{{platform}}</span></span><span class=\"sc-sub\">{{subtitle}}</span><span class=\"sc-desc\">{{description}}</span></span><span class=\"sc-ext\">↗</span></span></a>"
+  },
+  "sanitize_tags": {
+    "social-card": {
+      "attrs": [
+        "platform",
+        "title",
+        "subtitle",
+        "description",
+        "desc",
+        "badge",
+        "stat1",
+        "stat2"
+      ],
+      "url_attrs": [
+        "url",
+        "avatar"
+      ]
+    }
   }
 }

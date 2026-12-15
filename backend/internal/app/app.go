@@ -107,6 +107,7 @@ func New(cfg *config.Config, db *repo.DB) (*App, error) {
 		log.Printf("JWT_SECRET 未配置,已生成临时密钥;重启后所有登录态失效,请在 %s 中持久化", cfg.ConfigPath)
 	}
 	a.Signer = a.newSigner(cfg.JWTSecret)
+	a.syncExtensionSanitizeTags(context.Background())
 	if db != nil {
 		go a.SyncWebmasterFiles(context.Background())
 	}

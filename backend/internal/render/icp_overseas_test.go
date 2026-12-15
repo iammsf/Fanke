@@ -33,3 +33,29 @@ func TestSanitizePreservesICPOverseas(t *testing.T) {
 		}
 	}
 }
+
+func TestDynamicPluginCustomTags(t *testing.T) {
+	defer SetCustomTags(nil)
+	SetCustomTags([]CustomTagSpec{
+		{
+			Tag:      "my-callout",
+			Attrs:    []string{"kind", "title", "onclick", "style"}, // onclick/style 必须被忽略
+			URLAttrs: []string{"href"},
+		},
+	})
+	in := `<my-callout kind="warn" title="提示" href="https://example.com" onclick="alert(1)" style="color:red"><p>正文</p></my-callout>`
+	got := SanitizeHTML(in)
+	want := `<my-callout kind="warn" title="提示" href="https://example.com"><p>正文</p></my-callout>`
+	if got != want {
+		t.Fatalf("dynamic tag sanitize mismatch\n got: %q\nwant: %q", got, want)
+	}
+	badURL := `<my-callout href="javascript:alert(1)">ok</my-callout>`
+	if strings.Contains(SanitizeHTML(badURL), "javascript:") {
+		t.Fatalf("javascript: URL leaked in custom tag")
+	}
+	// 无属性也能保留
+	noAttr := `<my-callout><p>无属性</p></my-callout>`
+	if got := SanitizeHTML(noAttr); got != noAttr {
+		t.Fatalf("attribute-less dynamic tag stripped: %q", got)
+	}
+}

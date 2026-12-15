@@ -180,6 +180,9 @@ func (a *App) installExtensionUpdate(id int64, slug string, data []byte) error {
 		}
 	}
 	// 回落账本在换目录前先校验:模板非法就不动现有安装。
+	if err := validateSanitizeTags(context.Background(), a.DB, slug, info.SanitizeTags); err != nil {
+		return errors.New("info.json 的 sanitize_tags 非法: " + err.Error())
+	}
 	if err := validateTagFallbacks(context.Background(), a.DB, slug, info.Fallback); err != nil {
 		_ = os.RemoveAll(stage)
 		return errors.New("info.json 的 fallback 非法: " + err.Error())
@@ -207,6 +210,10 @@ func (a *App) installExtensionUpdate(id int64, slug string, data []byte) error {
 	if err := registerTagFallbacks(context.Background(), a.DB, slug, info.Version, info.Fallback); err != nil {
 		return errors.New("插件文件已更新,但回落账本写库失败: " + err.Error())
 	}
+	if err := registerSanitizeTags(context.Background(), a.DB, slug, info.Version, info.SanitizeTags); err != nil {
+		return errors.New("插件文件已更新,但消毒标签账本写库失败: " + err.Error())
+	}
+	a.applySanitizeTagsFromDB(context.Background())
 	a.publicCache.clear()
 	return nil
 }

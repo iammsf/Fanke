@@ -20,5 +20,27 @@
   ],
   "fallback": {
     "fanke-img": "<figure class=\"fanke-fallback\"><img src=\"{{src}}\" alt=\"{{caption}}\" loading=\"lazy\"><figcaption>{{caption}}</figcaption></figure>"
+  },
+  "sanitize_tags": {
+    "fanke-img": {
+      "attrs": [
+        "class",
+        "alt",
+        "title",
+        "loading",
+        "decoding",
+        "width",
+        "height",
+        "srcset",
+        "sizes",
+        "data-orig",
+        "des_pos",
+        "des_sty",
+        "des"
+      ],
+      "url_attrs": [
+        "src"
+      ]
+    }
   }
 }

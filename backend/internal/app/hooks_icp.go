@@ -201,7 +201,7 @@ func classifyVisitorIP(rawIP string, cfg icpConfig, isAdmin bool) ipClassifyResu
 			res.Exempt = true
 			res.ExemptReason = "lan"
 		}
-	} else if isMainlandChinaIPv4(ip) {
+	} else if isMainlandChinaIP(ip) {
 		res.Region = "cn"
 		res.IsCN = true
 	} else {

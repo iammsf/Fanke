@@ -16,5 +16,10 @@
     "beforeCommentCreate",
     "addSettingsItems",
     "addEditorPanel"
-  ]
+  ],
+  "sanitize_tags": {
+    "icp-overseas": {
+      "allow_no_attrs": true
+    }
+  }
 }

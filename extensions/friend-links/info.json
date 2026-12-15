@@ -19,5 +19,16 @@
   ],
   "fallback": {
     "fanke-friend-links": "<div class=\"fl-fallback\"><strong>友情链接（{{title}}）</strong><p>请启用「友情链接墙」插件以查看完整友链列表。</p></div>"
+  },
+  "sanitize_tags": {
+    "fanke-friend-links": {
+      "attrs": [
+        "group",
+        "columns",
+        "layout",
+        "title",
+        "show_status"
+      ]
+    }
   }
 }

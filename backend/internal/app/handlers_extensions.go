@@ -46,6 +46,8 @@ type extInfo struct {
 	Favico      string   `json:"favico"`
 	// Fallback 声明本插件每个正文标签的回落模板(标签 → HTML),插件不在线时由核心按它渲染。
 	Fallback map[string]string `json:"fallback"`
+	// SanitizeTags 声明本插件在正文中使用的自定义 HTML 标签与安全属性白名单。
+	SanitizeTags map[string]SanitizeTagDecl `json:"sanitize_tags"`
 }
 
 var extExplicitSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
@@ -329,6 +331,10 @@ func (a *App) UploadExtension(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadRequest, "info.json 的 fallback 非法: "+err.Error())
 		return
 	}
+	if err := validateSanitizeTags(r.Context(), a.DB, slug, info.SanitizeTags); err != nil {
+		a.fail(w, http.StatusBadRequest, "info.json 的 sanitize_tags 非法: "+err.Error())
+		return
+	}
 
 	if err := a.ensureExtRoot(); err != nil {
 		a.failInternal(w, r, "prepare extensions dir", err)
@@ -387,6 +393,13 @@ func (a *App) UploadExtension(w http.ResponseWriter, r *http.Request) {
 		a.failInternal(w, r, "save tag fallbacks", err)
 		return
 	}
+	if err := registerSanitizeTags(r.Context(), a.DB, slug, info.Version, info.SanitizeTags); err != nil {
+		_ = a.DB.DeleteExtension(r.Context(), id)
+		_ = os.RemoveAll(dir)
+		a.failInternal(w, r, "save sanitize tags", err)
+		return
+	}
+	a.applySanitizeTagsFromDB(r.Context())
 	a.publicCache.clear()
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "slug": slug, "initialized": false})
 }
