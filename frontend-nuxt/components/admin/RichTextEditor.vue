@@ -395,7 +395,8 @@ const buildCustomElements = () => {
   const defaults = ['fanke-img', 'social-card', 'fanke-friend-links', 'fanke-code', 'icp-overseas']
   const all = new Set<string>([...defaults, ...Object.keys(nodes.value)])
   return Array.from(all)
-    .map((t) => `~${t}`)
+    // icp-overseas 不加 ~，作为块级容器元素注册，允许合法包裹 <p>/<h2>/<pre>/<social-card> 等块级节点
+    .map((t) => (t === 'icp-overseas' ? t : `~${t}`))
     .join(',')
 }
 
@@ -426,6 +427,8 @@ const init = computed(() => ({
   relative_urls: false,
   verify_html: false,
   custom_elements: buildCustomElements(),
+  valid_children:
+    '+body[icp-overseas],+icp-overseas[p|h1|h2|h3|h4|h5|h6|ul|ol|li|pre|blockquote|table|div|span|a|strong|em|code|img|fanke-img|social-card|br],+p[icp-overseas],+li[icp-overseas]',
   contextmenu: 'link table fankeHtmlEdit',
   // 允许所有插件画布节点及其 data-* / SVG / 按钮属性无损通过 TinyMCE 序列化
   extended_valid_elements:
@@ -450,8 +453,10 @@ const init = computed(() => ({
     'table { border-collapse: collapse; width: 100%; } td,th { border: 1px solid #dcdfe6; padding: 6px 8px; }',
     '[data-fanke-node] { cursor: pointer; position: relative; }',
     '[data-fanke-node]:hover { outline: 2px dashed #4a7dff; outline-offset: 3px; border-radius: 10px; }',
-    'icp-overseas { display: inline; padding: 2px 6px; border: 1.5px dashed #d97706; border-radius: 6px; background: rgba(245,158,11,0.10); }',
-    'icp-overseas::before { content: "🌐 仅境外可见 "; font-size: 11px; font-weight: 600; color: #b45309; background: #fef3c7; padding: 0 5px; border-radius: 4px; margin-right: 4px; }',
+    'icp-overseas { display: block; padding: 10px 14px; margin: 12px 0; border: 1.5px dashed #d97706; border-radius: 8px; background: rgba(245,158,11,0.08); }',
+    'icp-overseas::before { content: "🌐 仅境外可见（境内 IP 自动隐藏）"; display: inline-block; font-size: 11px; font-weight: 600; color: #b45309; background: #fef3c7; padding: 1px 7px; border-radius: 4px; margin-bottom: 6px; }',
+    'p icp-overseas, li icp-overseas { display: inline; padding: 1px 6px; margin: 0 2px; }',
+    'p icp-overseas::before, li icp-overseas::before { content: "🌐 仅境外 "; margin-bottom: 0; margin-right: 4px; }',
     'mark.fanke-icp-mark { background: #fef08a; color: #b91c1c; border-bottom: 2px solid #ef4444; padding: 0 2px; border-radius: 3px; }',
     'mark.fanke-icp-mark.is-focused { background: #fca5a5; color: #7f1d1d; outline: 2px solid #dc2626; }',
     'div.fanke-fallback-box { padding: 4px 6px; margin: .9em 0; border: 1px dashed #e6a23c;',
