@@ -103,7 +103,10 @@ const submitAdmin = async () => {
   }
 }
 
-useHead({ title: computed(() => `初始化安装 · ${siteTitle.value}`) })
+useHead({
+  title: computed(() => `初始化安装 · ${siteTitle.value}`),
+  meta: [{ name: 'robots', content: 'noindex, nofollow' }],
+})
 </script>
 
 <template>

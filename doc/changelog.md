@@ -8,6 +8,10 @@
 
 ### SEO 与收录修复
 
+- **修复前端安装检查网络抖动误跳 `/setup` 导致爬虫抓取到「无法连接后端」**（`frontend-nuxt/composables/useSetup.ts`、`usePublicApi.ts`、`pages/setup.vue`）：
+  - `useSetup.check()` 仅在 `/api/v1/setup/status` 明确返回未配置或异常状态时才引导至 `/setup`，网络超时或临时不可达（`null`）不再劫持正常公开页面；
+  - `usePublicApi.getWithStatus()` 对 `GET` 请求的临时网络中断与 `502`/`503`/`504` 自动重试一次（300ms 退避），降低跨境 CDN 节点偶发丢包对首屏加载与 Googlebot 渲染的影响；
+  - `/setup` 页面客户端补充 `<meta name="robots" content="noindex, nofollow">` 防御性标记。
 - **动态生成 `robots.txt`**：新增 `GET/HEAD /robots.txt`（`backend/internal/app/handlers_sitemap.go`、`router.go`、`deploy/nginx.conf.template`），基于 `SITE_URL`（回落已校验 `Host` 且禁止缓存）动态输出 `Sitemap:` 声明，避免前端静态产物构建部署覆盖线上域名配置；同时补充 `HEAD /sitemap.xml`。
 - **消除 SPA 软 404 与旧固定链接兼容**（`backend/internal/app/handlers_seo_html.go`、`hooks_webmaster.go`、`router.go`）：
   - 新增 `ServeSEORoot`（根路径单段地址：站长验证文件兜底 → 独立 `page` 完整 SEO HTML 注入 → 公开文章 `301` 跳转 `/posts/<slug>` → 真实 `404`）与 `ServeLegacyPostRedirect`（兼容 `/YYYY/<slug>`、`/YYYY/MM/<slug>`、`/YYYY/MM/DD/<slug>` 旧 WordPress 固定链接，命中公开文章则 `301` 跳转规范地址，否则返回 `404`）；
