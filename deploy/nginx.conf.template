@@ -88,7 +88,14 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
     }
 
-    # 动态 sitemap
+    # 动态 robots.txt 与 sitemap.xml（由后端读取 SITE_URL 生成，避免前端部署覆盖）
+    location = /robots.txt {
+        proxy_pass http://127.0.0.1:__PORT__;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
     location = /sitemap.xml {
         proxy_pass http://127.0.0.1:__PORT__;
         proxy_set_header Host $host;

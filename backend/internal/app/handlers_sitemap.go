@@ -77,6 +77,43 @@ func (a *App) extensionPageOrigins(r *http.Request) string {
 	return "https://" + host + " http://" + host
 }
 
+// RobotsTXT 动态输出 robots.txt，并自动基于 SITE_URL（回落到已校验 Host）追加 Sitemap 地址，
+// 避免前端静态产物构建部署覆盖线上自定义域名配置。
+func (a *App) RobotsTXT(w http.ResponseWriter, r *http.Request) {
+	configuredSiteURL := a.Cfg != nil && strings.TrimRight(strings.TrimSpace(a.Cfg.SiteURL), "/") != ""
+	base := a.siteBaseURL(r)
+
+	var b strings.Builder
+	b.WriteString("User-agent: *\n")
+	b.WriteString("Allow: /\n")
+	b.WriteString("Allow: /api/v1/\n\n")
+	b.WriteString("Disallow: /admin/\n")
+	b.WriteString("Disallow: /api/v1/admin/\n")
+	b.WriteString("Disallow: /api/v1/auth/\n")
+	b.WriteString("Disallow: /api/v1/setup\n")
+	b.WriteString("Disallow: /search\n")
+	b.WriteString("Disallow: /search/\n")
+	b.WriteString("Disallow: /s3-storage/\n")
+	b.WriteString("Disallow: /image-processing/\n")
+	if base != "" {
+		b.WriteString("\nSitemap: ")
+		b.WriteString(base)
+		b.WriteString("/sitemap.xml\n")
+	}
+
+	w.Header().Del("Content-Security-Policy")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if configuredSiteURL {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	} else {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(b.String()))
+	}
+}
+
 // SitemapXML 输出 sitemap.xml。
 // 静态站点没有构建期路由清单,所以由后端按库中已发布文章实时生成,
 // 再由 OpenResty 把 /sitemap.xml 反代过来(robots.txt 里已声明该地址)。

@@ -6,6 +6,14 @@
 
 ## 2026.12.16
 
+### SEO 与收录修复
+
+- **动态生成 `robots.txt`**：新增 `GET/HEAD /robots.txt`（`backend/internal/app/handlers_sitemap.go`、`router.go`、`deploy/nginx.conf.template`），基于 `SITE_URL`（回落已校验 `Host` 且禁止缓存）动态输出 `Sitemap:` 声明，避免前端静态产物构建部署覆盖线上域名配置；同时补充 `HEAD /sitemap.xml`。
+- **消除 SPA 软 404 与旧固定链接兼容**（`backend/internal/app/handlers_seo_html.go`、`hooks_webmaster.go`、`router.go`）：
+  - 新增 `ServeSEORoot`（根路径单段地址：站长验证文件兜底 → 独立 `page` 完整 SEO HTML 注入 → 公开文章 `301` 跳转 `/posts/<slug>` → 真实 `404`）与 `ServeLegacyPostRedirect`（兼容 `/YYYY/<slug>`、`/YYYY/MM/<slug>`、`/YYYY/MM/DD/<slug>` 旧 WordPress 固定链接，命中公开文章则 `301` 跳转规范地址，否则返回 `404`）；
+  - `/archives/`、`/posts/<slug>/` 与 `/posts/<page-slug>` 自动 `301` 规范化；旧版 `/?s=...` 搜索参数直接返回 `410 Gone`；
+  - 所有 `>= 400` SEO HTML 响应与未匹配非 API 路径统一附加 `X-Robots-Tag: noindex, nofollow` 及 `<meta name="robots" content="noindex, nofollow">`，保留 `?preview=` 草稿预览链路（返回 `200` + `noindex`），并补充单元测试 `handlers_seo_test.go`。
+
 ### 后端与插件架构
 
 - **新增声明式插件 HTML 标签白名单 (`sanitize_tags`)**（`backend/internal/app/extensions_sanitize_tags.go`、`backend/internal/render/render.go`、`handlers_extensions*.go`）：

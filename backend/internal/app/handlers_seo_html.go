@@ -182,8 +182,46 @@ func writeSEOHTML(w http.ResponseWriter, status int, doc string) {
 	w.Header().Del("Content-Security-Policy")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
+	if status >= http.StatusBadRequest {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(doc))
+}
+
+func (a *App) seoCanonicalPath(r *http.Request, path string) string {
+	if base := a.siteBaseURL(r); base != "" {
+		return base + path
+	}
+	return path
+}
+
+func (a *App) writeSEONotFound(w http.ResponseWriter, r *http.Request, status int) {
+	w.Header().Del("Content-Security-Policy")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	w.Header().Set("Cache-Control", "no-cache")
+	idx, err := a.loadIndexHTML()
+	if err != nil {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(status)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write([]byte(http.StatusText(status) + "\n"))
+		}
+		return
+	}
+	title := "页面不存在"
+	if a.DB != nil {
+		site := a.loadSiteMeta(r.Context())
+		if site.Title != "" {
+			title = "页面不存在 · " + site.Title
+		}
+	}
+	doc := injectSEOIntoIndex(idx, title, "\n<meta name=\"robots\" content=\"noindex, nofollow\">", "")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write([]byte(doc))
+	}
 }
 
 func buildSEOHead(title, desc, canonical, ogType, imageURL string, jsonLD map[string]any) string {
@@ -219,6 +257,11 @@ func buildSEOHead(title, desc, canonical, ogType, imageURL string, jsonLD map[st
 
 // ServeSEOHome 输出带完整首屏语义列表与 Meta 的首页 HTML。
 func (a *App) ServeSEOHome(w http.ResponseWriter, r *http.Request) {
+	// 旧版 WordPress 搜索参数（/?s=2026 等）：直接返回 410 Gone 通知搜索引擎移除，避免重复收录首页
+	if r.URL.Query().Has("s") {
+		a.writeSEONotFound(w, r, http.StatusGone)
+		return
+	}
 	idx, err := a.loadIndexHTML()
 	if err != nil {
 		http.Error(w, "index unavailable", http.StatusServiceUnavailable)
@@ -345,14 +388,24 @@ func (a *App) ServeSEOArchives(w http.ResponseWriter, r *http.Request) {
 	writeSEOHTML(w, http.StatusOK, injectSEOIntoIndex(idx, pageTitle, headExtra, body.String()))
 }
 
+// ServeSEOArchivesRedirect 将 /archives/ 规范 301 重定向到 /archives。
+func (a *App) ServeSEOArchivesRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, a.seoCanonicalPath(r, "/archives"), http.StatusMovedPermanently)
+}
+
 // ServeSEOPost 输出带真实标题、描述、Canonical、BlogPosting JSON-LD 及完整语义正文的文章页 HTML。
 func (a *App) ServeSEOPost(w http.ResponseWriter, r *http.Request) {
 	idx, err := a.loadIndexHTML()
 	if err != nil {
-		http.Error(w, "index unavailable", http.StatusServiceUnavailable)
+		a.writeSEONotFound(w, r, http.StatusServiceUnavailable)
 		return
 	}
 	if a.DB == nil {
+		writeSEOHTML(w, http.StatusOK, idx)
+		return
+	}
+	if strings.TrimSpace(r.URL.Query().Get("preview")) != "" {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		writeSEOHTML(w, http.StatusOK, idx)
 		return
 	}
@@ -360,22 +413,119 @@ func (a *App) ServeSEOPost(w http.ResponseWriter, r *http.Request) {
 	p, err := a.DB.PostBySlug(r.Context(), slug, false, false)
 	if errors.Is(err, repo.ErrNotFound) || err != nil || !p.IsPublic || p.Status != "published" {
 		// 对不存在或未公开的文章返回真实 404 状态码，避免 Soft-404 污染索引
-		writeSEOHTML(w, http.StatusNotFound, idx)
+		a.writeSEONotFound(w, r, http.StatusNotFound)
 		return
 	}
 	pol := a.evalICPPolicy(r)
 	if pol.IsPostHidden(p) {
-		writeSEOHTML(w, http.StatusNotFound, idx)
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	encodedSlug := url.PathEscape(p.Slug)
+	if p.Type == "page" {
+		http.Redirect(w, r, a.seoCanonicalPath(r, "/"+encodedSlug), http.StatusMovedPermanently)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/") {
+		http.Redirect(w, r, a.seoCanonicalPath(r, "/posts/"+encodedSlug), http.StatusMovedPermanently)
 		return
 	}
 	applyICPOverseasFilter(p, pol.Restrict)
+	a.writeSEOPostOrPage(w, r, idx, p, false)
+}
 
+// ServeSEORoot 处理根路径单段地址：站长验证文件兜底 → 独立页面 SEO 注入 → 旧文章固定链接 301 → 真实 404。
+func (a *App) ServeSEORoot(w http.ResponseWriter, r *http.Request) {
+	hasSlash := strings.HasSuffix(r.URL.Path, "/")
+	slug := routeSlug(r)
+	if !hasSlash && a.tryServeWebmasterRootFile(w, r, slug) {
+		return
+	}
+	if a.DB == nil {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	if strings.TrimSpace(r.URL.Query().Get("preview")) != "" {
+		if idx, err := a.loadIndexHTML(); err == nil {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			writeSEOHTML(w, http.StatusOK, idx)
+			return
+		}
+	}
+	if slug == "" {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	p, err := a.DB.PostBySlug(r.Context(), slug, false, false)
+	if errors.Is(err, repo.ErrNotFound) || err != nil || !p.IsPublic || p.Status != "published" {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	pol := a.evalICPPolicy(r)
+	if pol.IsPostHidden(p) {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	encodedSlug := url.PathEscape(p.Slug)
+	if p.Type != "page" {
+		// 兼容旧站 /<slug>/ 固定链接：永久 301 指向规范 /posts/<slug>
+		http.Redirect(w, r, a.seoCanonicalPath(r, "/posts/"+encodedSlug), http.StatusMovedPermanently)
+		return
+	}
+	if hasSlash {
+		http.Redirect(w, r, a.seoCanonicalPath(r, "/"+encodedSlug), http.StatusMovedPermanently)
+		return
+	}
+	idx, err := a.loadIndexHTML()
+	if err != nil {
+		a.writeSEONotFound(w, r, http.StatusServiceUnavailable)
+		return
+	}
+	applyICPOverseasFilter(p, pol.Restrict)
+	a.writeSEOPostOrPage(w, r, idx, p, true)
+}
+
+// ServeLegacyPostRedirect 兼容旧站 /YYYY/<slug>、/YYYY/MM/<slug>、/YYYY/MM/DD/<slug> 固定链接：
+// 若命中已发布公开文章则 301 跳转至规范地址，否则返回真实 404。
+func (a *App) ServeLegacyPostRedirect(w http.ResponseWriter, r *http.Request) {
+	if a.DB == nil {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	slug := routeSlug(r)
+	if slug == "" {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	p, err := a.DB.PostBySlug(r.Context(), slug, false, false)
+	if errors.Is(err, repo.ErrNotFound) || err != nil || !p.IsPublic || p.Status != "published" {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	pol := a.evalICPPolicy(r)
+	if pol.IsPostHidden(p) {
+		a.writeSEONotFound(w, r, http.StatusNotFound)
+		return
+	}
+	encodedSlug := url.PathEscape(p.Slug)
+	target := "/posts/" + encodedSlug
+	if p.Type == "page" {
+		target = "/" + encodedSlug
+	}
+	http.Redirect(w, r, a.seoCanonicalPath(r, target), http.StatusMovedPermanently)
+}
+
+func (a *App) writeSEOPostOrPage(w http.ResponseWriter, r *http.Request, idx string, p *repo.Post, isPage bool) {
 	site := a.loadSiteMeta(r.Context())
 	base := a.siteBaseURL(r)
 	pageTitle := p.Title + " · " + site.Title
 	canonical := ""
 	if base != "" {
-		canonical = base + "/posts/" + url.PathEscape(p.Slug)
+		if isPage {
+			canonical = base + "/" + url.PathEscape(p.Slug)
+		} else {
+			canonical = base + "/posts/" + url.PathEscape(p.Slug)
+		}
 	}
 
 	desc := strings.TrimSpace(p.Summary)
@@ -402,9 +552,15 @@ func (a *App) ServeSEOPost(w http.ResponseWriter, r *http.Request) {
 		authorName = site.Title
 	}
 
+	schemaType := "BlogPosting"
+	ogType := "article"
+	if isPage {
+		schemaType = "WebPage"
+		ogType = "website"
+	}
 	ld := map[string]any{
 		"@context":      "https://schema.org",
-		"@type":         "BlogPosting",
+		"@type":         schemaType,
 		"headline":      p.Title,
 		"description":   desc,
 		"datePublished": pubTime.UTC().Format(time.RFC3339),
@@ -436,6 +592,11 @@ func (a *App) ServeSEOPost(w http.ResponseWriter, r *http.Request) {
 	}
 	body.WriteString(`<nav><a href="/">返回首页</a> · <a href="/archives">文章归档</a></nav></article>`)
 
-	headExtra := buildSEOHead(pageTitle, desc, canonical, "article", coverURL, ld)
-	writeSEOHTML(w, http.StatusOK, injectSEOIntoIndex(idx, pageTitle, headExtra, body.String()))
+	headExtra := buildSEOHead(pageTitle, desc, canonical, ogType, coverURL, ld)
+	doc := injectSEOIntoIndex(idx, pageTitle, headExtra, body.String())
+	if r.Method == http.MethodHead {
+		writeSEOHTML(w, http.StatusOK, "")
+		return
+	}
+	writeSEOHTML(w, http.StatusOK, doc)
 }

@@ -623,26 +623,36 @@ func (a *App) ServeBingSiteAuth(w http.ResponseWriter, r *http.Request) {
 // ServeWebmasterRootFile 作为 /google<hex>.html 与 /<indexnow-key>.txt 的后端直出兜底。
 func (a *App) ServeWebmasterRootFile(w http.ResponseWriter, r *http.Request) {
 	file := chi.URLParam(r, "file")
-	if file == "" {
+	if !a.tryServeWebmasterRootFile(w, r, file) {
 		http.NotFound(w, r)
-		return
+	}
+}
+
+func (a *App) tryServeWebmasterRootFile(w http.ResponseWriter, r *http.Request, file string) bool {
+	if file == "" {
+		return false
 	}
 	cfg, ok := a.findEnabledWebmasterConfig(r.Context())
 	if !ok {
-		http.NotFound(w, r)
-		return
+		return false
 	}
 	if cfg.GoogleFile != "" && strings.EqualFold(file, cfg.GoogleFile) && reGoogleFile.MatchString(cfg.GoogleFile) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=300")
-		_, _ = w.Write([]byte("google-site-verification: " + cfg.GoogleFile + "\n"))
-		return
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write([]byte("google-site-verification: " + cfg.GoogleFile + "\n"))
+		}
+		return true
 	}
 	if cfg.IndexNowKey != "" && file == cfg.IndexNowKey+".txt" && reIndexNowKey.MatchString(cfg.IndexNowKey) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=300")
-		_, _ = w.Write([]byte(cfg.IndexNowKey))
-		return
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write([]byte(cfg.IndexNowKey))
+		}
+		return true
 	}
-	http.NotFound(w, r)
+	return false
 }

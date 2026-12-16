@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -35,18 +36,48 @@ func (a *App) Router() http.Handler {
 	// 本地媒体卷直读
 	r.Get("/uploads/*", a.ServeLocalMedia)
 
-	// SEO:sitemap 由后端按库中内容实时生成(静态站无构建期路由清单)
+	// SEO:robots.txt 与 sitemap.xml 由后端实时生成(使用 SITE_URL，避免前端部署覆盖)
+	r.Get("/robots.txt", a.RobotsTXT)
+	r.Head("/robots.txt", a.RobotsTXT)
 	r.Get("/sitemap.xml", a.SitemapXML)
+	r.Head("/sitemap.xml", a.SitemapXML)
 	// SEO:首页 / 归档 / 文章页原生 Go 首屏 Meta 与语义正文注入（零常驻 Node，浏览器接管后无缝 SPA）
 	r.Get("/", a.ServeSEOHome)
 	r.Head("/", a.ServeSEOHome)
 	r.Get("/archives", a.ServeSEOArchives)
 	r.Head("/archives", a.ServeSEOArchives)
+	r.Get("/archives/", a.ServeSEOArchivesRedirect)
+	r.Head("/archives/", a.ServeSEOArchivesRedirect)
 	r.Get("/posts/{slug}", a.ServeSEOPost)
 	r.Head("/posts/{slug}", a.ServeSEOPost)
-	// 站长验证文件后端直出兜底(GSC / BingSiteAuth.xml / IndexNow Key)
+	r.Get("/posts/{slug}/", a.ServeSEOPost)
+	r.Head("/posts/{slug}/", a.ServeSEOPost)
+	// 站长验证文件后端直出兜底(GSC / BingSiteAuth.xml / IndexNow Key)、独立页面 SEO 注入及旧固定链接 301
 	r.Get("/BingSiteAuth.xml", a.ServeBingSiteAuth)
-	r.Get("/{file}", a.ServeWebmasterRootFile)
+	r.Head("/BingSiteAuth.xml", a.ServeBingSiteAuth)
+	r.Get("/{slug}", a.ServeSEORoot)
+	r.Head("/{slug}", a.ServeSEORoot)
+	r.Get("/{slug}/", a.ServeSEORoot)
+	r.Head("/{slug}/", a.ServeSEORoot)
+	r.Get("/{year:[0-9]{4}}/{slug}", a.ServeLegacyPostRedirect)
+	r.Head("/{year:[0-9]{4}}/{slug}", a.ServeLegacyPostRedirect)
+	r.Get("/{year:[0-9]{4}}/{slug}/", a.ServeLegacyPostRedirect)
+	r.Head("/{year:[0-9]{4}}/{slug}/", a.ServeLegacyPostRedirect)
+	r.Get("/{year:[0-9]{4}}/{month:[0-9]{2}}/{slug}", a.ServeLegacyPostRedirect)
+	r.Head("/{year:[0-9]{4}}/{month:[0-9]{2}}/{slug}", a.ServeLegacyPostRedirect)
+	r.Get("/{year:[0-9]{4}}/{month:[0-9]{2}}/{slug}/", a.ServeLegacyPostRedirect)
+	r.Head("/{year:[0-9]{4}}/{month:[0-9]{2}}/{slug}/", a.ServeLegacyPostRedirect)
+	r.Get("/{year:[0-9]{4}}/{month:[0-9]{2}}/{day:[0-9]{2}}/{slug}", a.ServeLegacyPostRedirect)
+	r.Head("/{year:[0-9]{4}}/{month:[0-9]{2}}/{day:[0-9]{2}}/{slug}", a.ServeLegacyPostRedirect)
+	r.Get("/{year:[0-9]{4}}/{month:[0-9]{2}}/{day:[0-9]{2}}/{slug}/", a.ServeLegacyPostRedirect)
+	r.Head("/{year:[0-9]{4}}/{month:[0-9]{2}}/{day:[0-9]{2}}/{slug}/", a.ServeLegacyPostRedirect)
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.URL.Path, "/api/") {
+			http.NotFound(w, req)
+			return
+		}
+		a.writeSEONotFound(w, req, http.StatusNotFound)
+	})
 
 	// 按需缩图(WebP):/img?src=...&w=...,命中缓存直接返回,否则生成后长期强缓存
 	r.Get("/img", a.ServeThumb)
