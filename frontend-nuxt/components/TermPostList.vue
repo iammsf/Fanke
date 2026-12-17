@@ -71,7 +71,7 @@ onMounted(load)
     <AppTag
       v-for="t in terms"
       :key="t.id"
-      :to="`/${type === 'category' ? 'categories' : 'tags'}/${t.slug}`"
+      :to="`/${type === 'category' ? 'categories' : 'tags'}/${encodeURIComponent(t.slug)}`"
       class="cloud-tag"
       :class="{ active: t.slug === slug }"
     >

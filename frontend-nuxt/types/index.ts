@@ -34,6 +34,7 @@ export interface PostSummary {
   created_at: string
   updated_at: string
   terms: Term[]
+  match_snippet?: string
 }
 
 export interface Post extends PostSummary {

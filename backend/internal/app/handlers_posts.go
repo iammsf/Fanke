@@ -22,7 +22,7 @@ import (
 	"fanke/backend/internal/repo"
 )
 
-// routeSlug 还原 URL 编码的 slug(WP 中文 slug 存的是 %xx 形态,统一解码后匹配库内中文原文)。
+// routeSlug 还原 URL 编码的 slug，统一解码后匹配库内 UTF-8 原文。
 func routeSlug(r *http.Request) string {
 	s := chi.URLParam(r, "slug")
 	if d, err := url.PathUnescape(s); err == nil {
@@ -74,7 +74,7 @@ func decodeJSON(r *http.Request, v any) error {
 	return json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(v)
 }
 
-// slug 兼容 WordPress 迁移来的历史 slug，仍禁止 ".." 防路径穿越。
+// slug 字符校验：支持中英文、数字、常见标点与 emoji，仍禁止 ".." 防路径穿越。
 var slugRe = regexp.MustCompile(`^[a-zA-Z0-9%_\-.~\x{4e00}-\x{9fff}\x{3000}-\x{303f}\x{ff01}-\x{ff65}\x{2600}-\x{27bf}\x{1f300}-\x{1faff}]+$`)
 
 func validSlug(s string) bool {
@@ -232,17 +232,24 @@ func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.Post
 			return
 		}
 	}
+	searchTerms := splitSearchTerms(q.Q)
 	for i := range items {
-		items[i].ContentMD = ""
-		items[i].ContentHTML = ""
 		if q.PublicOnly {
 			if items[i].HasPassword {
 				items[i].Summary = ""
+				items[i].MatchSnippet = ""
 				items[i].Locked = true
 			} else {
 				items[i].Summary = processICPOverseasContent(items[i].Summary, pol.Restrict)
+				if len(searchTerms) > 0 {
+					items[i].MatchSnippet = extractSearchSnippet(items[i].Summary, items[i].ContentMD, searchTerms, pol.Restrict, false)
+				}
 			}
+		} else if len(searchTerms) > 0 {
+			items[i].MatchSnippet = extractSearchSnippet(items[i].Summary, items[i].ContentMD, searchTerms, false, false)
 		}
+		items[i].ContentMD = ""
+		items[i].ContentHTML = ""
 	}
 	if q.PublicOnly {
 		def := a.defaultCovers(r.Context())

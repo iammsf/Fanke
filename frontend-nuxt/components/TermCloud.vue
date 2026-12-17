@@ -20,7 +20,7 @@ onMounted(load)
   <el-skeleton v-if="loading" :rows="3" animated />
   <ErrorBox v-else-if="error" :error="error" retry @retry="load" />
   <div v-else class="cloud">
-    <AppTag v-for="t in terms" :key="t.id" :to="`/${type === 'category' ? 'categories' : 'tags'}/${t.slug}`" class="cloud-tag">
+    <AppTag v-for="t in terms" :key="t.id" :to="`/${type === 'category' ? 'categories' : 'tags'}/${encodeURIComponent(t.slug)}`" class="cloud-tag">
       {{ type === 'tag' ? '#' : '' }}{{ t.name }} <small>({{ t.count }})</small>
     </AppTag>
   </div>

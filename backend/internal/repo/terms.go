@@ -32,6 +32,35 @@ func (db *DB) ListTerms(ctx context.Context, typ string) ([]TermWithCount, error
 	return out, rows.Err()
 }
 
+// ListPublicTerms 仅统计已发布、公开且非独立页面的文章数量，过滤 0 篇空术语；若传入 hiddenPostIDs 则一并扣除。
+func (db *DB) ListPublicTerms(ctx context.Context, typ string, hiddenPostIDs []int64) ([]TermWithCount, error) {
+	rows, err := db.Query(ctx, `SELECT t.id, t.name, t.slug, t.type, count(p.id)::int
+		FROM terms t
+		JOIN post_terms pt ON pt.term_id=t.id
+		JOIN posts p ON p.id=pt.post_id
+			AND p.status='published'
+			AND p.is_public
+			AND p.type <> 'page'
+			AND (cardinality($2::bigint[]) = 0 OR p.id <> ALL($2::bigint[]))
+		WHERE ($1='' OR t.type=$1)
+		GROUP BY t.id
+		HAVING count(p.id) > 0
+		ORDER BY t.name`, typ, hiddenPostIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TermWithCount{}
+	for rows.Next() {
+		var t TermWithCount
+		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.Type, &t.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 func (db *DB) CreateTerm(ctx context.Context, name, slug, typ string) (int64, error) {
 	var id int64
 	err := db.QueryRow(ctx, `INSERT INTO terms(name,slug,type) VALUES($1,$2,$3) RETURNING id`, name, slug, typ).Scan(&id)

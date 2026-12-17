@@ -48,6 +48,7 @@ type Post struct {
 	CreatedAt          time.Time       `json:"created_at"`
 	UpdatedAt          time.Time       `json:"updated_at"`
 	Terms              []Term          `json:"terms,omitempty"`
+	MatchSnippet       string          `json:"match_snippet,omitempty"`
 }
 
 // ArchiveItem 表示时间轴归档页中的文章摘要条目。

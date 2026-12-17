@@ -486,7 +486,7 @@ useHead(() => ({
         <PageBlockRenderer :doc="builderDoc" />
         <div class="post-builder-foot">
           <p v-if="tags.length" class="p-terms tags">
-            <AppTag v-for="t in tags" :key="t.id" :to="`/tags/${t.slug}`">#{{ t.name }}</AppTag>
+            <AppTag v-for="t in tags" :key="t.id" :to="`/tags/${encodeURIComponent(t.slug)}`">#{{ t.name }}</AppTag>
           </p>
           <PostInteractWidget v-if="post.type !== 'page'" :post-id="post.id" :slug="post.slug" />
           <nav v-if="prevPost || nextPost" class="post-nav" aria-label="文章导航">
@@ -506,7 +506,7 @@ useHead(() => ({
         <header class="post-hero" :class="{ 'has-cover': !!post.cover_url }">
           <div class="post-hero-text">
             <p v-if="cats.length" class="p-terms">
-              <AppTag v-for="t in cats" :key="t.id" :to="`/categories/${t.slug}`">{{ t.name }}</AppTag>
+              <AppTag v-for="t in cats" :key="t.id" :to="`/categories/${encodeURIComponent(t.slug)}`">{{ t.name }}</AppTag>
             </p>
             <h1 class="p-title">{{ post.title }}</h1>
             <p class="p-meta muted">
@@ -536,7 +536,7 @@ useHead(() => ({
             <div class="post-full card">
               <div class="prose" v-html="contentHtml" @click="openViewer" />
               <p v-if="tags.length" class="p-terms tags">
-                <AppTag v-for="t in tags" :key="t.id" :to="`/tags/${t.slug}`">#{{ t.name }}</AppTag>
+                <AppTag v-for="t in tags" :key="t.id" :to="`/tags/${encodeURIComponent(t.slug)}`">#{{ t.name }}</AppTag>
               </p>
             </div>
 

@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+
+	"fanke/backend/internal/repo"
 )
 
 func validTermName(name string) bool {
@@ -25,7 +27,46 @@ func (a *App) ListTerms(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusInternalServerError, "query failed")
 		return
 	}
-	writeJSONCached(w, r, http.StatusOK, items)
+	writeJSON(w, http.StatusOK, items)
+}
+
+// ListTermsPublic 返回前台可见术语：仅统计已发布、公开、非独立页面且未被合规策略隐藏的文章，过滤 0 篇空术语。
+func (a *App) ListTermsPublic(w http.ResponseWriter, r *http.Request) {
+	typ := r.URL.Query().Get("type")
+	if typ != "" && typ != "category" && typ != "tag" {
+		a.fail(w, http.StatusBadRequest, "type must be category or tag")
+		return
+	}
+	pol := a.evalICPPolicy(r)
+	cacheable := !pol.Active
+	var hiddenIDs []int64
+	if pol.HasHiddenRules() {
+		posts, err := a.listAllPosts(r.Context(), repo.PostQuery{
+			Status:       "published",
+			PublicOnly:   true,
+			ExcludePages: true,
+			SortField:    "date",
+		})
+		if err != nil {
+			a.failInternal(w, r, "list public terms", err)
+			return
+		}
+		for i := range posts {
+			if pol.IsPostHidden(&posts[i]) {
+				hiddenIDs = append(hiddenIDs, posts[i].ID)
+			}
+		}
+	}
+	items, err := a.DB.ListPublicTerms(r.Context(), typ, hiddenIDs)
+	if err != nil {
+		a.fail(w, http.StatusInternalServerError, "query failed")
+		return
+	}
+	if cacheable {
+		writeJSONCached(w, r, http.StatusOK, items)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
 }
 
 type termReq struct {

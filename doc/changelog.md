@@ -6,6 +6,17 @@
 
 ## 2026.12.17
 
+### 标签计数、搜索片段高亮与数据清理
+
+- **修复标签/分类空列表与计数偏差**（`backend/internal/repo/terms.go`、`backend/internal/app/handlers_terms.go`、`router.go`、`frontend-nuxt/components/TermCloud.vue`、`TermPostList.vue`、`PostCard.vue`、`pages/posts/[slug].vue`）：
+  - 公开接口 `GET /api/v1/terms` 拆分为 `ListTermsPublic`，仅统计已发布、公开、非独立页面且未被当前访客 `icp-compliance` 策略隐藏的文章，并过滤 0 篇空术语；管理端 `/api/v1/admin/terms` 保留全量；
+  - 前端所有 `/tags/` 与 `/categories/` 链接统一使用 `encodeURIComponent(t.slug)`；线上数据库将历史迁移遗留的 11 条百分号编码 `terms.slug` 规范解码为 UTF-8 中文原文。
+- **搜索命中正文段落高亮与就地展开更多**（`backend/internal/repo/posts.go`、`models.go`、`backend/internal/app/search_snippet.go`、`search_snippet_test.go`、`handlers_posts.go`、`frontend-nuxt/utils/highlight.ts`、`components/SearchPalette.vue`、`pages/search.vue`）：
+  - 后端带 `q` 查询支持空格多词 AND 检索（覆盖标题、摘要、非密码保护正文及标签/分类名称），并返回纯文本上下文片段 `match_snippet`（境内受限访客先剥离 `<icp-overseas>`，密码保护文章绝不提取正文片段）；
+  - 新增安全高亮工具 `highlightTerms`（原文切段再逐段 HTML 转义，避免实体字符被误替换），搜索浮层与 `/search` 结果页均改为 2 行高亮命中片段展示；
+  - 搜索浮层底部「查看全部」改为就地 **「展开更多（剩余 N 条）」** 追加加载。
+- **清理源码中多余的历史迁移注释**（`backend/internal/app/handlers_posts.go`、`frontend-nuxt/utils/fmt.ts`、`utils/codeHighlighter.ts`）。
+
 ### 构建与代码清理
 
 - **修复 `release` CI `go vet` 失败与误报密钥占位符**（`backend/internal/netutil/ssrf.go`、`extensions/wechat-mp-sync/index.html`、`backend/internal/app/hooks_icp_test.go`、`hooks_analytics_test.go`）：

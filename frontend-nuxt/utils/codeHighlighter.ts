@@ -43,7 +43,7 @@ export const DEFAULT_CODE_CONFIG: CodeHighlightConfig = {
 
 export const CODE_THEMES: CodeThemeMeta[] = [
   { id: 'auto', label: '跟随站点明暗', mode: 'auto', desc: '亮色使用 Enlighter，暗色自动切换 Tokyo Night' },
-  { id: 'enlighter', label: 'Enlighter 经典', mode: 'light', desc: 'WordPress EnlighterJS 经典浅灰白底与钴蓝高亮' },
+  { id: 'enlighter', label: 'Enlighter 经典', mode: 'light', desc: '经典浅灰白底与钴蓝高亮' },
   { id: 'beyond', label: 'Beyond 清爽蓝', mode: 'light', desc: '极简清爽白底，高可读技术文档风' },
   { id: 'github-light', label: 'GitHub Light', mode: 'light', desc: 'GitHub 官方浅色代码配色' },
   { id: 'github-dark', label: 'GitHub Dark', mode: 'dark', desc: 'GitHub 深色护眼配色' },

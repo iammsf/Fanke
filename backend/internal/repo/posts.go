@@ -78,8 +78,19 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 		add(`t2.slug=$? AND t2.type='category'`, q.Category)
 	}
 	if q.Q != "" {
-		args = append(args, "%"+q.Q+"%")
-		where = append(where, `(p.title ILIKE $`+itoa(len(args))+` OR p.summary ILIKE $`+itoa(len(args))+` OR p.content_md ILIKE $`+itoa(len(args))+`)`)
+		// 支持空格分隔多词 AND 检索；命中范围覆盖标题、摘要、非密码保护正文及标签/分类名称
+		rawTerms := strings.Fields(q.Q)
+		if len(rawTerms) > 6 {
+			rawTerms = rawTerms[:6]
+		}
+		for _, kw := range rawTerms {
+			args = append(args, "%"+kw+"%")
+			idx := itoa(len(args))
+			where = append(where, `(p.title ILIKE $`+idx+
+				` OR p.summary ILIKE $`+idx+
+				` OR (COALESCE(p.access_password_hash,'')='' AND p.content_md ILIKE $`+idx+`)`+
+				` OR EXISTS (SELECT 1 FROM post_terms pts JOIN terms ts ON ts.id=pts.term_id WHERE pts.post_id=p.id AND ts.name ILIKE $`+idx+`))`)
+		}
 	}
 
 	clause := ""
@@ -125,9 +136,13 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 		}
 		order = `(sticky > 0) DESC, sticky ASC, ` + field + " " + dir + nulls + `, id DESC`
 	}
+	contentSelect := `'' AS content_md`
+	if q.Q != "" {
+		contentSelect = `p.content_md`
+	}
 	rows, err := db.Query(ctx, `SELECT id, slug, title, summary, status, author_id, cover_media_id,
-		allow_comments, is_public, views, type, sticky, editor_mode, access_password_hash, published_at, created_at, updated_at, author_name, cover_url, cover_w, cover_h
-		FROM (SELECT DISTINCT ON (p.id) `+postCols+`, LENGTH(p.content_md) AS wc, COALESCE(m.url,'') AS cover_url,
+		allow_comments, is_public, views, type, sticky, editor_mode, access_password_hash, published_at, created_at, updated_at, author_name, cover_url, cover_w, cover_h, content_md
+		FROM (SELECT DISTINCT ON (p.id) `+postCols+`, `+contentSelect+`, LENGTH(p.content_md) AS wc, COALESCE(m.url,'') AS cover_url,
 			COALESCE(m.width,0) AS cover_w, COALESCE(m.height,0) AS cover_h`+base+clause+` ORDER BY p.id) t
 		ORDER BY `+order+` LIMIT $`+itoa(len(args)-1)+` OFFSET $`+itoa(len(args)), args...)
 	if err != nil {
@@ -139,7 +154,7 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 		var p Post
 		if err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
 			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.AccessPasswordHash, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.CoverURL,
-			&p.CoverWidth, &p.CoverHeight); err != nil {
+			&p.CoverWidth, &p.CoverHeight, &p.ContentMD); err != nil {
 			return nil, 0, err
 		}
 		p.HasPassword = p.AccessPasswordHash != ""

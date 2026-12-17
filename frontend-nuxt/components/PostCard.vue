@@ -43,8 +43,8 @@ const postTo = computed(() =>
       <h5 class="m-meta">
         <span class="m-date">{{ fmtDate(post.published_at || post.created_at) }}</span>
         <span class="m-tags">
-          <AppTag v-for="c in cats" :key="`c${c.id}`" :to="`/categories/${c.slug}`">{{ c.name }}</AppTag>
-          <AppTag v-for="t in tags" :key="`t${t.id}`" :to="`/tags/${t.slug}`">#{{ t.name }}</AppTag>
+          <AppTag v-for="c in cats" :key="`c${c.id}`" :to="`/categories/${encodeURIComponent(c.slug)}`">{{ c.name }}</AppTag>
+          <AppTag v-for="t in tags" :key="`t${t.id}`" :to="`/tags/${encodeURIComponent(t.slug)}`">#{{ t.name }}</AppTag>
         </span>
         <span class="m-views">{{ post.views }} 阅读</span>
       </h5>

@@ -1,7 +1,11 @@
 <script setup lang="ts">
-// 全局搜索浮层:悬浮输入框 + 相关性靠前的文章卡片,点击卡片直接跳转
-import type { Page, PostSummary } from '~/types'
+// 全局搜索浮层:悬浮输入框 + 命中段落高亮 + 就地展开更多
+import type { PostSummary } from '~/types'
 import { Loading, Picture, Search } from '@element-plus/icons-vue'
+import { highlightTerms } from '~/utils/highlight'
+
+const INITIAL_PER = 6
+const MORE_PER = 10
 
 const open = defineModel<boolean>({ default: false })
 
@@ -11,14 +15,17 @@ const router = useRouter()
 const keyword = ref('')
 const inputRef = ref<any>(null)
 const loading = ref(false)
+const loadingMore = ref(false)
 const error = ref<any>(null)
-const data = ref<Page<PostSummary> | null>(null)
+const results = ref<PostSummary[]>([])
+const total = ref(0)
+const nextPage = ref(1)
 let timer: ReturnType<typeof setTimeout> | null = null
 let seq = 0
 
-const results = computed(() => data.value?.items ?? [])
-const total = computed(() => data.value?.total ?? 0)
 const kw = computed(() => keyword.value.trim())
+const remaining = computed(() => Math.max(0, total.value - results.value.length))
+const hasMore = computed(() => remaining.value > 0)
 
 // 键盘高亮项:↑↓ 切换,Enter 打开当前项
 const active = ref(0)
@@ -45,10 +52,6 @@ const move = (delta: number) => {
   setActive((active.value + delta + n) % n)
 }
 
-watch(results, () => {
-  active.value = 0
-})
-
 watch(open, (v) => {
   document.body.style.overflow = v ? 'hidden' : ''
   if (!v) return
@@ -63,43 +66,69 @@ watch(keyword, () => {
   if (timer) clearTimeout(timer)
   if (!kw.value) {
     seq++
-    data.value = null
+    results.value = []
+    total.value = 0
+    nextPage.value = 1
+    active.value = 0
     error.value = null
     loading.value = false
+    loadingMore.value = false
     return
   }
   loading.value = true
+  loadingMore.value = false
   const my = ++seq
   timer = setTimeout(async () => {
-    const res = await api.posts({ q: kw.value, per: 6, page: 1 })
+    const res = await api.posts({ q: kw.value, per: INITIAL_PER, page: 1 })
     if (my !== seq) return
     if (res) {
-      data.value = res
+      results.value = res.items
+      total.value = res.total
+      nextPage.value = 2
+      active.value = 0
       error.value = null
     } else {
-      data.value = null
+      results.value = []
+      total.value = 0
       error.value = new Error('搜索服务暂不可用')
     }
     loading.value = false
   }, 220)
 })
 
-const goPost = (p: PostSummary) => {
-  close()
-  router.push(`/posts/${p.slug}`)
+const loadMore = async () => {
+  if (!kw.value || loadingMore.value || !hasMore.value) return
+  const my = seq
+  loadingMore.value = true
+  const loadedCount = results.value.length
+  // 首批 per=6，后续按 per=10 计算不重叠页码
+  const fetchPage = Math.floor(loadedCount / MORE_PER) + 1
+  const res = await api.posts({ q: kw.value, per: MORE_PER, page: fetchPage })
+  if (my !== seq) return
+  if (res) {
+    const seen = new Set(results.value.map((item) => item.id))
+    const merged = [...results.value]
+    for (const item of res.items) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id)
+        merged.push(item)
+      }
+    }
+    results.value = merged
+    total.value = res.total
+    nextPage.value = fetchPage + 1
+  }
+  loadingMore.value = false
 }
 
-const goAll = () => {
-  if (!kw.value) return
-  const q = kw.value
+const goPost = (p: PostSummary) => {
   close()
-  router.push({ path: '/search', query: { q } })
+  router.push(`/posts/${encodeURIComponent(p.slug)}`)
 }
 
 const onEnter = () => {
   const item = results.value[active.value]
   if (item) goPost(item)
-  else goAll()
 }
 
 const dateText = (v?: string | null) => {
@@ -108,15 +137,12 @@ const dateText = (v?: string | null) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('zh-CN')
 }
 
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
-
-const hl = (text: string) => {
-  const q = kw.value
-  if (!q) return esc(text)
-  const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-  return esc(text).replace(re, '<mark>$1</mark>')
+const snippetOf = (p: PostSummary) => {
+  if (p.locked) return '该文章已设置访问密码，点击后输入密码查看。'
+  return p.match_snippet || p.summary || ''
 }
+
+const hl = (text: string) => highlightTerms(text, kw.value)
 
 const onKey = (e: KeyboardEvent) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -163,7 +189,7 @@ onBeforeUnmount(() => {
           </el-input>
 
           <div class="sp-body">
-            <p v-if="!kw" class="sp-tip muted">输入关键词，下方显示相关性靠前的文章；回车打开第一篇。</p>
+            <p v-if="!kw" class="sp-tip muted">输入关键词，下方展示命中标题或正文段落并高亮。</p>
             <p v-else-if="error && !results.length" class="sp-tip muted">{{ error.message }}</p>
             <template v-else-if="results.length">
               <div ref="listRef" class="sp-list" role="listbox">
@@ -184,13 +210,15 @@ onBeforeUnmount(() => {
                   </span>
                   <span class="sp-main">
                     <span class="sp-title" :title="p.title" v-html="hl(p.title)" />
-                    <span v-if="p.summary" class="sp-sub" v-html="hl(p.summary)" />
+                    <span v-if="snippetOf(p)" class="sp-sub" v-html="hl(snippetOf(p))" />
                     <span class="sp-meta">{{ dateText(p.published_at || p.created_at) }}<template v-if="p.views"> · {{ p.views }} 次阅读</template></span>
                   </span>
                 </button>
               </div>
-              <div class="sp-more">
-                <el-button link type="primary" @click="goAll">查看全部 {{ total }} 条结果</el-button>
+              <div v-if="hasMore" class="sp-more">
+                <el-button link type="primary" :loading="loadingMore" @click="loadMore">
+                  展开更多（剩余 {{ remaining }} 条）
+                </el-button>
               </div>
             </template>
             <p v-else-if="loading" class="sp-tip muted">搜索中…</p>
@@ -201,7 +229,7 @@ onBeforeUnmount(() => {
             <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
             <span><kbd>↵</kbd> 打开</span>
             <span><kbd>Esc</kbd> 关闭</span>
-            <span v-if="results.length" class="sp-count">共 {{ total }} 条</span>
+            <span v-if="results.length" class="sp-count">已显示 {{ results.length }} / {{ total }} 条</span>
             <span v-else class="sp-count">Ctrl / ⌘ + K 唤起</span>
           </div>
         </div>
@@ -224,7 +252,7 @@ onBeforeUnmount(() => {
 }
 .sp-panel {
   width: 100%;
-  max-width: 640px;
+  max-width: 680px;
   padding: 14px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -249,12 +277,13 @@ onBeforeUnmount(() => {
 }
 .sp-body {
   margin-top: 10px;
-  max-height: 52vh;
+  max-height: 60vh;
   overflow-y: auto;
 }
 .sp-list {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 .sp-tip {
   margin: 0;
@@ -265,7 +294,7 @@ onBeforeUnmount(() => {
 .sp-item {
   display: flex;
   gap: 12px;
-  align-items: center;
+  align-items: flex-start;
   width: 100%;
   padding: 10px 12px;
   border: 0;
@@ -283,6 +312,7 @@ onBeforeUnmount(() => {
   flex: none;
   width: 88px;
   height: 56px;
+  margin-top: 2px;
   border-radius: 8px;
   overflow: hidden;
   background: var(--surface-2);
@@ -313,35 +343,37 @@ onBeforeUnmount(() => {
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
-  line-height: 1.5;
+  line-height: 1.45;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .sp-sub {
-  display: block;
-  margin-top: 3px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin-top: 4px;
   font-size: 13px;
+  line-height: 1.5;
   color: var(--muted);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: break-word;
 }
 .sp-meta {
   display: block;
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 12px;
   color: var(--muted);
 }
 .sp-item :deep(mark) {
-  padding: 0 1px;
+  padding: 0 2px;
   border-radius: 3px;
   background: rgba(255, 203, 63, 0.45);
   color: inherit;
 }
 .sp-more {
-  padding: 6px 6px 2px;
-  text-align: right;
+  padding: 8px 6px 4px;
+  text-align: center;
 }
 .sp-foot {
   display: flex;

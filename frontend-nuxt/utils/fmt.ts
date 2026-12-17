@@ -29,7 +29,7 @@ export function readingMinutes(text: string): number {
 }
 
 // slug 规则(与后端一致:中文及中文标点/字母数字/% _ - . ~/常见符号与 emoji,非空,≤200,不含 ..;
-// 标点与 emoji 区间是为了兼容 WordPress 迁移来的历史 slug)
+// 允许中英文、数字、常见标点与 emoji 作为 slug)
 export function validSlug(s: string): boolean {
   return (
     s !== '' &&

@@ -110,7 +110,7 @@ func (a *App) Router() http.Handler {
 			r.With(a.rateLimitLogin).Post("/posts/{slug}/unlock", a.UnlockPost)
 			r.With(a.optionalBearer).Get("/posts/{slug}/comments", a.ListComments)
 			r.With(a.optionalBearer).Post("/posts/{slug}/comments", a.PostComment)
-			r.Get("/terms", a.ListTerms)
+			r.With(a.optionalBearer).Get("/terms", a.ListTermsPublic)
 			r.Get("/settings", a.PublicSettings)
 			r.Get("/themes", a.ListThemes)
 			r.Get("/themes/{name}/tokens.css", a.GetThemeCSS)
