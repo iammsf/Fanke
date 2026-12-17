@@ -6,6 +6,13 @@
 
 ## 2026.12.17
 
+### 构建与代码清理
+
+- **修复 `release` CI `go vet` 失败与误报密钥占位符**（`backend/internal/netutil/ssrf.go`、`extensions/wechat-mp-sync/index.html`、`backend/internal/app/hooks_icp_test.go`、`hooks_analytics_test.go`）：
+  - 移除 `ssrf.go` 中 `198.18.0.0/15` 分支多余的不可达 `return true`，恢复 `go vet ./...` 全量通过；
+  - 将微信公众号同步插件 `AppID` 输入框占位文本由类似真实格式的示例串改为「`wx 开头，共 18 位`」，避免触发 GitHub Secret Scanning 误报；
+  - 将单元测试中的示例 IP 统一替换为公共 DNS 与常规私网段。
+
 ### 合规提示与前台体验
 
 - **新增前台合规豁免视角提示条**（`backend/internal/app/hooks_icp.go`、`hooks_icp_test.go`、`frontend-nuxt/components/IcpExemptBanner.vue`、`layouts/default.vue`）：

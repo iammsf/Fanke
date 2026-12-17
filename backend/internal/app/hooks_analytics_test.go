@@ -101,7 +101,7 @@ func TestAnalyticsExclusionRules(t *testing.T) {
 	if !matchExcludedIP("203.0.113.5", ipRules) {
 		t.Fatal("exact IP should match")
 	}
-	if !matchExcludedIP("192.168.4.1", ipRules) {
+	if !matchExcludedIP("192.168.1.1", ipRules) {
 		t.Fatal("CIDR IPv4 should match")
 	}
 	if !matchExcludedIP("2001:db8::1", ipRules) {

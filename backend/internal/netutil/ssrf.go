@@ -70,7 +70,6 @@ func IsForbiddenIP(ip net.IP) bool {
 			return true
 		case v4[0] == 198 && (v4[1] == 18 || v4[1] == 19): // 198.18/15(Fake-DNS)
 			return !allowFakeIP.Load()
-			return true
 		case v4[0] == 198 && v4[1] == 51 && v4[2] == 100: // 198.51.100/24
 			return true
 		case v4[0] == 203 && v4[1] == 0 && v4[2] == 113: // 203.0.113/24

@@ -18,9 +18,9 @@ func TestIsMainlandChinaIPv4(t *testing.T) {
 		{"119.29.29.29", true},    // 腾讯 DNSPod（中国大陆）
 		{"8.8.8.8", false},        // Google DNS（美国）
 		{"1.1.1.1", false},        // Cloudflare（海外）
-		{"136.121.27.227", false}, // 海外 IP
+		{"9.9.9.9", false},        // Quad9 DNS（海外）
 		{"127.0.0.1", false},      // 本机回环
-		{"192.168.4.1", false},    // 内网 IP
+		{"192.168.1.1", false},    // 内网 IP
 	}
 	for _, tc := range cases {
 		ip := net.ParseIP(tc.ip)
@@ -69,7 +69,7 @@ func TestClassifyVisitorIPAndPolicy(t *testing.T) {
 	}
 
 	// 内网默认豁免
-	pLAN := buildICPPolicy(cfg, "192.168.4.10", false)
+	pLAN := buildICPPolicy(cfg, "192.168.1.10", false)
 	if pLAN.Region != "lan" || !pLAN.Exempt || pLAN.Restrict {
 		t.Fatalf("expected LAN IP to be exempted, got %+v", pLAN)
 	}
@@ -159,9 +159,9 @@ func TestBuildICPPolicyPayloadExemptReason(t *testing.T) {
 		wantReason string
 	}{
 		{"admin_cn", "114.114.114.114", true, true, "admin"},
-		{"admin_lan_priority", "192.168.4.10", true, true, "admin"},
+		{"admin_lan_priority", "192.168.1.10", true, true, "admin"},
 		{"whitelist", "223.5.5.5", false, true, "whitelist"},
-		{"lan", "192.168.4.10", false, true, "lan"},
+		{"lan", "192.168.1.10", false, true, "lan"},
 		{"normal_cn", "114.114.114.114", false, false, ""},
 		{"overseas", "1.1.1.1", false, false, ""},
 		{"force_cn_no_leak", "8.8.8.8", true, false, ""},
