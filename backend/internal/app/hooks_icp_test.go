@@ -145,3 +145,43 @@ func TestICPOverseasTagAndScan(t *testing.T) {
 		t.Fatalf("expected page_blocks overseas content unwrapped for US, got: %s", usJSON)
 	}
 }
+
+func TestBuildICPPolicyPayloadExemptReason(t *testing.T) {
+	cfg := defaultICPConfig()
+	cfg.WhitelistIPs = []string{"223.5.5.5"}
+	cfg.ForceCNIPs = []string{"8.8.8.8"}
+
+	cases := []struct {
+		name       string
+		ip         string
+		isAdmin    bool
+		wantExempt bool
+		wantReason string
+	}{
+		{"admin_cn", "114.114.114.114", true, true, "admin"},
+		{"admin_lan_priority", "192.168.4.10", true, true, "admin"},
+		{"whitelist", "223.5.5.5", false, true, "whitelist"},
+		{"lan", "192.168.4.10", false, true, "lan"},
+		{"normal_cn", "114.114.114.114", false, false, ""},
+		{"overseas", "1.1.1.1", false, false, ""},
+		{"force_cn_no_leak", "8.8.8.8", true, false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := buildICPPolicyPayload(buildICPPolicy(cfg, tc.ip, tc.isAdmin))
+			if got, _ := out["exempt"].(bool); got != tc.wantExempt {
+				t.Fatalf("exempt = %v, want %v", got, tc.wantExempt)
+			}
+			raw, exists := out["exempt_reason"]
+			if tc.wantReason == "" {
+				if exists {
+					t.Fatalf("expected exempt_reason omitted, got %v", raw)
+				}
+				return
+			}
+			if !exists || raw != tc.wantReason {
+				t.Fatalf("exempt_reason = %v (exists=%v), want %q", raw, exists, tc.wantReason)
+			}
+		})
+	}
+}

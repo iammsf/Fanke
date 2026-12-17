@@ -4,6 +4,19 @@
 
 ---
 
+## 2026.12.17
+
+### 合规提示与前台体验
+
+- **新增前台合规豁免视角提示条**（`backend/internal/app/hooks_icp.go`、`hooks_icp_test.go`、`frontend-nuxt/components/IcpExemptBanner.vue`、`layouts/default.vue`）：
+  - `icp.policy` 公开 Hook 仅在 `exempt: true` 时附带 `exempt_reason`（`admin` / `whitelist` / `lan`），普通及 `force_cn` 访客响应保持不变，不暴露内部规则标识；同步更新 `doc/hooks.md` 与 `doc/plugins.md` 并补充单元测试；
+  - 前台公开布局顶栏下方新增可关闭的提示条（适配浅色/暗色模式与移动端，关闭状态仅在当前 SPA 会话生效），按豁免原因区分文案并说明普通访客不可见；管理员豁免或已登录时附带 `/admin/plugins/icp-compliance` 快捷入口。
+- **修复合规策略与登录态并发续期竞态**（`frontend-nuxt/composables/useIcpPolicy.ts`、`useSiteBoot.ts`）：
+  - `useIcpPolicy` 对齐 `usePublicApi`，检测到本地 `fanke_access` 过期时先共享 `auth.ensureAuth()` 续期并带 `cache: 'no-store'` 与请求序号防乱序，避免正文接口已拿到豁免内容而策略仍停留在未豁免状态；
+  - 公开布局挂载与 `auth.token` 空/非空切换（登录/退出）时主动刷新合规策略，插件停用（403/404）时清空旧状态。
+
+---
+
 ## 2026.12.16
 
 ### SEO 与收录修复

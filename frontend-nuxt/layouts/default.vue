@@ -10,6 +10,7 @@ onBeforeUnmount(() => clearTheme('site'))
 <template>
   <div>
     <AppHeader />
+    <IcpExemptBanner />
     <main class="container main-body">
       <slot />
     </main>

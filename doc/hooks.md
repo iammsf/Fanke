@@ -54,7 +54,7 @@
 | `interact.manage` | 能力 API | 否 | 60 | 管理互动插件配置、打赏码与专题系列 |
 | `wechat_mp.manage` | 能力 API | 否 | 30 | 读写微信公众号同步配置、测试连通性与查看文章同步状态 |
 | `wechat_mp.sync` | 能力 API | 否 | 20 | 生成微信公众号内联排版预览并将文章推送/更新至草稿箱 |
-| `icp.policy` | 能力 API | 是 | 240 | 返回当前访客所属地区生效的备案合规前台策略（不暴露隐藏清单与白名单） |
+| `icp.policy` | 能力 API | 是 | 240 | 返回当前访客所属地区生效的备案合规前台策略（仅在 `exempt: true` 时附带 `exempt_reason`，不暴露隐藏清单与白名单） |
 | `icp.manage` | 能力 API | 否 | 60 | 读写备案合规优化配置、测试任意 IP 地区归属、扫描已发布文章合规风险，以及编辑器实时内容检查 (`action: "check_content"`) |
 | `beforePostCreate` | 生命周期事件 | — | 不适用 | 文章创建保存前 |
 | `afterPostCreated` | 生命周期事件 | — | 不适用 | 文章创建成功后 |

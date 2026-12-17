@@ -533,18 +533,8 @@ func icpBeforeCommentCreate(ctx context.Context, _ repo.Extension, data *Lifecyc
 
 // ---------- Hook: icp.policy (Public) ----------
 
-func hookICPPolicy(ctx context.Context, a *App, _ *repo.Extension, payload json.RawMessage) (any, error) {
-	var in struct {
-		ClientIP string `json:"_client_ip"`
-		IsAdmin  bool   `json:"_is_admin"`
-	}
-	_ = json.Unmarshal(payload, &in)
-	extEnabled, cfg := a.loadICPState(ctx)
-	if !extEnabled || !cfg.Enabled {
-		return map[string]any{"active": false}, nil
-	}
-	pol := buildICPPolicy(cfg, in.ClientIP, in.IsAdmin)
-	return map[string]any{
+func buildICPPolicyPayload(pol icpEffectivePolicy) map[string]any {
+	out := map[string]any{
 		"active":                 true,
 		"region":                 pol.Region,
 		"is_cn":                  pol.IsCN,
@@ -557,7 +547,26 @@ func hookICPPolicy(ctx context.Context, a *App, _ *repo.Extension, payload json.
 		"hidden_post_action":     pol.HiddenPostAction,
 		"hidden_notice_text":     pol.HiddenNoticeText,
 		"comment_disabled_text":  pol.CommentDisabledText,
-	}, nil
+	}
+	// 仅在访客确实处于豁免状态时附带原因，避免向普通/强制测试访客暴露内部规则标识
+	if pol.Exempt && pol.ExemptReason != "" {
+		out["exempt_reason"] = pol.ExemptReason
+	}
+	return out
+}
+
+func hookICPPolicy(ctx context.Context, a *App, _ *repo.Extension, payload json.RawMessage) (any, error) {
+	var in struct {
+		ClientIP string `json:"_client_ip"`
+		IsAdmin  bool   `json:"_is_admin"`
+	}
+	_ = json.Unmarshal(payload, &in)
+	extEnabled, cfg := a.loadICPState(ctx)
+	if !extEnabled || !cfg.Enabled {
+		return map[string]any{"active": false}, nil
+	}
+	pol := buildICPPolicy(cfg, in.ClientIP, in.IsAdmin)
+	return buildICPPolicyPayload(pol), nil
 }
 
 // ---------- Hook: icp.manage (Admin) ----------

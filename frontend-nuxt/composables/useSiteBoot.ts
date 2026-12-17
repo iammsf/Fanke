@@ -64,7 +64,22 @@ export function useSiteBoot(injectPlugins = false) {
   const api = usePublicApi()
   const { apply, clear } = useThemeCss()
   const { ensurePublic, isEnabled, syncExtensionStyles, clearExtensionStyles } = useExtensions()
+  const auth = useAuth()
+  const icpPolicy = useIcpPolicy()
   let disposed = false
+
+  // 登录/退出导致 token 在空与非空之间切换时，立即重拉合规策略以同步前台提示与限制状态
+  if (import.meta.client && injectPlugins) {
+    watch(
+      () => auth.token.value,
+      (next, prev) => {
+        if (disposed || !isEnabled('icp-compliance')) return
+        if (Boolean(next) !== Boolean(prev)) {
+          void icpPolicy.load(true)
+        }
+      },
+    )
+  }
 
   onMounted(async () => {
     clear('admin')
@@ -75,7 +90,9 @@ export function useSiteBoot(injectPlugins = false) {
       void syncWebmasterMeta(apiBase)
     }
     if (isEnabled('icp-compliance')) {
-      void useIcpPolicy().load()
+      void icpPolicy.load(true)
+    } else if (icpPolicy.policy.value.active) {
+      icpPolicy.policy.value = { active: false }
     }
     // 站点主题:只作用于文章页;后台主题在 admin 布局里单独注入
     await apply('site', s?.theme_site || s?.theme?.name || '')
