@@ -39,7 +39,7 @@ func (a *App) ListTermsPublic(w http.ResponseWriter, r *http.Request) {
 	}
 	pol := a.evalICPPolicy(r)
 	cacheable := !pol.Active
-	var hiddenIDs []int64
+	hiddenIDs := []int64{}
 	if pol.HasHiddenRules() {
 		posts, err := a.listAllPosts(r.Context(), repo.PostQuery{
 			Status:       "published",

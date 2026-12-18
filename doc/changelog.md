@@ -6,6 +6,14 @@
 
 ## 2026.12.18
 
+### SEO 抓取与海外分类标签修复
+
+- **放行 `robots.txt` 对 `/api/v1/setup/status` 的只读抓取并隔离合规过滤版 `sitemap.xml` 缓存**（`backend/internal/app/handlers_sitemap.go`、`handlers_seo_test.go`、`frontend-nuxt/public/robots.txt`）：
+  - 在 `Disallow: /api/v1/setup` 后追加 `Allow: /api/v1/setup/status`，按 RFC 9309 最长前缀匹配规则避免 Googlebot 等爬虫渲染器在首屏检查初始化状态时被 `robots.txt` 拦截；同步更新前端静态兜底 `robots.txt` 与单元测试；
+  - `GET /sitemap.xml` 在命中 `icp-compliance` 隐藏规则过滤时改回 `Cache-Control: private, no-cache`，防止共享代理或 CDN 将境内过滤版 sitemap 误缓存给海外访客与爬虫。
+- **修复海外及豁免访客请求 `GET /api/v1/terms` 返回空数组 `[]` 的 SQL `NULL` 缺陷**（`backend/internal/repo/terms.go`、`backend/internal/app/handlers_terms.go`）：
+  - `ListTermsPublic` 在无隐藏文章时传入 `nil` 切片，`pgx` 编码为 `NULL::bigint[]`，导致 PostgreSQL `cardinality(NULL)` 为 `NULL` 而过滤掉全部公开文章（仅境内受限访客因存在隐藏文章 ID 可正常看到分类与标签，海外访客及搜索引擎爬虫打开 `/categories` 与 `/tags` 均为空）；改用 `COALESCE(cardinality($2::bigint[]), 0) = 0` 并在 handler 侧初始化空切片 `[]int64{}` 双重兜底。
+
 ### 外链跳转风险提示
 
 - **新增后台「外链跳转风险提示（`link_guard`）」设置与前台拦截弹窗**（`backend/internal/app/handlers_settings.go`、`handlers_settings_test.go`、`handlers_backup.go`、`frontend-nuxt/types/index.ts`、`utils/linkGuard.ts`、`components/ExternalLinkGuard.vue`、`layouts/default.vue`、`pages/admin/settings.vue`）：

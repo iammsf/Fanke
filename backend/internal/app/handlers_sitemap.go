@@ -91,6 +91,7 @@ func (a *App) RobotsTXT(w http.ResponseWriter, r *http.Request) {
 	b.WriteString("Disallow: /api/v1/admin/\n")
 	b.WriteString("Disallow: /api/v1/auth/\n")
 	b.WriteString("Disallow: /api/v1/setup\n")
+	b.WriteString("Allow: /api/v1/setup/status\n")
 	b.WriteString("Disallow: /search\n")
 	b.WriteString("Disallow: /search/\n")
 	b.WriteString("Disallow: /s3-storage/\n")
@@ -178,10 +179,13 @@ func (a *App) SitemapXML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	if configuredSiteURL {
-		w.Header().Set("Cache-Control", "public, max-age=600")
-	} else {
+	if !configuredSiteURL {
 		w.Header().Set("Cache-Control", "no-store")
+	} else if pol.FilterSitemap && pol.HasHiddenRules() {
+		// 境内合规过滤后的 sitemap 与海外不同，禁止共享缓存跨区复用
+		w.Header().Set("Cache-Control", "private, no-cache")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=600")
 	}
 	_, _ = w.Write([]byte(xml.Header))
 	_, _ = w.Write(out)

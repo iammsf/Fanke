@@ -41,7 +41,7 @@ func (db *DB) ListPublicTerms(ctx context.Context, typ string, hiddenPostIDs []i
 			AND p.status='published'
 			AND p.is_public
 			AND p.type <> 'page'
-			AND (cardinality($2::bigint[]) = 0 OR p.id <> ALL($2::bigint[]))
+			AND (COALESCE(cardinality($2::bigint[]), 0) = 0 OR p.id <> ALL($2::bigint[]))
 		WHERE ($1='' OR t.type=$1)
 		GROUP BY t.id
 		HAVING count(p.id) > 0

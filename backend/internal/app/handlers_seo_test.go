@@ -30,6 +30,9 @@ func TestRobotsTXT(t *testing.T) {
 	if !strings.Contains(body, "Sitemap: https://example.com/sitemap.xml\n") {
 		t.Fatalf("missing sitemap line in:\n%s", body)
 	}
+	if !strings.Contains(body, "Disallow: /api/v1/setup\nAllow: /api/v1/setup/status\n") {
+		t.Fatalf("missing allow /api/v1/setup/status in:\n%s", body)
+	}
 	if !strings.Contains(body, "Disallow: /search\n") {
 		t.Fatalf("missing disallow /search in:\n%s", body)
 	}
