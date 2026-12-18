@@ -11,7 +11,8 @@
 - **修复酷安等平台信息卡头像因跨站 `Referer` 触发防盗链无法显示的问题**（`frontend-nuxt/composables/useSocialCard.ts`、`useEditorRegistry.ts`、`components/admin/RichTextEditor.vue`、`extensions/social-card/editor.ts`、`index.html`、`backend/internal/app/hooks_social.go`、`hooks_social_test.go`）：
   - 前台渲染器、富文本编辑器插件脚本与插件详情页预览统一为信息卡头像 `<img>` 补充 `referrerpolicy="no-referrer"` 与 `decoding="async"`，避免浏览器携带站点 `Referer` 触发 `avatar.coolapk.com` 返回 `567`；
   - 新增图片加载失败自动回落为对应平台 SVG 图标（酷安回落为绿色 `#11ab60` 酷安图标）：前台通过文档捕获阶段 `error` 监听与已失败节点扫描替换，富文本编辑器通过 `NodeRegistration.onImageError` 通用钩子在 iframe 内就地替换展示且不修改 `data-avatar` 属性或污染撤销栈，插件详情页预览同步支持平台强调色、圆角与失败回落图标；
-  - 后端 `link.unfurl` 的酷安抓取补充 HTML 实体解码、JSON 转义斜杠兼容与 `http://` 升级；遇 `403`/`567` 或拦截页时自动改用桌面浏览器 UA 重试一次，并补充对应单元测试。
+  - 后端 `link.unfurl` 的酷安抓取补充 HTML 实体解码、JSON 转义斜杠兼容与 `http://` 升级；遇 `403`/`567` 或拦截页时自动改用桌面浏览器 UA 重试一次，并补充对应单元测试；
+  - 针对酷安 EdgeOne WAF 拦截「空 `Referer` + 浏览器 `Accept: image/*`」直链及 Go 默认 `crypto/tls` 指纹的问题，`link.unfurl` 新增强防盗链头像自动转存（覆盖 `coolapk.com`、`hdslb.com`、`sinaimg.cn`、`qpic.cn`/`qlogo.cn`）：后端使用收敛后的现代 AEAD 密码套件与显式椭圆曲线配置（保留 TLS 1.3 协商与 `safeProbeDial` SSRF 校验），携带对应源站 `Referer` 与桌面浏览器 UA 拉取并校验位图头（上限 2 MiB），按 SHA256 去重后写入默认 S3 桶或本地媒体库；拉取/解码失败时记录日志，若酷安头像转存失败则清空 `avatar` 交由前端直接渲染酷安图标。
 
 ---
 

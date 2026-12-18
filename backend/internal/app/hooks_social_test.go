@@ -1,13 +1,19 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"fanke/backend/internal/media"
 	"fanke/backend/internal/render"
 )
 
@@ -140,6 +146,73 @@ func TestUnfurlCoolapkRetryAndEscape(t *testing.T) {
 	res2, ok := tryUnfurlCoolapk(context.Background(), srv.Client(), mustParseURL(t, srv.URL+"/u/56702"), unfurlResult{Platform: "coolapk", Badge: "酷安"})
 	if !ok || res2.Avatar != "https://avatar.coolapk.com/data/000/01/02/03.jpg" {
 		t.Fatalf("unexpected coolapk json-escaped result: ok=%v res=%+v", ok, res2)
+	}
+}
+
+func TestHotlinkAvatarRefererAndMirror(t *testing.T) {
+	if ref, ok := hotlinkAvatarReferer("https://avatar.coolapk.com/data/031/71/18/02_avatar_big.jpg"); !ok || ref != "https://www.coolapk.com/" {
+		t.Fatalf("unexpected coolapk referer: ok=%v ref=%q", ok, ref)
+	}
+	if ref, ok := hotlinkAvatarReferer("https://i0.hdslb.com/bfs/face/test.jpg"); !ok || ref != "https://www.bilibili.com/" {
+		t.Fatalf("unexpected bilibili referer: ok=%v ref=%q", ok, ref)
+	}
+	if _, ok := hotlinkAvatarReferer("https://avatars.githubusercontent.com/u/1"); ok {
+		t.Fatal("github avatar should not be treated as hotlink-protected")
+	}
+
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 0x11, G: 0xab, B: 0x60, A: 0xff})
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	pngBytes := pngBuf.Bytes()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok.png":
+			if r.Header.Get("Referer") != "https://www.coolapk.com/" {
+				w.WriteHeader(567)
+				_, _ = w.Write([]byte("<html>blocked</html>"))
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBytes)
+		case "/fake200.jpg":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<html>not an image</html>"))
+		default:
+			w.WriteHeader(567)
+		}
+	}))
+	defer srv.Close()
+
+	localStore, err := media.NewLocal(t.TempDir(), "/uploads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := &App{Local: localStore}
+	got, ok := app.mirrorUnfurlAvatar(context.Background(), srv.Client(), "coolapk", srv.URL+"/ok.png", "https://www.coolapk.com/")
+	if !ok || !strings.HasPrefix(got, "/uploads/") || !strings.HasSuffix(got, ".png") {
+		t.Fatalf("expected mirrored local png url, got ok=%v url=%q", ok, got)
+	}
+	if _, ok := app.mirrorUnfurlAvatar(context.Background(), srv.Client(), "coolapk", srv.URL+"/ok.png", ""); ok {
+		t.Fatal("expected mirror failure without coolapk referer")
+	}
+	if _, ok := app.mirrorUnfurlAvatar(context.Background(), srv.Client(), "coolapk", srv.URL+"/fake200.jpg", "https://www.coolapk.com/"); ok {
+		t.Fatal("expected mirror rejection for non-image 200 payload")
+	}
+
+	tr, ok := unfurlBrowserHTTPClient.Transport.(*http.Transport)
+	if !ok || tr.Proxy != nil || tr.DialContext == nil || tr.TLSClientConfig == nil {
+		t.Fatal("unfurlBrowserHTTPClient missing expected hardened transport")
+	}
+	if tr.TLSClientConfig.MinVersion != tls.VersionTLS12 || len(tr.TLSClientConfig.CipherSuites) == 0 || len(tr.TLSClientConfig.CurvePreferences) == 0 {
+		t.Fatalf("unexpected unfurlBrowserHTTPClient TLS config: %+v", tr.TLSClientConfig)
+	}
+	badReq, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1/admin", nil)
+	if err := unfurlBrowserHTTPClient.CheckRedirect(badReq, nil); err == nil {
+		t.Fatal("expected unfurlBrowserHTTPClient CheckRedirect to block loopback")
 	}
 }
 
