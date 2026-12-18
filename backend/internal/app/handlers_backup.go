@@ -24,6 +24,7 @@ var backupSafeSettingKeys = []string{
 	"nav",
 	"footer",
 	"comment_policy",
+	"link_guard",
 	"home_sort",
 	"default_covers",
 	"allow_fake_ip",

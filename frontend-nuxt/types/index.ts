@@ -69,6 +69,13 @@ export interface NavItem {
   href: string
 }
 
+export interface LinkGuardSettings {
+  enabled: boolean
+  lenient: boolean
+  whitelist: string[]
+  blacklist: string[]
+}
+
 export interface SiteSettings {
   site?: { title?: string; subtitle?: string; author?: string; footer?: string; copyright?: string; admin_name?: string; icp_enabled?: boolean; icp_number?: string; psb_number?: string; psb_code?: string }
   theme?: { name?: string }
@@ -77,6 +84,7 @@ export interface SiteSettings {
   plugins?: Record<string, boolean>
   nav?: NavItem[]
   comment_policy?: { mode?: string }
+  link_guard?: LinkGuardSettings
   media_image_upload?: { enabled: boolean }
   [k: string]: unknown
 }

@@ -4,13 +4,17 @@
 definePageMeta({ layout: 'admin', middleware: ['auth', 'admin'] })
 import type { MediaItem, NavItem, SiteSettings, ThemeInfo, ThemeUpdateInfo } from '~/types'
 import { ElMessageBox } from 'element-plus'
+import { parseDomainList } from '~/utils/linkGuard'
 
 const { api, apiBase, getToken } = useAuth()
+const { load: reloadPublicSettings } = useSettings()
 const { contributions, contributionsLoaded, refreshContributions } = useExtensions()
 const pluginSettings = computed(() => contributions.value?.settings || [])
 if (import.meta.client && !contributionsLoaded.value) void refreshContributions()
 const { push } = useToast()
 const { run } = useBusy() // 与 DB/存储交互期间的全屏加载遮罩(兼防连点)
+
+const PUBLIC_SETTING_KEYS = new Set(['site', 'theme', 'theme_site', 'theme_admin', 'plugins', 'nav', 'comment_policy', 'link_guard'])
 
 const loading = ref(true)
 const error = ref<any>(null)
@@ -43,6 +47,20 @@ const coverPickerOpen = computed({
 })
 // ---- nav ----
 const nav = ref<NavItem[]>([])
+// ---- link_guard ----
+const linkGuard = reactive({
+  enabled: false,
+  lenient: false,
+  whitelistText: '',
+  blacklistText: '',
+})
+const linkGuardWhitelist = computed(() => parseDomainList(linkGuard.whitelistText))
+const linkGuardBlacklist = computed(() => parseDomainList(linkGuard.blacklistText))
+const linkGuardOverlap = computed(() => {
+  if (!linkGuardWhitelist.value.length || !linkGuardBlacklist.value.length) return []
+  const black = new Set(linkGuardBlacklist.value)
+  return linkGuardWhitelist.value.filter((d) => black.has(d))
+})
 // ---- network ----
 const allowFakeIP = ref(false)
 const busy = ref<Record<string, boolean>>({})
@@ -163,13 +181,18 @@ const applyThemeUpdate = async (t: ThemeInfo) => {
   }
 }
 
-const put = async (key: string, value: unknown, label: string) => {
+const put = async (key: string, value: unknown, label: string): Promise<boolean> => {
   busy.value[key] = true
   try {
     await run(`保存「${label}」中…`, () => api(`/admin/settings?key=${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(value) }))
+    if (PUBLIC_SETTING_KEYS.has(key)) {
+      void reloadPublicSettings(true)
+    }
     push(`已保存「${label}」`, true)
+    return true
   } catch (e: any) {
     push(e.message || '保存失败', false)
+    return false
   } finally {
     busy.value[key] = false
   }
@@ -208,6 +231,18 @@ const load = async () => {
     defaultCovers.moment = dc.moment || ''
   }
   nav.value = Array.isArray(s.nav) && s.nav.length ? [...s.nav] : [{ label: '首页', href: '/' }]
+  const lg = s.link_guard
+  if (lg && typeof lg === 'object') {
+    linkGuard.enabled = Boolean(lg.enabled)
+    linkGuard.lenient = Boolean(lg.lenient)
+    linkGuard.whitelistText = Array.isArray(lg.whitelist) ? lg.whitelist.join('\n') : ''
+    linkGuard.blacklistText = Array.isArray(lg.blacklist) ? lg.blacklist.join('\n') : ''
+  } else {
+    linkGuard.enabled = false
+    linkGuard.lenient = false
+    linkGuard.whitelistText = ''
+    linkGuard.blacklistText = ''
+  }
   allowFakeIP.value = Boolean((s as any).allow_fake_ip)
 
   const ts = (s as any).theme_site
@@ -238,6 +273,24 @@ const saveSite = () =>
   )
 const saveCommentPolicy = () => put('comment_policy', { mode: commentMode.value }, '评论策略')
 const saveHomeSort = () => put('home_sort', { field: homeSort.field, order: homeSort.order }, '首页文章排序')
+const saveLinkGuard = async () => {
+  const whitelist = parseDomainList(linkGuard.whitelistText)
+  const blacklist = parseDomainList(linkGuard.blacklistText)
+  const ok = await put(
+    'link_guard',
+    {
+      enabled: Boolean(linkGuard.enabled),
+      lenient: Boolean(linkGuard.lenient),
+      whitelist,
+      blacklist,
+    },
+    '外链跳转风险提示',
+  )
+  if (ok) {
+    linkGuard.whitelistText = whitelist.join('\n')
+    linkGuard.blacklistText = blacklist.join('\n')
+  }
+}
 const saveNetwork = () => put('allow_fake_ip', allowFakeIP.value, '网络与出站策略')
 const pickDefaultCover = (m: MediaItem) => {
   if (!m.mime.startsWith('image/')) {
@@ -530,6 +583,66 @@ useHead({ title: '设置 · fanke 后台' })
         </div>
       </div>
 
+      <!-- 外链跳转风险提示 -->
+      <div class="panel card">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+          <h2 style="margin: 0">外链跳转风险提示(link_guard)</h2>
+          <el-tag :type="linkGuard.enabled ? 'success' : 'info'" size="small" effect="plain">
+            {{ linkGuard.enabled ? '已启用' : '未启用' }}
+          </el-tag>
+        </div>
+        <p class="muted" style="margin: 8px 0 14px">
+          仅在前台公开页面生效（后台不拦截），覆盖正文、评论、导航、信息卡与友链中的外部链接；当前站点自身域名、页内 <code>#</code> 锚点及 <code>mailto:</code>/<code>tel:</code> 等非 <code>http(s)</code> 链接自动放行。
+        </p>
+        <div class="lg-opt-row">
+          <div>
+            <div style="font-weight: 500">启用外链跳转风险提示</div>
+            <p class="muted" style="margin: 4px 0 0; font-size: 13px">
+              开启后，访客点击非白名单或黑名单域名链接时会先弹窗展示目标域名与完整地址。
+            </p>
+          </div>
+          <el-switch v-model="linkGuard.enabled" />
+        </div>
+        <div class="lg-opt-row">
+          <div>
+            <div style="font-weight: 500">宽松模式（允许访客「不再提醒」）</div>
+            <p class="muted" style="margin: 4px 0 0; font-size: 13px">
+              开启后，普通非白名单外链弹窗提供「本浏览器不再提醒」勾选框（持久化到 <code>localStorage</code>），勾选后不再弹窗；关闭后隐藏该选项并忽略访客已保存的状态，恢复每次提醒。<b>黑名单域名不受影响，始终提醒。</b>
+            </p>
+          </div>
+          <el-switch v-model="linkGuard.lenient" />
+        </div>
+        <el-form label-position="top" style="margin-top: 14px">
+          <div class="ed-cols2">
+            <el-form-item :label="`白名单域名（直接放行，${linkGuardWhitelist.length} 条）`">
+              <el-input
+                v-model="linkGuard.whitelistText"
+                type="textarea"
+                :rows="6"
+                placeholder="github.com&#10;*.github.io&#10;beian.miit.gov.cn&#10;beian.mps.gov.cn"
+              />
+            </el-form-item>
+            <el-form-item :label="`黑名单域名（高风险警示，${linkGuardBlacklist.length} 条）`">
+              <el-input
+                v-model="linkGuard.blacklistText"
+                type="textarea"
+                :rows="6"
+                placeholder="example-phishing.com&#10;*.untrusted.example"
+              />
+            </el-form-item>
+          </div>
+        </el-form>
+        <div class="muted" style="font-size: 12px; line-height: 1.55">
+          每行一个域名（也支持逗号、分号或空格分隔），保存时自动去重、转小写并提取粘贴链接中的主机名（单列表上限 500 条）。精确匹配写 <code>example.com</code>，匹配所有子域名写 <code>*.example.com</code>（不含根域名）；<b>黑名单优先级高于白名单</b>。
+        </div>
+        <div v-if="linkGuardOverlap.length" class="lg-overlap-warn">
+          以下域名同时出现在白名单与黑名单中，将按黑名单高风险提示处理：{{ linkGuardOverlap.join('、') }}
+        </div>
+        <div style="margin-top: 14px">
+          <el-button type="primary" :disabled="busy.link_guard" @click="saveLinkGuard">保存外链提示设置</el-button>
+        </div>
+      </div>
+
       <!-- 网络与出站策略 -->
       <div class="panel card">
         <h2>网络与出站策略</h2>
@@ -595,5 +708,28 @@ useHead({ title: '设置 · fanke 后台' })
 }
 .theme-row:last-child {
   border-bottom: 0;
+}
+.lg-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.lg-overlap-warn {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.3);
+}
+:global([data-theme='dark']) .lg-overlap-warn {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.32);
 }
 </style>

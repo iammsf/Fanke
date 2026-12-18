@@ -15,6 +15,7 @@ onBeforeUnmount(() => clearTheme('site'))
       <slot />
     </main>
     <AppFooter />
+    <ExternalLinkGuard />
   </div>
 </template>
 

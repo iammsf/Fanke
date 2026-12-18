@@ -6,6 +6,14 @@
 
 ## 2026.12.18
 
+### 外链跳转风险提示
+
+- **新增后台「外链跳转风险提示（`link_guard`）」设置与前台拦截弹窗**（`backend/internal/app/handlers_settings.go`、`handlers_settings_test.go`、`handlers_backup.go`、`frontend-nuxt/types/index.ts`、`utils/linkGuard.ts`、`components/ExternalLinkGuard.vue`、`layouts/default.vue`、`pages/admin/settings.vue`）：
+  - 后台设置支持总开关（默认关闭）、**宽松模式**开关以及**白名单/黑名单域名**列表（每行一个，支持逗号/空格分隔，精确匹配 `example.com` 与子域名通配 `*.example.com`，后端保存时校验 JSON 对象、提取粘贴链接主机名、转小写与 IDN Punycode、去重并限制每表上限 500 条）；同时加入 `PublicSettings` 公开白名单与全站导出备份安全键列表；
+  - 后台保存公开站点配置后自动刷新前端 `useSettings` 缓存，且在白名单/黑名单出现重叠域名时提示黑名单优先；
+  - 前台公开布局通过 `ExternalLinkGuard` 在文档捕获阶段拦截普通左键外链点击（后台 `/admin` 不拦截；当前站点自身域名、页内 `#` 锚点及非 `http(s)` 链接自动放行；黑名单优先于白名单），弹窗突出显示实际主机名（含 `@` 凭据片段提醒）、完整 URL、一键复制、取消与继续访问（新标签沿用 `target` 并附加 `noopener noreferrer`），支持浅色/暗色主题、`Esc` 关闭与路由切换自动关闭；
+  - 开启**宽松模式**后，普通非白名单外链弹窗提供「本浏览器不再提醒」勾选框（写入 `localStorage`），勾选并确认后后续普通外链直接跳转；后台关闭宽松模式后隐藏该选项并忽略访客已存偏好；**黑名单域名始终使用高风险警示弹窗，不受不再提醒影响**。
+
 ### 社交信息卡头像防盗链与兜底图标
 
 - **修复酷安等平台信息卡头像因跨站 `Referer` 触发防盗链无法显示的问题**（`frontend-nuxt/composables/useSocialCard.ts`、`useEditorRegistry.ts`、`components/admin/RichTextEditor.vue`、`extensions/social-card/editor.ts`、`index.html`、`backend/internal/app/hooks_social.go`、`hooks_social_test.go`）：
