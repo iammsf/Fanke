@@ -194,7 +194,7 @@ func (a *App) thumbFile(ctx context.Context, src string, width int) (string, err
 // thumbFor 生成缩图 URL;源不可缩图时返回空串(调用方保持原地址)。
 // 用于正文改写:先判定能否缩图,避免写出会 302 的地址多一次往返。
 func (a *App) thumbFor(ctx context.Context, src string, w int) string {
-	if !a.mediaPluginActive(ctx, "image-processing") {
+	if !media.Thumbable(src) || !a.mediaPluginActive(ctx, "image-processing") {
 		return ""
 	}
 	if _, _, ok := a.thumbSource(ctx, src); !ok {

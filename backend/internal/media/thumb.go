@@ -38,14 +38,14 @@ const (
 	thumbMaxSrcBytes = 100 << 20
 )
 
-// thumbableExt 允许转码的源图扩展名(cwebp 可解码的位图)。
-// gif 不转(会丢动画),svg 不转(cwebp 不支持),无扩展名不转。
+// thumbableExt 允许转码的源图扩展名(与 image-processing 插件已注册的标准库解码器保持一致)。
+// 当前插件仅注册 image/jpeg 与 image/png;webp/bmp/tiff 会解码失败并反复 302 回源,
+// gif 会丢动画,svg 不支持,无扩展名不转,均直接走原图。
 var thumbableExt = map[string]bool{
-	".jpg": true, ".jpeg": true, ".png": true, ".webp": true,
-	".bmp": true, ".tif": true, ".tiff": true,
+	".jpg": true, ".jpeg": true, ".png": true,
 }
 
-// Thumbable 判断该地址是否适合走缩图(按扩展名;data:/svg/gif 一律不转)。
+// Thumbable 判断该地址是否适合走缩图(按扩展名;仅 jpg/jpeg/png)。
 func Thumbable(raw string) bool {
 	if raw == "" || strings.HasPrefix(raw, "data:") {
 		return false

@@ -1,11 +1,21 @@
 // 图片缩图地址工具。
 //
 // 服务端 /img 端点:?src=<原图>&w=<目标宽度>,命中缓存直接返回 WebP,否则现场转码。
-// 前端所有图片都统一走这里,浏览器不再直连第三方图床,也不再下载几倍于显示尺寸的原图。
+// 仅对 image-processing 插件可解码的位图(jpg/jpeg/png)走缩图;
+// webp/gif/svg/avif 等直接回原地址,避免服务端解码失败再 302 回源。
 
-/** 单张图的缩图地址。 */
+const THUMBABLE_EXT_RE = /\.(jpe?g|png)$/i
+
+/** 判断图片地址是否适合走 /img 缩图端点(与后端 media.Thumbable 保持一致)。 */
+export function isThumbable(src: string): boolean {
+  if (!src || src.startsWith('data:')) return false
+  const clean = src.split(/[?#]/, 1)[0] || ''
+  return THUMBABLE_EXT_RE.test(clean)
+}
+
+/** 单张图的缩图地址。不可缩图时原样返回原地址。 */
 export function thumbUrl(src: string, w: number): string {
-  if (!src || src.startsWith('data:')) return src
+  if (!isThumbable(src)) return src
   return `/img?src=${encodeURIComponent(src)}&w=${w}`
 }
 
@@ -13,9 +23,10 @@ export function thumbUrl(src: string, w: number): string {
  * 生成 srcset:小档走缩图端点,原图作为最大候选放在末尾。
  * 原图只有高分屏(2x/3x)真的需要那么多像素时才会被选中,
  * 否则小图会被强行放大显示,文字和截图会明显发虚。
+ * 不可缩图时返回空串,调用方直接使用原图地址。
  */
 export function thumbSrcset(src: string, widths: number[], origW = 0): string {
-  if (!src || src.startsWith('data:')) return ''
+  if (!isThumbable(src)) return ''
   const list = widths
     .filter((w) => (origW > 0 ? w < origW : true))
     .map((w) => `${thumbUrl(src, w)} ${w}w`)

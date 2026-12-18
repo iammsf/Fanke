@@ -6,6 +6,12 @@
 
 ## 2026.12.18
 
+### 缩图端点跳过不可解码格式（消除 WebP 302 重定向提示）
+
+- **前后端统一仅对 `jpg` / `jpeg` / `png` 走 `/img` 缩图端点**（`backend/internal/media/thumb.go`、`thumb_test.go`、`backend/internal/app/handlers_img.go`、`frontend-nuxt/utils/thumb.ts`）：
+  - `image-processing` 插件仅注册了 `image/jpeg` 与 `image/png` 解码器，此前 `.webp` 图片被 `thumbableExt` 与前端 `thumbUrl`/`thumbSrcset` 包成 `/img?src=...&w=...` 后，每次请求都会先回源解码失败再 `302` 跳回原图，既浪费回源延迟又在 Google Search Console 实时检查中触发图片「重定向错误」；
+  - 现于前端 `isThumbable`、后端 `media.Thumbable` 与 `thumbFor` 三处同步收敛为仅对 `jpg`/`jpeg`/`png` 生成缩图地址，`.webp` / `.gif` / `.svg` 等格式直接输出原图 URL。
+
 ### SEO 抓取与海外分类标签修复
 
 - **放行 `robots.txt` 对 `/api/v1/setup/status` 的只读抓取并隔离合规过滤版 `sitemap.xml` 缓存**（`backend/internal/app/handlers_sitemap.go`、`handlers_seo_test.go`、`frontend-nuxt/public/robots.txt`）：
