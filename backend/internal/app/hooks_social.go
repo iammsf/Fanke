@@ -31,6 +31,8 @@ const (
 	unfurlMaxBodyBytes = 512 << 10
 	unfurlCacheTTL     = 15 * time.Minute
 	unfurlCacheMaxSize = 256
+	unfurlDefaultUA    = "Mozilla/5.0 (compatible; Fanke-SocialCard/1.0)"
+	unfurlBrowserUA    = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
 type unfurlResult struct {
@@ -181,11 +183,21 @@ func safeUnfurlImageURL(raw string) string {
 }
 
 func unfurlFetchBytes(ctx context.Context, client *http.Client, targetURL, accept string) ([]byte, int, error) {
+	return unfurlFetchBytesWithUA(ctx, client, targetURL, accept, unfurlDefaultUA)
+}
+
+func unfurlFetchBytesWithUA(ctx context.Context, client *http.Client, targetURL, accept, ua string) ([]byte, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return nil, 0, err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Fanke-SocialCard/1.0)")
+	if ua == "" {
+		ua = unfurlDefaultUA
+	}
+	req.Header.Set("User-Agent", ua)
+	if ua == unfurlBrowserUA {
+		req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+	}
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	} else {
@@ -320,9 +332,24 @@ func tryUnfurlGitHub(ctx context.Context, client *http.Client, apiBase string, u
 }
 
 var (
-	coolapkAvatarRe = regexp.MustCompile(`(?:https?:)?//avatar\.coolapk\.com/[^\s"'<>]+`)
+	coolapkAvatarRe = regexp.MustCompile(`(?:https?:)?//avatar\.coolapk\.com/[^\s"'<>\\)]+`)
 	coolapkNameRe   = regexp.MustCompile(`「([^」]+)」的主页`)
 )
+
+func extractCoolapkAvatar(htmlStr string) string {
+	m := coolapkAvatarRe.FindString(htmlStr)
+	if m == "" && strings.Contains(htmlStr, `\/`) {
+		m = coolapkAvatarRe.FindString(strings.ReplaceAll(htmlStr, `\/`, `/`))
+	}
+	if m == "" {
+		return ""
+	}
+	m = strings.TrimRight(html.UnescapeString(strings.TrimSpace(m)), ",.;")
+	if strings.HasPrefix(strings.ToLower(m), "http://") {
+		m = "https://" + m[len("http://"):]
+	}
+	return safeUnfurlImageURL(m)
+}
 
 func tryUnfurlCoolapk(ctx context.Context, client *http.Client, u *url.URL, base unfurlResult) (unfurlResult, bool) {
 	parts := strings.FieldsFunc(u.Path, func(r rune) bool { return r == '/' })
@@ -331,13 +358,21 @@ func tryUnfurlCoolapk(ctx context.Context, client *http.Client, u *url.URL, base
 	}
 	uid := parts[1]
 	body, status, err := unfurlFetchBytes(ctx, client, u.String(), "")
+	// 酷安 CDN/WAF 对非浏览器 UA 可能返回 403/567 或拦截页，遇阻时用桌面浏览器 UA 重试一次
+	needRetry := err == nil && (status == http.StatusForbidden || status == 567 ||
+		(status >= 200 && status < 400 && len(body) > 0 && extractCoolapkAvatar(string(body)) == "" && !coolapkNameRe.Match(body)))
+	if needRetry {
+		if b2, s2, e2 := unfurlFetchBytesWithUA(ctx, client, u.String(), "", unfurlBrowserUA); e2 == nil && s2 >= 200 && s2 < 400 && len(b2) > 0 {
+			body, status = b2, s2
+		}
+	}
 	if err != nil || status < 200 || status >= 400 || len(body) == 0 {
 		return base, false
 	}
 	htmlStr := string(body)
 	title, desc, ogImg := parseHTMLMeta(body)
 	if m := coolapkNameRe.FindStringSubmatch(htmlStr); len(m) > 1 {
-		base.Title = strings.TrimSpace(m[1])
+		base.Title = strings.TrimSpace(html.UnescapeString(m[1]))
 	} else if title != "" {
 		base.Title = title
 	} else {
@@ -345,11 +380,8 @@ func tryUnfurlCoolapk(ctx context.Context, client *http.Client, u *url.URL, base
 	}
 	base.Subtitle = "酷安用户 #" + uid
 	base.Description = desc
-	if m := coolapkAvatarRe.FindString(htmlStr); m != "" {
-		if strings.HasPrefix(strings.ToLower(m), "http://") {
-			m = "https://" + m[len("http://"):]
-		}
-		base.Avatar = safeUnfurlImageURL(m)
+	if av := extractCoolapkAvatar(htmlStr); av != "" {
+		base.Avatar = av
 	} else {
 		base.Avatar = ogImg
 	}

@@ -56,6 +56,8 @@ export interface NodeRegistration {
   read: (el: HTMLElement) => Record<string, any>
   /** 把面板值写回画布节点 */
   apply: (el: HTMLElement, values: Record<string, any>) => void
+  /** 可选：画布节点内图片加载失败时的兜底回调（仅替换展示，不改写节点属性） */
+  onImageError?: (el: HTMLElement, img: HTMLImageElement) => void
 }
 
 const registry = new Map<string, NodeRegistration>()

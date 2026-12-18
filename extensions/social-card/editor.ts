@@ -80,6 +80,8 @@ interface Window {
       const img = doc.createElement('img')
       img.setAttribute('src', avatar)
       img.setAttribute('alt', title)
+      img.setAttribute('referrerpolicy', 'no-referrer')
+      img.setAttribute('decoding', 'async')
       avBox.appendChild(img)
     } else {
       avBox.innerHTML = ICON_SVG[platform] || ICON_SVG.web
@@ -239,6 +241,12 @@ interface Window {
         el.setAttribute(attr.name, attr.value)
       }
       el.innerHTML = fresh.innerHTML
+    },
+    onImageError(el: HTMLElement, img: HTMLImageElement) {
+      const avBox = img.closest('.sc-avatar')
+      if (!avBox || !el.contains(avBox)) return
+      const platform = normPlatform(el.getAttribute('data-platform') || 'web')
+      avBox.innerHTML = ICON_SVG[platform] || ICON_SVG.web
     },
   })
 })()

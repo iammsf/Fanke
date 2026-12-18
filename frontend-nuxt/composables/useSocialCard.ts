@@ -95,9 +95,46 @@ function createPlatformSvg(doc: Document, platform: string): SVGElement {
   return svg
 }
 
+const boundFallbackDocs = new WeakSet<Document>()
+
+function replaceBrokenAvatar(img: HTMLImageElement) {
+  if (img.dataset.scFallbackDone === '1') return
+  const avBox = img.closest('.sc-avatar')
+  const card = img.closest('.sc-card')
+  if (!avBox || !card) return
+  img.dataset.scFallbackDone = '1'
+  const rawPlatform = (card.getAttribute('data-platform') || 'web').trim().toLowerCase()
+  const platform = PLATFORM_BADGES[rawPlatform] ? rawPlatform : 'web'
+  const ownerDoc = img.ownerDocument || document
+  avBox.replaceChildren(createPlatformSvg(ownerDoc, platform))
+}
+
+function ensureAvatarFallback(doc: Document = document) {
+  if (!import.meta.client || boundFallbackDocs.has(doc)) return
+  boundFallbackDocs.add(doc)
+  // 捕获阶段监听 <img> 加载失败（error 事件不冒泡），防盗链或失效时自动回落为平台 SVG 图标
+  doc.addEventListener(
+    'error',
+    (ev: Event) => {
+      const target = ev.target as Element | null
+      if (!target || target.tagName !== 'IMG') return
+      replaceBrokenAvatar(target as HTMLImageElement)
+    },
+    true,
+  )
+  for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>('.sc-card .sc-avatar img'))) {
+    if (img.complete && img.naturalWidth === 0 && img.currentSrc) {
+      replaceBrokenAvatar(img)
+    }
+  }
+}
+
 export function useSocialCard() {
   useCoreTagRenderers().claim('social-card')
   const { ensurePublic, isEnabled } = useExtensions()
+  if (import.meta.client) {
+    ensureAvatarFallback(document)
+  }
 
   function transform(html: string): string {
     if (!html || !import.meta.client || !isEnabled('social-card')) return html
@@ -138,6 +175,8 @@ export function useSocialCard() {
         img.setAttribute('src', avatar)
         img.setAttribute('alt', title)
         img.setAttribute('loading', 'lazy')
+        img.setAttribute('decoding', 'async')
+        img.setAttribute('referrerpolicy', 'no-referrer')
         avBox.appendChild(img)
       } else {
         avBox.appendChild(createPlatformSvg(doc, platform))

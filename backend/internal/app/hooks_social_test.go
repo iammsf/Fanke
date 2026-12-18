@@ -107,6 +107,42 @@ func TestRenderSanitizeSocialCard(t *testing.T) {
 	}
 }
 
+func TestUnfurlCoolapkRetryAndEscape(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		switch r.URL.Path {
+		case "/u/56701":
+			if strings.Contains(r.UserAgent(), "Fanke-SocialCard") {
+				w.WriteHeader(567)
+				_, _ = w.Write([]byte("blocked"))
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><body><!-- 「A &amp; B」的主页 --><img src="http://avatar.coolapk.com/data/031/71/18/02_avatar_big.jpg?t=1&amp;v=2"></body></html>`))
+		case "/u/56702":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<html><body><!-- 「Escaped」的主页 --><script>var u="https:\/\/avatar.coolapk.com\/data\/000\/01\/02\/03.jpg";</script></body></html>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	res, ok := tryUnfurlCoolapk(context.Background(), srv.Client(), mustParseURL(t, srv.URL+"/u/56701"), unfurlResult{Platform: "coolapk", Badge: "酷安"})
+	if !ok || hits != 2 {
+		t.Fatalf("expected 567 retry success (hits=2), got ok=%v hits=%d res=%+v", ok, hits, res)
+	}
+	if res.Title != "A & B" || res.Avatar != "https://avatar.coolapk.com/data/031/71/18/02_avatar_big.jpg?t=1&v=2" {
+		t.Fatalf("unexpected coolapk retry result: %+v", res)
+	}
+
+	res2, ok := tryUnfurlCoolapk(context.Background(), srv.Client(), mustParseURL(t, srv.URL+"/u/56702"), unfurlResult{Platform: "coolapk", Badge: "酷安"})
+	if !ok || res2.Avatar != "https://avatar.coolapk.com/data/000/01/02/03.jpg" {
+		t.Fatalf("unexpected coolapk json-escaped result: ok=%v res=%+v", ok, res2)
+	}
+}
+
 func mustParseURL(t *testing.T, s string) *url.URL {
 	t.Helper()
 	u, err := url.Parse(s)

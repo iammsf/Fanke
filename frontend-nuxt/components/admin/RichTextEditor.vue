@@ -574,9 +574,31 @@ const init = computed(() => ({
       const onLoad = () => {
         if (isEditorReady(ed)) ed.dispatch('ResizeContent')
       }
+      const handleImgError = (img: HTMLImageElement) => {
+        const nodeEl = img.closest?.('[data-fanke-node]') as HTMLElement | null
+        if (!nodeEl) return
+        const tag = nodeEl.getAttribute('data-fanke-node') || ''
+        try {
+          nodes.value[tag]?.onImageError?.(nodeEl, img)
+        } catch (err) {
+          console.error('[editor] onImageError failed', tag, err)
+        }
+      }
+      const onError = (ev: Event) => {
+        const target = ev.target as HTMLElement | null
+        if (target && target.tagName === 'IMG') handleImgError(target as HTMLImageElement)
+      }
       const body = ed.getBody()
       body.addEventListener('load', onLoad, true)
-      ed.on('remove', () => body.removeEventListener('load', onLoad, true))
+      body.addEventListener('error', onError, true)
+      body.querySelectorAll('[data-fanke-node] img').forEach((node: Element) => {
+        const img = node as HTMLImageElement
+        if (img.complete && img.naturalWidth === 0 && img.currentSrc) handleImgError(img)
+      })
+      ed.on('remove', () => {
+        body.removeEventListener('load', onLoad, true)
+        body.removeEventListener('error', onError, true)
+      })
     })
   },
 }))
