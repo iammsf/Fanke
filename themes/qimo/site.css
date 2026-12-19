@@ -345,13 +345,23 @@ html[data-site-theme='qimo'] .post-grid > article.post-card .m-views {
     gap: 18px;
   }
 
+  /* 窄屏封面改 16/9:与多数封面原图比例一致,object-fit 裁切最少,
+     封面上的文字不再被切掉边缘;高度也比 16/10 矮一截,不再压过正文 */
   html[data-site-theme='qimo'] .post-grid > article.post-card .cover-link {
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 16 / 9;
   }
 
   html[data-site-theme='qimo'] .post-grid > article.post-card .mask {
     height: auto;
     overflow: visible;
+    padding: 16px 18px 18px;
+  }
+
+  /* 窄屏标题放宽到 3 行并略收字号:长标题完整显示,不再第二行就省略号截断 */
+  html[data-site-theme='qimo'] .post-grid > article.post-card .m-title {
+    font-size: 17px;
+    line-height: 1.45;
+    -webkit-line-clamp: 3;
   }
 
   html[data-site-theme='qimo'] .post-grid > article.post-card .m-tags {

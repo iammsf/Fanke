@@ -6,6 +6,12 @@
 
 ## 2026.12.20
 
+### 修复窄屏卡片标题截断、封面发糊裁切与悬浮按钮压正文
+
+- **qimo 主题窄屏卡片**（`themes/qimo/site.css`）：标题字号 19px→17px、行数上限 2→3，长标题完整显示不再省略号截断；封面比例 16/10→16/9，与多数封面原图一致，`object-fit` 裁切最少、封面文字不再被切边缘，封面高度也更克制。
+- **封面选图尺寸按主题**（`frontend-nuxt/components/PostCard.vue`）：杂志主题（qimo/sujian）窄屏封面为整卡宽，此前 `sizes` 却按内置主题的 120px 左图给出，浏览器选中小档缩图整宽拉伸导致发糊；现按站点主题给出 92vw，内置/material 主题保持 120px 不多下载。
+- **文章页悬浮按钮自动避让**（`frontend-nuxt/pages/posts/[slug].vue`）：向下滚动阅读时目录/回顶按钮组滑出屏幕右侧，不再压住正文行尾；向上滑或停下 700ms 后滑回。按钮 44px→40px、更贴右缘。
+
 ### 修复首页首屏闪屏（SEO 注入列表露脸、标题回退与返回首页骨架）
 
 - **首屏关键 CSS 与主题/设置本地缓存**（`frontend-nuxt/nuxt.config.ts`、`composables/useThemeCss.ts`、`composables/useSettings.ts`、`composables/useTheme.ts`）：

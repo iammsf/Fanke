@@ -8,6 +8,14 @@ import type { PostSummary } from '~/types'
 import { COVER_SIZES, COVER_WIDTHS } from '~/utils/thumb'
 
 const props = defineProps<{ post: PostSummary; priority?: boolean; postQuery?: Record<string, string> }>()
+// 杂志主题(qimo/sujian)窄屏封面是整卡宽,不是内置主题的 120px 左图;
+// sizes 必须按实际显示宽度给,否则浏览器按 120px 选小档缩图,整宽显示必然发糊。
+const { siteTheme } = useThemeCss()
+const coverSizes = computed(() =>
+  siteTheme.value === 'qimo' || siteTheme.value === 'sujian-editorial'
+    ? '(max-width: 1100px) 92vw, 1080px'
+    : COVER_SIZES,
+)
 const cats = computed(() => props.post.terms?.filter((t) => t.type === 'category') ?? [])
 const tags = computed(() => props.post.terms?.filter((t) => t.type === 'tag') ?? [])
 const postTo = computed(() =>
@@ -25,7 +33,7 @@ const postTo = computed(() =>
         :src="post.cover_url"
         :alt="post.title"
         :widths="COVER_WIDTHS"
-        :sizes="COVER_SIZES"
+        :sizes="coverSizes"
         :width="post.cover_width"
         :height="post.cover_height"
         :priority="priority"

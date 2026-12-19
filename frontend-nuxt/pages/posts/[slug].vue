@@ -135,7 +135,18 @@ const updateProgress = (force = false) => {
   lastScrollY = currentY
   scrollInitialized = true
 }
+// 窄屏悬浮按钮组:向下滚动阅读时滑出屏幕右侧,不再压住行尾正文;
+// 向上滑或停下 700ms 后滑回,目录/回顶随时可达。
+const fabHidden = ref(false)
+let fabLastY = 0
+let fabTimer: number | undefined
 const onScroll = () => {
+  const y = window.scrollY
+  if (y > fabLastY + 4 && y > 240) fabHidden.value = true
+  else if (y < fabLastY - 4) fabHidden.value = false
+  fabLastY = y
+  window.clearTimeout(fabTimer)
+  fabTimer = window.setTimeout(() => { fabHidden.value = false }, 700)
   if (scrollRaf) return
   scrollRaf = window.requestAnimationFrame(() => updateProgress(false))
 }
@@ -359,6 +370,8 @@ const fetchData = async () => {
   prevPost.value = null
   nextPost.value = null
   progress.value = 0
+  fabHidden.value = false
+  fabLastY = 0
   lastScrollY = 0
   lastProgress = 0
   scrollInitialized = false
@@ -430,6 +443,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('resize', onScroll)
     if (scrollRaf) window.cancelAnimationFrame(scrollRaf)
+    window.clearTimeout(fabTimer)
   }
   clearCopyTimers()
   clearToc()
@@ -613,7 +627,7 @@ useHead(() => ({
       </article>
 
       <!-- 窄屏右下角双圆形悬浮控制组（目录 + 环形阅读进度回顶） -->
-      <div v-if="tocItems.length >= 2 || showBackTop" class="mobile-fab-group" role="toolbar" aria-label="文章阅读工具">
+      <div v-if="tocItems.length >= 2 || showBackTop" class="mobile-fab-group" :class="{ 'is-hidden': fabHidden && !tocDrawerOpen }" role="toolbar" aria-label="文章阅读工具">
         <button
           v-if="tocItems.length >= 2"
           type="button"
@@ -634,7 +648,7 @@ useHead(() => ({
           aria-label="回到顶部"
           @click="scrollToTop"
         >
-          <svg class="fab-ring" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+          <svg class="fab-ring" width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
             <circle cx="22" cy="22" :r="RING_R" fill="none" stroke="var(--border)" stroke-width="2.5" />
             <circle
               class="fab-ring-progress"
@@ -1076,16 +1090,23 @@ useHead(() => ({
   .mobile-fab-group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     position: fixed;
-    right: 16px;
-    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     z-index: 60;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  /* 向下滚动时整组滑出右缘并失去点击,停下/上滑再滑回,不压正文行尾 */
+  .mobile-fab-group.is-hidden {
+    transform: translateX(calc(100% + 20px));
+    opacity: 0;
+    pointer-events: none;
   }
   .fab-btn {
     position: relative;
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border-radius: 999px;
     border: 1px solid var(--border);
