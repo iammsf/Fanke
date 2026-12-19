@@ -21,6 +21,8 @@ interface Window {
           dedup_minutes: 30,
           ignore_admin: false,
           filter_bots: true,
+          record_ip: false,
+          record_ip_geo: false,
           excluded_ips: [],
           excluded_domains: [],
           excluded_paths: [],

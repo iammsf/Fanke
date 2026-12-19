@@ -146,6 +146,8 @@ type analyticsConfig struct {
 	DedupMinutes    int      `json:"dedup_minutes"`
 	IgnoreAdmin     bool     `json:"ignore_admin"`
 	FilterBots      bool     `json:"filter_bots"`
+	RecordIP        bool     `json:"record_ip"`
+	RecordIPGeo     bool     `json:"record_ip_geo"`
 	ExcludedIPs     []string `json:"excluded_ips"`
 	ExcludedDomains []string `json:"excluded_domains"`
 	ExcludedPaths   []string `json:"excluded_paths"`
@@ -176,6 +178,8 @@ func loadAnalyticsConfig(ctx context.Context, a *App, ext *repo.Extension) analy
 		}
 		cfg.IgnoreAdmin = parsed.IgnoreAdmin
 		cfg.FilterBots = parsed.FilterBots
+		cfg.RecordIP = parsed.RecordIP
+		cfg.RecordIPGeo = parsed.RecordIPGeo
 		cfg.ExcludedIPs = parsed.ExcludedIPs
 		cfg.ExcludedDomains = parsed.ExcludedDomains
 		cfg.ExcludedPaths = parsed.ExcludedPaths
@@ -184,6 +188,36 @@ func loadAnalyticsConfig(ctx context.Context, a *App, ext *repo.Extension) analy
 		}
 	}
 	return cfg
+}
+
+func normalizeClientIPForStore(rawIP string) string {
+	cleanIP := strings.TrimSpace(rawIP)
+	if host, _, err := net.SplitHostPort(cleanIP); err == nil {
+		cleanIP = host
+	}
+	ip := net.ParseIP(cleanIP)
+	if ip == nil {
+		return ""
+	}
+	return truncateRunes(ip.String(), 64)
+}
+
+func resolveVisitorIPRegion(rawIP string) string {
+	cleanIP := strings.TrimSpace(rawIP)
+	if host, _, err := net.SplitHostPort(cleanIP); err == nil {
+		cleanIP = host
+	}
+	ip := net.ParseIP(cleanIP)
+	if ip == nil {
+		return ""
+	}
+	if isLANOrLocalIP(ip) {
+		return "局域网"
+	}
+	if isMainlandChinaIP(ip) {
+		return "中国大陆"
+	}
+	return "海外"
 }
 
 func matchExcludedIP(clientIP string, rules []string) bool {
@@ -371,10 +405,18 @@ func hookAnalyticsTrack(ctx context.Context, a *App, ext *repo.Extension, payloa
 		}
 	}
 	device := detectDeviceType(req.UserAgent)
+	clientIP := ""
+	if cfg.RecordIP {
+		clientIP = normalizeClientIPForStore(req.ClientIP)
+	}
+	ipRegion := ""
+	if cfg.RecordIPGeo {
+		ipRegion = resolveVisitorIPRegion(req.ClientIP)
+	}
 
 	if _, err := a.DB.Exec(ctx,
-		`INSERT INTO visit_events(post_id, slug, path, title, visitor_hash, referrer_host, device_type, visit_id, duration_sec, scroll_pct) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		postID, slug, path, title, visitorHash, refHost, device, visitID, dur, pct,
+		`INSERT INTO visit_events(post_id, slug, path, title, visitor_hash, referrer_host, device_type, visit_id, duration_sec, scroll_pct, client_ip, ip_region) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		postID, slug, path, title, visitorHash, refHost, device, visitID, dur, pct, clientIP, ipRegion,
 	); err != nil {
 		return nil, fmt.Errorf("记录访问事件失败: %w", err)
 	}
@@ -409,7 +451,7 @@ func normalizeAnalyticsDays(days int) int {
 	}
 }
 
-func hookAnalyticsReport(ctx context.Context, a *App, _ *repo.Extension, payload json.RawMessage) (any, error) {
+func hookAnalyticsReport(ctx context.Context, a *App, ext *repo.Extension, payload json.RawMessage) (any, error) {
 	var req struct {
 		Days   int    `json:"days"`
 		PostID int64  `json:"post_id"`
@@ -420,6 +462,7 @@ func hookAnalyticsReport(ctx context.Context, a *App, _ *repo.Extension, payload
 	}
 	days := normalizeAnalyticsDays(req.Days)
 	filterSlug := strings.TrimSpace(req.Slug)
+	cfg := loadAnalyticsConfig(ctx, a, ext)
 
 	var totalPV, totalUV, todayPV, todayUV, yesterdayPV, yesterdayUV, periodPV, periodUV int64
 	if err := a.DB.QueryRow(ctx, `SELECT
@@ -628,11 +671,93 @@ func hookAnalyticsReport(ctx context.Context, a *App, _ *repo.Extension, payload
 		completionRate = float64(int64(float64(completedCount)*1000/float64(sampledCount)+0.5)) / 10
 	}
 
+	// IP 归属地分布（仅统计已记录归属地的事件）
+	type regionItem struct {
+		Region string `json:"region"`
+		PV     int64  `json:"pv"`
+		UV     int64  `json:"uv"`
+	}
+	regions := []regionItem{}
+	if cfg.RecordIPGeo {
+		regRows, err := a.DB.Query(ctx, `SELECT
+			ip_region,
+			COUNT(*) AS pv,
+			COUNT(DISTINCT visitor_hash) AS uv
+		FROM visit_events
+		WHERE created_at >= (DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') - (($1 - 1) * INTERVAL '1 day')) AT TIME ZONE 'UTC'
+		  AND ip_region <> ''
+		GROUP BY ip_region
+		ORDER BY pv DESC
+		LIMIT 20`, days)
+		if err != nil {
+			return nil, err
+		}
+		for regRows.Next() {
+			var ri regionItem
+			if err := regRows.Scan(&ri.Region, &ri.PV, &ri.UV); err == nil {
+				regions = append(regions, ri)
+			}
+		}
+		regRows.Close()
+	}
+
+	// 最近访问明细（仅在开启 IP 或归属地记录时返回）
+	type recentVisit struct {
+		ID           int64     `json:"id"`
+		CreatedAt    time.Time `json:"created_at"`
+		Title        string    `json:"title"`
+		Slug         string    `json:"slug"`
+		Path         string    `json:"path"`
+		DeviceType   string    `json:"device_type"`
+		ReferrerHost string    `json:"referrer_host"`
+		ClientIP     string    `json:"client_ip,omitempty"`
+		IPRegion     string    `json:"ip_region,omitempty"`
+	}
+	recentVisits := []recentVisit{}
+	if cfg.RecordIP || cfg.RecordIPGeo {
+		rvRows, err := a.DB.Query(ctx, `SELECT
+			v.id,
+			v.created_at,
+			COALESCE(NULLIF(p.title, ''), NULLIF(v.title, ''), COALESCE(NULLIF(v.slug, ''), v.path)) AS t,
+			v.slug,
+			v.path,
+			v.device_type,
+			v.referrer_host,
+			v.client_ip,
+			v.ip_region
+		FROM visit_events v
+		LEFT JOIN posts p ON (v.post_id > 0 AND p.id = v.post_id) OR (v.post_id = 0 AND v.slug <> '' AND p.slug = v.slug)
+		WHERE v.created_at >= (DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') - (($1 - 1) * INTERVAL '1 day')) AT TIME ZONE 'UTC'
+		ORDER BY v.created_at DESC
+		LIMIT 30`, days)
+		if err != nil {
+			return nil, err
+		}
+		for rvRows.Next() {
+			var rv recentVisit
+			var rawIP, rawRegion string
+			if err := rvRows.Scan(&rv.ID, &rv.CreatedAt, &rv.Title, &rv.Slug, &rv.Path, &rv.DeviceType, &rv.ReferrerHost, &rawIP, &rawRegion); err == nil {
+				if cfg.RecordIP {
+					rv.ClientIP = rawIP
+				}
+				if cfg.RecordIPGeo {
+					rv.IPRegion = rawRegion
+				}
+				recentVisits = append(recentVisits, rv)
+			}
+		}
+		rvRows.Close()
+	}
+
 	return map[string]any{
 		"days": days,
 		"filter": map[string]any{
 			"post_id": req.PostID,
 			"slug":    filterSlug,
+		},
+		"features": map[string]bool{
+			"record_ip":     cfg.RecordIP,
+			"record_ip_geo": cfg.RecordIPGeo,
 		},
 		"overview": map[string]int64{
 			"total_pv":     totalPV,
@@ -663,10 +788,12 @@ func hookAnalyticsReport(ctx context.Context, a *App, _ *repo.Extension, payload
 			makeBucket("50-75%", scr50_75),
 			makeBucket("75-100%", scr75_100),
 		},
-		"daily":     daily,
-		"top_posts": topPosts,
-		"referrers": referrers,
-		"devices":   devices,
+		"daily":         daily,
+		"top_posts":     topPosts,
+		"referrers":     referrers,
+		"devices":       devices,
+		"regions":       regions,
+		"recent_visits": recentVisits,
 	}, nil
 }
 

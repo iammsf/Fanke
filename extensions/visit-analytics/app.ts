@@ -296,6 +296,113 @@ interface Window {
     }
   }
 
+  function renderRegions(regions, enabled) {
+    var card = $('regionsCard')
+    var box = $('regionsBox')
+    if (!enabled) {
+      card.classList.add('hidden')
+      return
+    }
+    card.classList.remove('hidden')
+    box.innerHTML = ''
+    if (!regions || !regions.length) {
+      box.textContent = '暂无归属地数据（开启后新访问会自动记录）'
+      return
+    }
+    var total = 0
+    for (var i = 0; i < regions.length; i++) total += Number(regions[i].pv || 0)
+    if (total <= 0) total = 1
+    for (var j = 0; j < regions.length; j++) {
+      var r = regions[j]
+      var pct = Math.round(((r.pv || 0) / total) * 100)
+      var row = document.createElement('div')
+      row.className = 'dev-row'
+      var name = document.createElement('span')
+      name.className = 'dev-name'
+      name.textContent = String(r.region || '未知')
+      var track = document.createElement('div')
+      track.className = 'dev-track'
+      var fill = document.createElement('div')
+      fill.className = 'dev-fill'
+      fill.style.width = pct + '%'
+      track.appendChild(fill)
+      var num = document.createElement('span')
+      num.className = 'dev-num'
+      num.textContent = (r.pv || 0) + ' (' + pct + '%)'
+      row.append(name, track, num)
+      box.appendChild(row)
+    }
+  }
+
+  function renderRecentVisits(rows, showIp, showGeo) {
+    var card = $('recentVisitsCard')
+    if (!showIp && !showGeo) {
+      card.classList.add('hidden')
+      return
+    }
+    card.classList.remove('hidden')
+    $('thRecentIp').classList.toggle('hidden', !showIp)
+    $('thRecentGeo').classList.toggle('hidden', !showGeo)
+    var tbody = $('recentVisitsBody')
+    tbody.innerHTML = ''
+    var colSpan = 4 + (showIp ? 1 : 0) + (showGeo ? 1 : 0)
+    if (!rows || !rows.length) {
+      var emptyTr = document.createElement('tr')
+      var emptyTd = document.createElement('td')
+      emptyTd.colSpan = colSpan
+      emptyTd.className = 'muted'
+      emptyTd.textContent = '暂无访问明细'
+      emptyTr.appendChild(emptyTd)
+      tbody.appendChild(emptyTr)
+      return
+    }
+    var devLabels = { desktop: '桌面端', mobile: '移动端', tablet: '平板' }
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i]
+      var tr = document.createElement('tr')
+
+      var tdTime = document.createElement('td')
+      tdTime.style.whiteSpace = 'nowrap'
+      tdTime.className = 'muted'
+      tdTime.textContent = fmtTime(r.created_at)
+      tr.appendChild(tdTime)
+
+      var tdPage = document.createElement('td')
+      tdPage.className = 'title-cell'
+      tdPage.textContent = r.title || r.path || r.slug || '—'
+      tdPage.title = String(r.path || '')
+      tr.appendChild(tdPage)
+
+      if (showIp) {
+        var tdIp = document.createElement('td')
+        tdIp.style.whiteSpace = 'nowrap'
+        tdIp.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace'
+        tdIp.style.fontSize = '12px'
+        tdIp.textContent = r.client_ip || '—'
+        tr.appendChild(tdIp)
+      }
+
+      if (showGeo) {
+        var tdGeo = document.createElement('td')
+        tdGeo.style.whiteSpace = 'nowrap'
+        tdGeo.textContent = r.ip_region || '—'
+        tr.appendChild(tdGeo)
+      }
+
+      var tdDev = document.createElement('td')
+      tdDev.style.whiteSpace = 'nowrap'
+      tdDev.textContent = devLabels[r.device_type] || r.device_type || '—'
+      tr.appendChild(tdDev)
+
+      var tdRef = document.createElement('td')
+      tdRef.className = 'title-cell muted'
+      tdRef.textContent = r.referrer_host || '直接访问'
+      tr.appendChild(tdRef)
+
+      tbody.appendChild(tr)
+    }
+  }
+
   function fmtDuration(sec) {
     var s = Math.max(0, Math.round(Number(sec || 0)))
     if (s < 60) return s + 's'
@@ -375,6 +482,12 @@ interface Window {
         return r.host || '直接访问'
       })
       renderDevices(d.devices || [])
+
+      var feat = d.features || {}
+      var showIp = !!feat.record_ip
+      var showGeo = !!feat.record_ip_geo
+      renderRegions(d.regions || [], showGeo)
+      renderRecentVisits(d.recent_visits || [], showIp, showGeo)
     }).catch(function (e) {
       toast('加载统计失败：' + (e && e.message ? e.message : '未知错误'), false)
     })
@@ -403,6 +516,8 @@ interface Window {
         if (v.dedup_minutes) $('dedupInput').value = String(v.dedup_minutes)
         $('filterBotsChk').checked = v.filter_bots !== false
         $('ignoreAdminChk').checked = !!v.ignore_admin
+        $('recordIpChk').checked = !!v.record_ip
+        $('recordIpGeoChk').checked = !!v.record_ip_geo
         if (v.retention_days !== undefined) $('retentionInput').value = String(v.retention_days)
         $('excludedIpsInput').value = Array.isArray(v.excluded_ips) ? v.excluded_ips.join('\n') : ''
         $('excludedDomainsInput').value = Array.isArray(v.excluded_domains) ? v.excluded_domains.join('\n') : ''
@@ -487,12 +602,16 @@ interface Window {
     var mins = Math.max(1, Math.min(1440, Number($('dedupInput').value) || 30))
     var filterBots = !!$('filterBotsChk').checked
     var ignoreAdmin = !!$('ignoreAdminChk').checked
+    var recordIp = !!$('recordIpChk').checked
+    var recordIpGeo = !!$('recordIpGeoChk').checked
     var rawRet = Number($('retentionInput').value)
     var retentionDays = Number.isFinite(rawRet) && rawRet >= 0 ? Math.min(3650, Math.round(rawRet)) : 90
     var cfg = {
       dedup_minutes: mins,
       filter_bots: filterBots,
       ignore_admin: ignoreAdmin,
+      record_ip: recordIp,
+      record_ip_geo: recordIpGeo,
       retention_days: retentionDays,
       excluded_ips: parseListInput($('excludedIpsInput').value),
       excluded_domains: parseListInput($('excludedDomainsInput').value),
@@ -503,6 +622,7 @@ interface Window {
       .then(function () {
         $('cfgMsg').textContent = '已保存'
         toast('统计设置已保存')
+        loadReport(currentDays)
       })
       .catch(function (e) {
         $('cfgMsg').textContent = '保存失败：' + (e && e.message ? e.message : '')

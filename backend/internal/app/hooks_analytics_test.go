@@ -135,3 +135,35 @@ func TestAnalyticsExclusionRules(t *testing.T) {
 		t.Fatal("unrelated path should not match")
 	}
 }
+
+func TestAnalyticsIPAndGeoHelpers(t *testing.T) {
+	if got := normalizeClientIPForStore("203.0.113.9"); got != "203.0.113.9" {
+		t.Fatalf("got %q, want 203.0.113.9", got)
+	}
+	if got := normalizeClientIPForStore("203.0.113.9:8443"); got != "203.0.113.9" {
+		t.Fatalf("got %q, want 203.0.113.9", got)
+	}
+	if got := normalizeClientIPForStore("not-an-ip"); got != "" {
+		t.Fatalf("expected empty for invalid IP, got %q", got)
+	}
+	if got := resolveVisitorIPRegion("192.168.1.10"); got != "局域网" {
+		t.Fatalf("got %q, want 局域网", got)
+	}
+	if got := resolveVisitorIPRegion("127.0.0.1"); got != "局域网" {
+		t.Fatalf("got %q, want 局域网", got)
+	}
+	if got := resolveVisitorIPRegion("114.114.114.114"); got != "中国大陆" {
+		t.Fatalf("got %q, want 中国大陆", got)
+	}
+	if got := resolveVisitorIPRegion("8.8.8.8"); got != "海外" {
+		t.Fatalf("got %q, want 海外", got)
+	}
+	if got := resolveVisitorIPRegion("invalid"); got != "" {
+		t.Fatalf("expected empty for invalid IP, got %q", got)
+	}
+	// 默认关闭 IP 与归属地记录
+	cfg := loadAnalyticsConfig(t.Context(), nil, nil)
+	if cfg.RecordIP || cfg.RecordIPGeo {
+		t.Fatalf("expected privacy-friendly defaults false, got record_ip=%v record_ip_geo=%v", cfg.RecordIP, cfg.RecordIPGeo)
+	}
+}

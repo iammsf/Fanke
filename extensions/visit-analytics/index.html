@@ -183,7 +183,7 @@
   <div class="head">
     <div>
       <h1>访问统计仪表盘</h1>
-      <p class="sub">隐私友好：仅存单向哈希（不存明文 IP），自动过滤爬虫与预加载请求。</p>
+      <p class="sub">隐私友好：默认仅存单向哈希，可按需开启访客 IP 与离线归属地记录；自动过滤爬虫与预加载请求。</p>
     </div>
     <div class="tabs" id="rangeTabs">
       <button type="button" class="tab" data-days="7">近 7 天</button>
@@ -284,6 +284,32 @@
         <h2>设备分布</h2>
         <div class="dev-bar" id="devicesBox"><span class="muted">加载中…</span></div>
       </div>
+      <div class="card hidden" id="regionsCard" style="margin-bottom: 0">
+        <h2>IP 归属地分布</h2>
+        <div class="dev-bar" id="regionsBox"><span class="muted">暂无归属地数据</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card hidden" id="recentVisitsCard">
+    <h2>
+      <span>最近访问明细</span>
+      <span class="muted" style="font-weight:400;font-size:12px">最多展示近 30 条</span>
+    </h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>时间 (UTC)</th>
+            <th>页面</th>
+            <th id="thRecentIp" class="hidden">IP 地址</th>
+            <th id="thRecentGeo" class="hidden">归属地</th>
+            <th>设备</th>
+            <th>来源</th>
+          </tr>
+        </thead>
+        <tbody id="recentVisitsBody"><tr><td colspan="6" class="muted">暂无记录</td></tr></tbody>
+      </table>
     </div>
   </div>
 
@@ -298,7 +324,10 @@
         <label>去重窗口（分钟）：<input type="number" id="dedupInput" min="1" max="1440" value="30" /></label>
         <label><input type="checkbox" id="filterBotsChk" checked /> 剔除爬虫</label>
         <label><input type="checkbox" id="ignoreAdminChk" /> 忽略管理员</label>
+        <label><input type="checkbox" id="recordIpChk" /> 记录访客 IP 地址</label>
+        <label><input type="checkbox" id="recordIpGeoChk" /> 记录 IP 归属地</label>
       </div>
+      <p class="muted" style="margin:8px 0 0;font-size:12px">基于 OpenResty 注入的可信 X-Real-IP 与内置中国大陆 IPv4/IPv6 网段库离线解析（中国大陆 / 海外 / 局域网），不发起外部查询；关闭「记录访客 IP 地址」后不再持久化或展示明文 IP。</p>
       <div class="cfg-grid">
         <div class="cfg-field">
           <span>排除 IP / CIDR</span>

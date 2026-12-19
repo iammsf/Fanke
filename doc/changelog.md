@@ -4,6 +4,18 @@
 
 ---
 
+## 2026.12.19
+
+### 访问统计支持按需记录访客 IP 与离线归属地
+
+- **`visit-analytics` 新增可配置开关与明细展示**（`backend/internal/repo/migrations/0016_visit_events_ip_geo.sql`、`backend/internal/app/hooks_analytics.go`、`hooks_analytics_test.go`、`extensions/visit-analytics/info.json`、`init.ts`、`index.html`、`app.ts`）：
+  - 新增数据库迁移 `0016_visit_events_ip_geo.sql`，为 `visit_events` 安全追加可兼容旧行的 `client_ip` 与 `ip_region` 列（默认空字符串）；
+  - 新增两个默认关闭的独立设置开关：**记录访客 IP 地址**（`record_ip`）与 **记录 IP 归属地**（`record_ip_geo`）；关闭 `record_ip` 时不持久化也不在报表返回明文 IP，仅信任 OpenResty 注入的 `X-Real-IP`；
+  - IP 归属地复用内置 `isLANOrLocalIP` 与 `isMainlandChinaIP`（中国大陆 IPv4/IPv6 网段库）离线解析为 `中国大陆` / `海外` / `局域网`，零外部依赖、零网络延迟；
+  - 管理端统计面板新增「IP 归属地分布」与「最近访问明细」卡片（随开关动态显示/隐藏），保存设置后自动刷新视图。
+
+---
+
 ## 2026.12.18
 
 ### 缩图端点跳过不可解码格式（消除 WebP 302 重定向提示）
