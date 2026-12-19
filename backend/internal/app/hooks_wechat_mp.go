@@ -932,25 +932,69 @@ func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFoote
 			out.WriteString(`</blockquote>`)
 			return
 		case "ul":
-			out.WriteString(`<ul style="margin:10px 0 14px;padding-left:22px;font-size:15px;line-height:1.8;color:` + pal.Text + `;">`)
+			out.WriteString(`<ul style="margin:10px 0 14px;padding-left:22px;font-size:15px;line-height:1.8;color:` + pal.Text + `;list-style-type:disc;">`)
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				walk(c, out)
+				if c.Type != xhtml.ElementNode {
+					continue
+				}
+				childTag := strings.ToLower(c.Data)
+				if childTag == "li" || childTag == "ul" || childTag == "ol" {
+					walk(c, out)
+				}
 			}
 			out.WriteString(`</ul>`)
 			return
 		case "ol":
-			out.WriteString(`<ol style="margin:10px 0 14px;padding-left:22px;font-size:15px;line-height:1.8;color:` + pal.Text + `;">`)
+			out.WriteString(`<ol style="margin:10px 0 14px;padding-left:22px;font-size:15px;line-height:1.8;color:` + pal.Text + `;list-style-type:decimal;">`)
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				walk(c, out)
+				if c.Type != xhtml.ElementNode {
+					continue
+				}
+				childTag := strings.ToLower(c.Data)
+				if childTag == "li" || childTag == "ul" || childTag == "ol" {
+					walk(c, out)
+				}
 			}
 			out.WriteString(`</ol>`)
 			return
 		case "li":
-			out.WriteString(`<li style="margin:4px 0;">`)
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				walk(c, out)
+			// 微信公众平台编辑器会将 <li> 内的裸文本/行内标签拆成多个 block 导致加粗标题与冒号正文强制换行，
+			// 因此统一把连续行内节点包在单个 <p style="margin:0;line-height:1.8;"> 中（对齐微信原生 DOM 结构），
+			// 同时跳过空 <li> 与纯空白文本节点，避免产生多余的空圆点 / 空序号。
+			var liBuf strings.Builder
+			var inlineBuf strings.Builder
+			flushInline := func() {
+				s := strings.TrimSpace(inlineBuf.String())
+				inlineBuf.Reset()
+				if s == "" {
+					return
+				}
+				liBuf.WriteString(`<p style="margin:0;line-height:1.8;font-size:15px;color:` + pal.Text + `;">` + s + `</p>`)
 			}
-			out.WriteString(`</li>`)
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == xhtml.ElementNode {
+					ct := strings.ToLower(c.Data)
+					switch ct {
+					case "p":
+						flushInline()
+						for gc := c.FirstChild; gc != nil; gc = gc.NextSibling {
+							walk(gc, &inlineBuf)
+						}
+						flushInline()
+						continue
+					case "ul", "ol", "blockquote", "pre", "fanke-code", "img", "fanke-img", "table", "social-card", "fanke-social-card":
+						flushInline()
+						walk(c, &liBuf)
+						continue
+					}
+				}
+				walk(c, &inlineBuf)
+			}
+			flushInline()
+			if liBuf.Len() == 0 {
+				return
+			}
+			out.WriteString(`<li style="margin:4px 0;">` + liBuf.String() + `</li>`)
 			return
 		case "code":
 			out.WriteString(`<code style="padding:2px 5px;margin:0 2px;border-radius:4px;background:` + pal.AccentSoft + `;color:` + pal.Accent + `;font-family:Menlo,Monaco,Consolas,monospace;font-size:13px;">` + html.EscapeString(textContent(n)) + `</code>`)
@@ -978,6 +1022,9 @@ func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFoote
 		case "table":
 			out.WriteString(`<section style="margin:16px 0;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;line-height:1.6;">`)
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == xhtml.TextNode && strings.TrimSpace(c.Data) == "" {
+					continue
+				}
 				walk(c, out)
 			}
 			out.WriteString(`</table></section>`)
@@ -985,6 +1032,9 @@ func renderWeChatHTML(rawHTML, themeName, siteTitle, postURL string, appendFoote
 		case "thead", "tbody", "tr":
 			out.WriteString(`<` + tag + `>`)
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == xhtml.TextNode && strings.TrimSpace(c.Data) == "" {
+					continue
+				}
 				walk(c, out)
 			}
 			out.WriteString(`</` + tag + `>`)

@@ -98,3 +98,58 @@ func TestTruncateRunes(t *testing.T) {
 		t.Fatalf("unexpected wechatTruncateRunes: %q", got)
 	}
 }
+
+func TestRenderWeChatHTMLLists(t *testing.T) {
+	raw := `
+<ul>
+<li><strong>短信自动转发与不丢消息</strong>：收到新短信后秒级推送到钉钉。</li>
+<li>   </li>
+<li><strong>来电实时提醒</strong>：响铃时推送通知。</li>
+</ul>
+<ol>
+<li><strong>一台已 Root 的备用 Android 手机</strong>：我用的是 <code>Redmi K20 Pro</code>。</li>
+<li><p><strong>常驻 Linux 服务</strong>：跑在 <code>127.0.0.1</code> 上。</p></li>
+<li></li>
+<li><strong>嵌套列表项</strong>：说明文字<ul>
+<li>子项一</li>
+</ul></li>
+</ol>
+`
+	res := renderWeChatHTML(raw, "clean", "思，而不凡", "", false, nil, nil)
+	out := res.HTML
+
+	// ul/ol 标签之间不得残留换行空白文本节点（否则微信渲染出空圆点 / 空序号）
+	for _, bad := range []string{
+		"list-style-type:disc;\">\n",
+		"list-style-type:decimal;\">\n",
+		"</li>\n<li",
+		"</li>\n</ul>",
+		"</li>\n</ol>",
+		"<li style=\"margin:4px 0;\"></li>",
+		"<p style=\"margin:0;line-height:1.8;font-size:15px;color:#1f2937;\"><p ",
+		"</strong>\n：",
+	} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("unexpected %q in WeChat list HTML:\n%s", bad, out)
+		}
+	}
+
+	// ul 中 2 个有效项 + 嵌套 ul 中 1 个有效项 + ol 中 3 个有效项 = 共 6 个 <li>
+	if got := strings.Count(out, "<li "); got != 6 {
+		t.Fatalf("expected 6 non-empty <li> items, got %d in:\n%s", got, out)
+	}
+
+	// 加粗标题与冒号正文必须处于同一个 <p> 内联流
+	for _, want := range []string{
+		`短信自动转发与不丢消息</strong>：收到新短信后秒级推送到钉钉。</p></li>`,
+		`来电实时提醒</strong>：响铃时推送通知。</p></li>`,
+		`一台已 Root 的备用 Android 手机</strong>：我用的是 <code `,
+		`常驻 Linux 服务</strong>：跑在 <code `,
+		`嵌套列表项</strong>：说明文字</p><ul `,
+		`子项一</p></li></ul></li>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in WeChat list HTML, got:\n%s", want, out)
+		}
+	}
+}

@@ -6,6 +6,12 @@
 
 ## 2026.12.19
 
+### 修复微信公众号同步插件列表排版错乱（空圆点/空序号与加粗标题换行）
+
+- **修复 `renderWeChatHTML` 对 `<ul>` / `<ol>` / `<li>` 与表格的空白节点处理**（`backend/internal/app/hooks_wechat_mp.go`、`hooks_wechat_mp_test.go`）：
+  - `<ul>` 与 `<ol>` 仅遍历 `<li>`/`<ul>`/`<ol>` 子元素，彻底忽略标签间的换行空白文本节点（此前微信草稿箱将 `\n` 误渲染为空圆点 `•` 与空序号 `1.` / `3.`），并补齐显式 `list-style-type`；
+  - `<li>` 跳过空项并将连续行内节点统一包裹在单个 `<p style="margin:0;line-height:1.8;...">` 中（对齐微信公众平台原生 DOM），修复 `<strong>标题</strong>：正文` 被微信客户端拆成多行的问题；同时兼容宽松列表 `<p>` 与嵌套列表/块级元素，并清理表格容器标签间多余空白文本节点。
+
 ### 访问统计支持按需记录访客 IP 与离线归属地
 
 - **`visit-analytics` 新增可配置开关与明细展示**（`backend/internal/repo/migrations/0016_visit_events_ip_geo.sql`、`backend/internal/app/hooks_analytics.go`、`hooks_analytics_test.go`、`extensions/visit-analytics/info.json`、`init.ts`、`index.html`、`app.ts`）：
