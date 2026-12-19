@@ -30,10 +30,20 @@ export default defineNuxtConfig({
       ],
       link: [{ rel: 'icon', href: '/favicon.ico' }],
       script: [
-        // 首屏前恢复暗色偏好,避免闪烁
+        // 首屏前恢复暗色偏好与缓存的站点主题,避免闪烁。
+        // fanke-js 标记让下方关键 CSS 在 body 解析前就隐藏后端注入的 SEO 语义块
+        // (无 JS 的爬虫仍可读到它),JS 用户不再先看到一屏无样式蓝链列表。
         {
           children:
-            "(()=>{try{const t=localStorage.getItem('fanke-theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.dataset.theme='dark';document.documentElement.classList.add('dark')}}catch(e){}})();",
+            "(()=>{try{const d=document.documentElement;d.classList.add('fanke-js');const t=localStorage.getItem('fanke-theme');const dark=t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches);if(dark){d.dataset.theme='dark';d.classList.add('dark')}if(!location.pathname.startsWith('/admin')&&!location.pathname.startsWith('/setup')){const raw=localStorage.getItem('fanke-theme-css-site');if(raw){const c=JSON.parse(raw);if(c&&c.name&&c.css){d.dataset.siteTheme=c.name;const s=document.createElement('style');s.id='runtime-theme-site';s.textContent=c.css;document.head.append(s);const vars=(dark?c.dark:c.light)||{};for(const k in vars)d.style.setProperty(k,vars[k])}}}}catch(e){}})();",
+        },
+      ],
+      style: [
+        {
+          // 关键首屏 CSS:必须内联在 head,不能等 entry.css 下载完才生效。
+          // SEO 块隐藏后用一块与卡片同宽的骨架占位,Vue 挂载替换 #__nuxt 后自动消失。
+          children:
+            "html{background:#f4f6fb}html[data-theme='dark']{background:#14181f}html.fanke-js .seo-ssr{display:none!important}html.fanke-js #__nuxt:has(>.seo-ssr)::before{content:'';display:block;width:min(1120px,calc(100% - 40px));height:min(56vw,420px);margin:88px auto 0;border-radius:10px;background:linear-gradient(100deg,rgba(127,127,127,.10) 40%,rgba(127,127,127,.18) 50%,rgba(127,127,127,.10) 60%);background-size:200% 100%;animation:fanke-boot-shine 1.4s ease infinite}@keyframes fanke-boot-shine{0%{background-position:100% 50%}100%{background-position:0 50%}}@media (prefers-reduced-motion:reduce){html.fanke-js #__nuxt:has(>.seo-ssr)::before{animation:none}}",
         },
       ],
     },

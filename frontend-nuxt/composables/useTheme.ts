@@ -12,6 +12,7 @@ export function useTheme() {
       root.classList.add('dark')
     }
     localStorage.setItem('fanke-theme', dark ? 'light' : 'dark')
+    syncSiteThemeVars(!dark)
   }
   return { toggle }
 }

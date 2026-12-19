@@ -4,6 +4,19 @@
 
 ---
 
+## 2026.12.20
+
+### 修复首页首屏闪屏（SEO 注入列表露脸、标题回退与返回首页骨架）
+
+- **首屏关键 CSS 与主题/设置本地缓存**（`frontend-nuxt/nuxt.config.ts`、`composables/useThemeCss.ts`、`composables/useSettings.ts`、`composables/useTheme.ts`）：
+  - 此前纯静态 SPA 在 JS 接管前会先把后端注入 `#__nuxt` 的 SEO 语义列表以无样式蓝链形式画出来，随后又因设置与站点主题接口未返回而闪默认标题 `fanke` 与内置主题；
+  - 首屏脚本新增 `fanke-js` 标记，内联关键 CSS 对 JS 用户隐藏 `.seo-ssr` 并以同宽骨架块占位（无 JS 爬虫仍可读到 SEO 原文），Vue 挂载后占位自动消失；
+  - 站点主题 CSS 与明暗两套 CSS 变量缓存至 `localStorage`（`fanke-theme-css-site`），首屏脚本在 body 解析前恢复主题与内联变量，明暗切换时同步变量，主题切回内置或拉取失败时清除缓存；主题 `<style>` 节点统一挪到 head 末尾，避免被 `entry.css` 同名令牌覆盖；
+  - 公开设置缓存至 `localStorage`（`fanke-site-settings`）作首屏种子，站名/副标题/主题名在 API 返回前就位，`load()` 仍拉取最新值覆盖。
+- **首页列表会话缓存与标题保留**（`frontend-nuxt/pages/index.vue`）：
+  - 文章列表按页码与每页条数缓存于 `useState`，从文章页返回首页先展示上次列表、后台静默刷新，不再整屏骨架；首次访问无缓存时仍走骨架；
+  - 设置未返回前保留后端注入的真实标题，不再回退成默认 `fanke`。
+
 ## 2026.12.19
 
 ### `social-card` 支持自定义域名/关键词图标映射（内置 PixPin 官方图标）
