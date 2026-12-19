@@ -66,6 +66,16 @@
     </div>
   </div>
 
+  <div class="box" style="margin-top:16px">
+    <h1 style="font-size:16px">自定义图标映射</h1>
+    <p class="muted" style="margin-bottom:10px">每行一条，格式：<code>域名或关键词 = 图标 URL</code>。当信息卡未显式指定 <code>avatar</code>（或外链头像加载失败）时自动命中本地图标。</p>
+    <textarea id="iconsInput" rows="4" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface-2);color:var(--text);resize:vertical">pixpin.com = /uploads/2026/12/icon-pixpin.png</textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="saveIconsBtn" type="button">保存映射</button>
+      <span id="iconsMsg" class="muted" style="margin:0"></span>
+    </div>
+  </div>
+
   <script>
     (function () {
       var urlInput = document.getElementById('urlInput');
@@ -174,6 +184,60 @@
           copyBtn.textContent = '已复制 ✓';
           setTimeout(function () { copyBtn.textContent = '复制代码'; }, 1500);
         } catch (_) {}
+      });
+
+      var iconsInput = document.getElementById('iconsInput');
+      var saveIconsBtn = document.getElementById('saveIconsBtn');
+      var iconsMsg = document.getElementById('iconsMsg');
+
+      function formatIconsMap(map) {
+        var keys = Object.keys(map || {}).sort();
+        return keys.map(function (k) { return k + ' = ' + map[k]; }).join('\n');
+      }
+      function parseIconsText(text) {
+        var out = {};
+        String(text || '').split(/\r?\n/).forEach(function (line) {
+          var s = line.trim();
+          if (!s || s.charAt(0) === '#') return;
+          var idx = s.indexOf('=');
+          if (idx <= 0) return;
+          var k = s.slice(0, idx).trim().toLowerCase().replace(/^\*\./, '');
+          var v = s.slice(idx + 1).trim();
+          if (k && v) out[k] = v;
+        });
+        return out;
+      }
+
+      if (window.Fanke && typeof window.Fanke.callHook === 'function') {
+        window.Fanke.callHook('store.ensure_table', {})
+          .then(function () { return window.Fanke.callHook('store.get', { key: 'config' }); })
+          .then(function (r) {
+            if (r && r.found && r.value && r.value.custom_icons && Object.keys(r.value.custom_icons).length) {
+              iconsInput.value = formatIconsMap(r.value.custom_icons);
+            }
+          })
+          .catch(function () {});
+      }
+
+      saveIconsBtn.addEventListener('click', async function () {
+        if (!window.Fanke || typeof window.Fanke.callHook !== 'function') {
+          iconsMsg.textContent = '请在 Fanke 后台插件详情页中保存。';
+          return;
+        }
+        saveIconsBtn.disabled = true;
+        iconsMsg.textContent = '保存中…';
+        try {
+          await window.Fanke.callHook('store.ensure_table', {});
+          await window.Fanke.callHook('store.save', {
+            key: 'config',
+            value: { custom_icons: parseIconsText(iconsInput.value) }
+          });
+          iconsMsg.textContent = '已保存 ✓';
+        } catch (e) {
+          iconsMsg.textContent = '保存失败：' + ((e && e.message) ? e.message : String(e));
+        } finally {
+          saveIconsBtn.disabled = false;
+        }
       });
     })();
   </script>

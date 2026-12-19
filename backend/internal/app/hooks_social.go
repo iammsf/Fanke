@@ -31,6 +31,101 @@ func init() {
 		Public:      false,
 		Fn:          hookLinkUnfurl,
 	})
+	RegisterHook(&Hook{
+		Name:        "social_card.icons",
+		Description: "读取信息卡自定义域名/关键词图标映射",
+		Public:      true,
+		Fn:          hookSocialCardIcons,
+	})
+}
+
+var defaultSocialCustomIcons = map[string]string{
+	"pixpin.com": "/uploads/2026/12/icon-pixpin.png",
+}
+
+func loadSocialCustomIcons(ctx context.Context, a *App) map[string]string {
+	out := make(map[string]string, len(defaultSocialCustomIcons))
+	for k, v := range defaultSocialCustomIcons {
+		out[k] = v
+	}
+	if a == nil || a.DB == nil {
+		return out
+	}
+	var raw json.RawMessage
+	err := a.DB.QueryRow(ctx, `SELECT v FROM ext_data_social_card WHERE k='config'`).Scan(&raw)
+	if err != nil || len(raw) == 0 {
+		return out
+	}
+	var cfg struct {
+		CustomIcons map[string]string `json:"custom_icons"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil || len(cfg.CustomIcons) == 0 {
+		return out
+	}
+	for k, v := range cfg.CustomIcons {
+		key := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(k, "*.")))
+		val := strings.TrimSpace(v)
+		if key == "" {
+			continue
+		}
+		if val == "" {
+			delete(out, key)
+			continue
+		}
+		if strings.HasPrefix(val, "/") || strings.HasPrefix(val, "https://") || strings.HasPrefix(val, "http://") {
+			out[key] = val
+		}
+	}
+	return out
+}
+
+func matchSocialCustomIcon(rawURL, title, subtitle string, icons map[string]string) string {
+	if len(icons) == 0 {
+		return ""
+	}
+	var host string
+	if u, err := url.Parse(strings.TrimSpace(rawURL)); err == nil && u.Hostname() != "" {
+		host = strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
+	}
+	if host != "" {
+		if v, ok := icons[host]; ok && v != "" {
+			return v
+		}
+		bestLen := 0
+		bestVal := ""
+		for k, v := range icons {
+			if v == "" || !strings.Contains(k, ".") {
+				continue
+			}
+			norm := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(k), "*."))
+			if norm != "" && (host == norm || strings.HasSuffix(host, "."+norm)) && len(norm) > bestLen {
+				bestLen = len(norm)
+				bestVal = v
+			}
+		}
+		if bestVal != "" {
+			return bestVal
+		}
+	}
+	hay := strings.ToLower(strings.TrimSpace(rawURL + " " + title + " " + subtitle))
+	if hay != "" {
+		for k, v := range icons {
+			if v == "" || strings.Contains(k, ".") {
+				continue
+			}
+			kw := strings.ToLower(strings.TrimSpace(k))
+			if kw != "" && strings.Contains(hay, kw) {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+func hookSocialCardIcons(ctx context.Context, a *App, _ *repo.Extension, _ json.RawMessage) (any, error) {
+	return map[string]any{
+		"custom_icons": loadSocialCustomIcons(ctx, a),
+	}, nil
 }
 
 const (
@@ -195,6 +290,11 @@ func hookLinkUnfurl(ctx context.Context, a *App, _ *repo.Extension, payload json
 					}
 				}
 			}
+		}
+	}
+	if res.Avatar == "" {
+		if custom := matchSocialCustomIcon(target, res.Title, res.Subtitle, loadSocialCustomIcons(ctx, a)); custom != "" {
+			res.Avatar = custom
 		}
 	}
 	if !skipCache {

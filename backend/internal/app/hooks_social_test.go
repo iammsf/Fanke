@@ -224,3 +224,26 @@ func mustParseURL(t *testing.T, s string) *url.URL {
 	}
 	return u
 }
+
+func TestMatchSocialCustomIcon(t *testing.T) {
+	icons := map[string]string{
+		"pixpin.com": "/uploads/2026/12/icon-pixpin.png",
+		"sub.test":   "/uploads/sub.png",
+		"mytool":     "/uploads/mytool.png",
+	}
+	if got := matchSocialCustomIcon("https://pixpin.com/zh-hans/", "PixPin", "", icons); got != "/uploads/2026/12/icon-pixpin.png" {
+		t.Fatalf("exact domain match failed: %q", got)
+	}
+	if got := matchSocialCustomIcon("https://docs.pixpin.com/guide", "Docs", "", icons); got != "/uploads/2026/12/icon-pixpin.png" {
+		t.Fatalf("subdomain match failed: %q", got)
+	}
+	if got := matchSocialCustomIcon("https://other.example/page", "MyTool App", "", icons); got != "/uploads/mytool.png" {
+		t.Fatalf("keyword match failed: %q", got)
+	}
+	if got := matchSocialCustomIcon("https://unrelated.example/", "Other", "", icons); got != "" {
+		t.Fatalf("expected empty for unmatched URL, got %q", got)
+	}
+	if defaultSocialCustomIcons["pixpin.com"] == "" {
+		t.Fatal("expected default pixpin.com custom icon mapping")
+	}
+}

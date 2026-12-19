@@ -6,6 +6,14 @@
 
 ## 2026.12.19
 
+### `social-card` 支持自定义域名/关键词图标映射（内置 PixPin 官方图标）
+
+- **新增 `custom_icons` 映射能力**（`backend/internal/app/hooks_social.go`、`hooks_social_test.go`、`extensions/social-card/info.json`、`index.html`、`frontend-nuxt/composables/useSocialCard.ts`）：
+  - 后端注册公开只读 Hook `social_card.icons`，合并默认映射（`pixpin.com` → `/uploads/2026/12/icon-pixpin.png`）与 `ext_data_social_card` 持久化配置；`link.unfurl` 在未抓到头像时自动按域名/子域名/关键词回填自定义图标；
+  - 前台 `useSocialCard` 内置同名默认映射并在客户端异步同步 `social_card.icons`，当 `<social-card>` 未显式传 `avatar` 或外链头像加载失败时自动使用本地自定义图标（避免闪烁或回退通用地球图标）；
+  - 插件详情页新增「自定义图标映射」编辑面板（`域名或关键词 = 图标 URL` 逐行配置并持久化保存）；
+  - 从 PixPin 官网获取官方 `favicon.webp` 转换为本地 128×128 PNG `/uploads/2026/12/icon-pixpin.png`（不依赖外链防盗链）。
+
 ### 修复微信公众号同步插件列表排版错乱（空圆点/空序号与加粗标题换行）
 
 - **修复 `renderWeChatHTML` 对 `<ul>` / `<ol>` / `<li>` 与表格的空白节点处理**（`backend/internal/app/hooks_wechat_mp.go`、`hooks_wechat_mp_test.go`）：

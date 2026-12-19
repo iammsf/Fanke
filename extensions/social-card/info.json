@@ -2,15 +2,19 @@
   "name": "社交与项目信息卡",
   "slug": "social-card",
   "author": "電腦玩家Stan",
-  "version": "1.0.0",
-  "date": "2026.12.08",
-  "description": "在文章中插入社交账号与开源项目卡片，自动适配亮暗与多主题。",
+  "version": "1.1.0",
+  "date": "2026.12.19",
+  "description": "在文章中插入社交账号与开源项目卡片，支持自定义域名/关键词图标映射，自动适配亮暗与多主题。",
   "url": "https://boke.masi.fan",
   "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",
   "request": [
     "editor.register",
     "link.unfurl",
+    "social_card.icons",
+    "store.ensure_table",
+    "store.get",
+    "store.save",
     "site.style"
   ],
   "fallback": {

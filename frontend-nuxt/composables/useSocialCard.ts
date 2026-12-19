@@ -97,11 +97,58 @@ function createPlatformSvg(doc: Document, platform: string): SVGElement {
 
 const boundFallbackDocs = new WeakSet<Document>()
 
+const DEFAULT_CUSTOM_ICONS: Record<string, string> = {
+  'pixpin.com': '/uploads/2026/12/icon-pixpin.png',
+}
+
+function matchCustomIcon(
+  rawURL: string,
+  title: string,
+  subtitle: string,
+  icons: Record<string, string>,
+): string {
+  let host = ''
+  if (rawURL) {
+    try {
+      host = new URL(rawURL, 'https://placeholder.local').hostname.toLowerCase().replace(/^www\./, '')
+    } catch {
+      host = ''
+    }
+  }
+  if (host && host !== 'placeholder.local') {
+    if (icons[host]) return icons[host]
+    let bestLen = 0
+    let bestVal = ''
+    for (const [k, v] of Object.entries(icons)) {
+      if (!v || !k.includes('.')) continue
+      const norm = k.toLowerCase().trim().replace(/^\*\./, '')
+      if (norm && (host === norm || host.endsWith(`.${norm}`)) && norm.length > bestLen) {
+        bestLen = norm.length
+        bestVal = v
+      }
+    }
+    if (bestVal) return bestVal
+  }
+  const hay = `${rawURL} ${title} ${subtitle}`.toLowerCase()
+  for (const [k, v] of Object.entries(icons)) {
+    if (!v || k.includes('.')) continue
+    const kw = k.toLowerCase().trim()
+    if (kw && hay.includes(kw)) return v
+  }
+  return ''
+}
+
 function replaceBrokenAvatar(img: HTMLImageElement) {
   if (img.dataset.scFallbackDone === '1') return
   const avBox = img.closest('.sc-avatar')
   const card = img.closest('.sc-card')
   if (!avBox || !card) return
+  const customAlt = img.getAttribute('data-sc-custom-icon') || ''
+  if (customAlt && img.dataset.scCustomTried !== '1') {
+    img.dataset.scCustomTried = '1'
+    img.setAttribute('src', customAlt)
+    return
+  }
   img.dataset.scFallbackDone = '1'
   const rawPlatform = (card.getAttribute('data-platform') || 'web').trim().toLowerCase()
   const platform = PLATFORM_BADGES[rawPlatform] ? rawPlatform : 'web'
@@ -132,8 +179,34 @@ function ensureAvatarFallback(doc: Document = document) {
 export function useSocialCard() {
   useCoreTagRenderers().claim('social-card')
   const { ensurePublic, isEnabled } = useExtensions()
+  const customIcons = useState<Record<string, string>>('social-card-icons', () => ({ ...DEFAULT_CUSTOM_ICONS }))
+  const iconsLoaded = useState<boolean>('social-card-icons-loaded', () => false)
+  const config = useRuntimeConfig()
   if (import.meta.client) {
     ensureAvatarFallback(document)
+  }
+
+  async function load() {
+    await ensurePublic()
+    if (!import.meta.client || iconsLoaded.value || !isEnabled('social-card')) return
+    iconsLoaded.value = true
+    try {
+      const apiBase = String(config.public?.apiBase || '/api/v1').replace(/\/+$/, '')
+      const res = await fetch(`${apiBase}/ext/social-card/hook/social_card.icons`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+      if (res.ok) {
+        const data = await res.json()
+        const remote = data?.custom_icons || data?.data?.custom_icons
+        if (remote && typeof remote === 'object') {
+          customIcons.value = { ...DEFAULT_CUSTOM_ICONS, ...remote }
+        }
+      }
+    } catch {
+      // 保留内置默认映射
+    }
   }
 
   function transform(html: string): string {
@@ -151,7 +224,9 @@ export function useSocialCard() {
       const title = (node.getAttribute('title') || '').trim() || '查看链接'
       const subtitle = (node.getAttribute('subtitle') || '').trim()
       const desc = (node.getAttribute('description') || node.getAttribute('desc') || node.textContent || '').trim()
-      const avatar = safeHref(node.getAttribute('avatar'), true)
+      const matchedCustom = safeHref(matchCustomIcon(href, title, subtitle, customIcons.value), true)
+      const explicitAvatar = safeHref(node.getAttribute('avatar'), true)
+      const avatar = explicitAvatar || matchedCustom
       const badge = (node.getAttribute('badge') || '').trim() || PLATFORM_BADGES[platform]
       const stat1 = (node.getAttribute('stat1') || '').trim()
       const stat2 = (node.getAttribute('stat2') || '').trim()
@@ -177,6 +252,9 @@ export function useSocialCard() {
         img.setAttribute('loading', 'lazy')
         img.setAttribute('decoding', 'async')
         img.setAttribute('referrerpolicy', 'no-referrer')
+        if (explicitAvatar && matchedCustom && explicitAvatar !== matchedCustom) {
+          img.setAttribute('data-sc-custom-icon', matchedCustom)
+        }
         avBox.appendChild(img)
       } else {
         avBox.appendChild(createPlatformSvg(doc, platform))
@@ -234,5 +312,5 @@ export function useSocialCard() {
     return root.innerHTML
   }
 
-  return { load: ensurePublic, transform }
+  return { load, transform }
 }
