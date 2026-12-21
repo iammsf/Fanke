@@ -301,17 +301,30 @@ jobs:
 
           # 3) latest 里只保留最近若干个构建的产物:清单可能被缓存几分钟,
           #    旧构建的下载地址仍需有效,否则会撞上 sha256 不符。
+          #    同时强制清理所有商业插件残留产物,不受 KEEP_BUILDS 影响。
+          excluded_plugins = (
+              'icp-compliance',
+              's3-storage',
+              'seo-optimizer',
+              'visit-analytics',
+              'wechat-mp-sync',
+          )
           rel = call('/releases/tags/latest')
           builds = sorted({m.group(1) for a in rel['assets']
                            if (m := re.search(r'(\d{12})', a['name']))}, reverse=True)
           keep = set(builds[:keep_builds])
           for a in rel['assets']:
-              if a['name'] == 'updates.json':
+              name = a['name']
+              if name == 'updates.json':
                   continue
-              m = re.search(r'(\d{12})', a['name'])
+              if any(name.startswith(f'{slug}-') for slug in excluded_plugins):
+                  call(f"/releases/assets/{a['id']}", 'DELETE')
+                  print('deleted excluded plugin asset', name)
+                  continue
+              m = re.search(r'(\d{12})', name)
               if m is None or m.group(1) not in keep:
                   call(f"/releases/assets/{a['id']}", 'DELETE')
-                  print('deleted asset', a['name'])
+                  print('deleted asset', name)
           PY
 
       - name: 提交更新清单到 main
