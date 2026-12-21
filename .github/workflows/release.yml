@@ -110,8 +110,10 @@ jobs:
       - name: 构建插件与主题包
         run: |
           set -euo pipefail
+          EXCLUDED_PLUGINS=" icp-compliance wechat-mp-sync seo-optimizer visit-analytics s3-storage "
           for dir in extensions/*/; do
             slug="$(basename "$dir")"
+            case "$EXCLUDED_PLUGINS" in *" $slug "*) echo "skipping excluded plugin: $slug"; continue ;; esac
             [ -f "$dir/info.json" ] || continue
             if [ -f "$dir/go.mod" ] && [ -d "$dir/server" ]; then
               for arch in amd64 arm64; do
@@ -167,11 +169,17 @@ jobs:
               'sha256': sums['amd64'],
               'sha256s': sums,
           }
+          EXCLUDED_PLUGINS = {'icp-compliance', 'wechat-mp-sync', 'seo-optimizer', 'visit-analytics', 's3-storage'}
           plugins = {}
           for path in sorted(glob.glob('extensions/*/info.json')):
+              dirname = os.path.basename(os.path.dirname(path))
+              if dirname in EXCLUDED_PLUGINS:
+                  continue
               with open(path, encoding='utf-8') as fh:
                   info = json.load(fh)
-              slug = info.get('slug') or os.path.basename(os.path.dirname(path))
+              slug = info.get('slug') or dirname
+              if slug in EXCLUDED_PLUGINS:
+                  continue
               plugins[slug] = {
                   'version': info.get('version', ''),
                   'date': info.get('date', ''),

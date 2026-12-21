@@ -343,6 +343,6 @@ cd frontend-nuxt && npm run build
 
 ## 许可证
 
-本项目采用 [MIT 许可证](LICENSE)。
+自本版本起，本项目采用 **`AGPL-3.0-only`**（[GNU AGPL v3.0](LICENSE)）开源许可证，并提供商业双重许可（见 [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)）。此前已发布的版本对既有获取者仍适用原 MIT 许可证。
 
 Copyright (c) 2026 電腦玩家Stan

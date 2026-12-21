@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>微信公众号同步</title>
+<title>多平台图文推送</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -13,6 +13,10 @@
     --muted: #6b7280;
     --accent: #07c160;
     --accent-hover: #06ad56;
+    --bili: #00a1d6;
+    --bili-hover: #008fbd;
+    --bili-soft: #e0f2fe;
+    --bili-text: #0369a1;
     --danger: #dc2626;
     --radius: 12px;
   }
@@ -27,7 +31,7 @@
     line-height: 1.6;
   }
   body.panel-mode { padding: 12px; background: #fff; }
-  .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .wrap { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
   .card {
     background: var(--card);
     border: 1px solid var(--line);
@@ -36,6 +40,35 @@
   }
   .card h2 { margin: 0 0 6px; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
   .sub { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .top-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .top-title { font-size: 18px; font-weight: 700; margin: 0; }
+  .tabs {
+    display: inline-flex;
+    background: #eef0f3;
+    border-radius: 10px;
+    padding: 3px;
+    gap: 4px;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .tab-btn.active { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .tab-btn.active[data-tab="wechat"] { color: #059669; }
+  .tab-btn.active[data-tab="bili"] { color: var(--bili-text); }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
   @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
   .field { display: flex; flex-direction: column; gap: 5px; }
@@ -55,6 +88,8 @@
   .hint { font-size: 12px; color: var(--muted); }
   .checks { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 4px; }
   .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .check.wx { color: #065f46; }
+  .check.bili { color: var(--bili-text); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
   .btn {
     border: 1px solid var(--line);
@@ -71,6 +106,12 @@
   .btn:disabled { opacity: .55; cursor: not-allowed; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.bili { background: var(--bili); border-color: var(--bili); color: #fff; }
+  .btn.bili:hover:not(:disabled) { background: var(--bili-hover); border-color: var(--bili-hover); }
+  .btn.dual { background: #1f2937; border-color: #1f2937; color: #fff; }
+  .btn.dual:hover:not(:disabled) { background: #111827; border-color: #111827; }
+  .btn.danger { color: var(--danger); border-color: #fecaca; background: #fff; }
+  .btn.danger:hover:not(:disabled) { background: #fef2f2; }
   .btn.sm { padding: 5px 10px; font-size: 12px; }
   .badge {
     display: inline-flex;
@@ -81,11 +122,59 @@
     font-weight: 600;
   }
   .badge.ok { background: #ecfdf5; color: #047857; }
+  .badge.bili-ok { background: var(--bili-soft); color: var(--bili-text); }
   .badge.err { background: #fef2f2; color: #b91c1c; }
   .badge.idle { background: #f3f4f6; color: #4b5563; }
+  .bili-user-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid #bae6fd;
+    border-radius: 10px;
+    background: #f0f9ff;
+    margin-bottom: 14px;
+  }
+  .bili-profile { display: flex; align-items: center; gap: 10px; }
+  .bili-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid #bae6fd;
+    background: #fff;
+  }
+  .qr-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    border: 1px dashed #7dd3fc;
+    border-radius: 10px;
+    background: #f8fafc;
+    margin-bottom: 14px;
+  }
+  .qr-box img { width: 200px; height: 200px; border-radius: 8px; background: #fff; padding: 6px; border: 1px solid var(--line); }
+  .batch-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    margin-bottom: 12px;
+  }
+  .batch-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .post-list { display: flex; flex-direction: column; gap: 10px; }
   .post-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -94,24 +183,41 @@
     border-radius: 10px;
     background: #fafafa;
   }
+  .post-left { display: flex; align-items: flex-start; gap: 10px; min-width: 0; flex: 1; }
   .post-meta { min-width: 0; flex: 1; }
   .post-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .post-sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .post-sub { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 3px; align-items: center; }
+  .post-route { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .batch-report {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid var(--line);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
   .preview-box {
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 16px;
     background: #fff;
-    max-height: 62vh;
+    max-height: 58vh;
     overflow-y: auto;
   }
+  .preview-box img { max-width: 100%; height: auto; border-radius: 6px; }
+  .preview-box pre { background: #1e1e2e; color: #cdd6f4; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; }
+  .preview-box blockquote { border-left: 3px solid #cbd5e1; margin: 10px 0; padding: 6px 12px; background: #f8fafc; color: #475569; }
   .stat-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px 10px;
     font-size: 12px;
     color: var(--muted);
-    margin: 8px 0 12px;
+    margin: 8px 0 10px;
+    align-items: center;
   }
   .warn-box {
     margin-top: 10px;
@@ -122,6 +228,16 @@
     color: #92400e;
     font-size: 12px;
   }
+  .result-box {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 12px;
+  }
+  .result-box.has-err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
   .toast {
     position: fixed;
     right: 18px;
@@ -194,11 +310,39 @@
   .tag-chip.suggest:hover { border-color: var(--accent); color: var(--accent); }
   .tag-input-row { display: flex; gap: 8px; align-items: center; }
   .tag-input-row input { flex: 1; min-width: 0; }
+  .target-pills { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .pill-btn {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill-btn.active[data-target="wechat"] { background: #ecfdf5; border-color: var(--accent); color: #047857; }
+  .pill-btn.active[data-target="bili"] { background: var(--bili-soft); border-color: var(--bili); color: var(--bili-text); }
+  .pill-btn.active[data-target="both"] { background: #1f2937; border-color: #1f2937; color: #fff; }
 </style>
 </head>
 <body>
 <div id="settingsView" class="wrap hidden">
   <div class="card">
+    <div class="top-header">
+      <div>
+        <h1 class="top-title">多平台图文推送</h1>
+        <div class="hint">同一篇文章可独立或批量同步至微信公众号与 B站图文草稿箱，敏感凭据服务端加密存储。</div>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="wechat">微信公众号</button>
+        <button type="button" class="tab-btn" data-tab="bili">B站图文</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 1: 微信公众号 -->
+  <div id="tabWechat" class="card">
     <h2>微信公众号配置</h2>
     <p class="sub">填好 AppID / AppSecret 并配置 IP 白名单即可推送草稿箱，敏感凭据加密存储。</p>
     <div class="grid">
@@ -235,7 +379,7 @@
         <span class="hint">已注册插件标签：</span>
         <div id="registeredTagsBar" class="tag-chips" style="min-height:0;"></div>
       </div>
-      <span class="hint">命中标签的内容（含内部文字、图片与外链）及同名短代码 <code>[tag]...[/tag]</code> 在预览与推送草稿箱时整块移除；点击下方「保存配置」生效。</span>
+      <span class="hint">命中标签的内容及同名短代码 <code>[tag]...[/tag]</code> 在预览与推送草稿箱时整块移除；点击下方「保存配置」生效。</span>
     </div>
     <details class="adv">
       <summary>高级设置（反代 / 代理 / 作者、封面与留言）</summary>
@@ -267,40 +411,154 @@
       </div>
     </details>
     <div class="actions">
-      <button id="btnSave" class="btn primary">保存配置</button>
-      <button id="btnTest" class="btn">测试连接</button>
+      <button id="btnSave" class="btn primary">保存微信配置</button>
+      <button id="btnTest" class="btn">测试微信连接</button>
       <span id="testResult" class="hint"></span>
     </div>
   </div>
 
+  <!-- Tab 2: B站图文 -->
+  <div id="tabBili" class="card hidden">
+    <h2>B站图文配置</h2>
+    <p class="sub">使用 B站官方 Web 扫码登录（仅服务端加密保存 Cookie，绝不回传前端或写入日志）；严格仅写入草稿箱，支持更新已有 <code>aid</code> 防重复。</p>
+
+    <div class="bili-user-box">
+      <div class="bili-profile">
+        <img id="biliAvatar" class="bili-avatar hidden" alt="avatar">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="biliLoginBadge" class="badge idle">未登录</span>
+            <strong id="biliUname">请先扫码登录 B站账号</strong>
+          </div>
+          <div id="biliMeta" class="hint">登录后即可自动上传图片并推送到专栏草稿箱</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btnBiliQrStart" type="button" class="btn bili sm">扫码登录</button>
+        <button id="btnBiliCheckAuth" type="button" class="btn sm">检查登录态</button>
+        <button id="btnBiliLogout" type="button" class="btn danger sm hidden">退出重登</button>
+      </div>
+    </div>
+
+    <div id="biliQrBox" class="qr-box hidden">
+      <div style="font-weight:600;color:var(--bili-text);">请打开手机 B站 App 扫码登录</div>
+      <img id="biliQrImg" alt="B站登录二维码">
+      <div id="biliQrStatus" class="hint">正在等待扫码…</div>
+      <div style="display:flex;gap:8px;">
+        <button id="btnBiliQrRefresh" type="button" class="btn bili sm">刷新二维码</button>
+        <button id="btnBiliQrCancel" type="button" class="btn sm">取消</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="field">
+        <label for="biliCategory">默认专栏分区</label>
+        <select id="biliCategory">
+          <option value="17">科技</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="biliDefaultCoverUrl">兜底封面图 URL（可选）</label>
+        <input id="biliDefaultCoverUrl" type="text" placeholder="/uploads/xxx.webp 或 https://...">
+      </div>
+      <div class="field">
+        <label for="biliTableMode">表格转换方式</label>
+        <select id="biliTableMode">
+          <option value="card">文本卡片降级（通用稳定，推荐）</option>
+          <option value="png">PNG 截图（需服务端安装 Chromium，失败自动降级）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="biliTableTheme">表格截图配色</label>
+        <select id="biliTableTheme">
+          <option value="dark">Catppuccin Dark</option>
+          <option value="light">Catppuccin Light</option>
+        </select>
+      </div>
+    </div>
+    <div class="checks" style="margin-top:12px;">
+      <label class="check"><input id="biliAppendFooter" type="checkbox"> 文末自动附博客原文链接</label>
+      <label class="check"><input id="biliOriginal" type="checkbox"> 默认声明原创</label>
+      <label class="check"><input id="biliAutoSync" type="checkbox"> 首次发布公开文章时自动推送 B站草稿箱</label>
+    </div>
+
+    <div class="tag-editor">
+      <label for="biliStripTagInput">B站同步时排除的 HTML 标签</label>
+      <div id="biliStripTagsList" class="tag-chips"></div>
+      <div class="tag-input-row">
+        <input id="biliStripTagInput" type="text" placeholder="输入标签名（如 icp-overseas），回车或逗号添加" autocomplete="off">
+        <button id="btnBiliAddStripTag" type="button" class="btn sm">添加</button>
+        <button id="btnBiliResetStripTags" type="button" class="btn sm">恢复默认</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="btnBiliSave" class="btn bili">保存 B站配置</button>
+      <span id="biliSaveResult" class="hint"></span>
+    </div>
+  </div>
+
+  <!-- 共享：多平台批量与分平台路由推送管理 -->
   <div class="card">
-    <h2>已发布文章同步管理</h2>
-    <p class="sub">点击推送到草稿箱；已推送文章再次点击会自动更新原草稿。</p>
+    <h2>已发布文章多平台推送管理</h2>
+    <p class="sub">可勾选多篇文章一键批量推送到单平台或双平台，也可在每行独立勾选目标平台（如文章 1 仅微信、文章 2 仅 B站、文章 3 双平台）后一键按行路由推送。</p>
+
+    <div class="batch-bar">
+      <div class="batch-group">
+        <label class="check"><input id="checkAllPosts" type="checkbox"> 全选</label>
+        <span id="selectedCountHint" class="hint">已选 0 篇</span>
+      </div>
+      <div class="batch-group">
+        <button id="btnBatchWechat" type="button" class="btn sm primary">批量推微信</button>
+        <button id="btnBatchBili" type="button" class="btn sm bili">批量推 B站</button>
+        <button id="btnBatchBoth" type="button" class="btn sm dual">批量推双平台</button>
+        <button id="btnBatchByRow" type="button" class="btn sm">按行路由一键推送</button>
+      </div>
+    </div>
+
+    <div id="batchReport" class="batch-report hidden"></div>
     <div id="postList" class="post-list">加载中…</div>
   </div>
 </div>
 
+<!-- 编辑器侧边栏模式 -->
 <div id="panelView" class="wrap hidden">
   <div class="card" style="padding:14px 16px;">
-    <h2>推送到微信公众号草稿箱</h2>
+    <h2>多平台图文推送</h2>
     <div class="stat-bar">
-      <span id="panelStatus" class="badge idle">未同步</span>
-      <span id="panelStats">等待编辑器内容…</span>
+      <span id="panelWxStatus" class="badge idle">微信：未同步</span>
+      <span id="panelBiliStatus" class="badge idle">B站：未同步</span>
     </div>
-    <div class="actions" style="margin-top:8px;">
-      <select id="panelTheme" style="width:auto;padding:6px 10px;">
-        <option value="clean">青墨简约</option>
-        <option value="warm">暖纸书卷</option>
-        <option value="tech">极客深蓝</option>
+    <div style="margin:8px 0;">
+      <div class="hint" style="margin-bottom:5px;">选择推送目标：</div>
+      <div class="target-pills">
+        <button type="button" class="pill-btn active" data-target="both">同时推送双平台</button>
+        <button type="button" class="pill-btn" data-target="wechat">仅微信公众号</button>
+        <button type="button" class="pill-btn" data-target="bili">仅 B站图文</button>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:10px;">
+      <select id="panelTheme" style="width:auto;padding:6px 10px;" title="微信排版主题">
+        <option value="clean">微信：青墨简约</option>
+        <option value="warm">微信：暖纸书卷</option>
+        <option value="tech">微信：极客深蓝</option>
       </select>
-      <button id="btnRefreshPreview" class="btn sm">刷新预览</button>
-      <button id="btnSyncDraft" class="btn primary sm">推送到草稿箱</button>
-      <button id="btnSyncNew" class="btn sm" title="忽略旧草稿 ID，强制创建新草稿">另建新草稿</button>
+      <button id="btnRefreshPreview" type="button" class="btn sm">刷新预览</button>
+      <button id="btnSyncDraft" type="button" class="btn dual sm">同时推送双平台</button>
+      <button id="btnSyncNew" type="button" class="btn sm" title="忽略旧草稿 ID，强制创建新草稿">另建新草稿</button>
     </div>
+    <div id="panelStats" class="hint" style="margin-top:8px;">等待编辑器内容…</div>
+    <div id="panelResult" class="result-box hidden"></div>
     <div id="panelWarn" class="warn-box hidden"></div>
   </div>
   <div class="card" style="padding:14px 16px;">
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">微信图文排版实时预览（推送时会自动将图片转存至微信图床）</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-preview="wechat">微信排版预览</button>
+        <button type="button" class="tab-btn" data-preview="bili">B站排版预览</button>
+      </div>
+      <span class="hint">推送时将自动转存图片并严格仅写入草稿箱</span>
+    </div>
     <div id="previewBox" class="preview-box">正在生成预览…</div>
   </div>
 </div>

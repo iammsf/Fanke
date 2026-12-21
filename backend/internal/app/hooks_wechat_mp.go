@@ -1570,13 +1570,16 @@ func hookWeChatMPSync(ctx context.Context, a *App, _ *repo.Extension, payload js
 	}
 }
 
-func handleWeChatMPPostLifecycle(ctx context.Context, _ repo.Extension, data *LifecycleData) error {
+func handleWeChatMPPostLifecycle(ctx context.Context, ext repo.Extension, data *LifecycleData) error {
 	if data == nil || data.PostID <= 0 || data.Post == nil {
 		return nil
 	}
 	if data.Post.Status != "published" || !data.Post.IsPublic {
 		return nil
 	}
+	// 同时触发 B站图文自动草稿同步（若已启用且已扫码登录）
+	_ = handleBiliArticlePostLifecycle(ctx, ext, data)
+
 	a := appFromLifecycleContext(ctx)
 	if a == nil || a.DB == nil {
 		return nil
