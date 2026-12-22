@@ -20,6 +20,7 @@ type commentReq struct {
 	AuthorEmail string `json:"author_email"`
 	Content     string `json:"content"`
 	ParentID    *int64 `json:"parent_id"`
+	ReplyToID   *int64 `json:"reply_to_id"`
 	Website     string `json:"website"` // 蜜罐,必须为空
 }
 
@@ -120,22 +121,45 @@ func (a *App) PostComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := repo.Comment{
-		PostID: p.ID, ParentID: req.ParentID,
-		AuthorName: req.AuthorName, AuthorEmail: strings.TrimSpace(req.AuthorEmail),
-		Content:    render.SanitizeHTML(toHTML(req.Content)),
-		Status:     a.commentStatus(),
-		IPHash:     a.ipHash(r),
+		PostID:      p.ID,
+		AuthorName:  req.AuthorName,
+		AuthorEmail: strings.TrimSpace(req.AuthorEmail),
+		Content:     render.SanitizeHTML(toHTML(req.Content)),
+		Status:      a.commentStatus(),
+		IPHash:      a.ipHash(r),
 	}
-	if req.ParentID != nil {
-		ok, err := a.DB.CommentParentExists(r.Context(), p.ID, *req.ParentID)
+	targetID := req.ReplyToID
+	if targetID == nil {
+		targetID = req.ParentID
+	}
+	if req.ParentID != nil || req.ReplyToID != nil {
+		target, err := a.DB.CommentByID(r.Context(), *targetID)
+		if errors.Is(err, repo.ErrNotFound) {
+			a.fail(w, http.StatusBadRequest, "parent not found")
+			return
+		}
 		if err != nil {
 			a.fail(w, http.StatusInternalServerError, "query failed")
 			return
 		}
-		if !ok {
+		if target.PostID != p.ID || target.Status != "approved" {
 			a.fail(w, http.StatusBadRequest, "parent not found")
 			return
 		}
+		// 经典两级楼中楼:后端权威归并到根评论(parent_id),并用 reply_to_id/reply_to_author 记录被回复对象
+		root := target
+		for hops := 0; root.ParentID != nil && hops < 10; hops++ {
+			next, err := a.DB.CommentByID(r.Context(), *root.ParentID)
+			if err != nil || next.PostID != p.ID || next.Status != "approved" {
+				break
+			}
+			root = next
+		}
+		rootID := root.ID
+		c.ParentID = &rootID
+		tid := target.ID
+		c.ReplyToID = &tid
+		c.ReplyToAuthor = target.AuthorName
 	}
 	lcData := &LifecycleData{
 		PostID:          p.ID,

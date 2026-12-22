@@ -93,8 +93,10 @@ type Media struct {
 type Comment struct {
 	ID          int64      `json:"id"`
 	PostID      int64      `json:"post_id"`
-	ParentID    *int64     `json:"parent_id"`
-	AuthorName  string     `json:"author_name"`
+	ParentID      *int64    `json:"parent_id"`
+	ReplyToID     *int64    `json:"reply_to_id,omitempty"`
+	ReplyToAuthor string    `json:"reply_to_author,omitempty"`
+	AuthorName    string    `json:"author_name"`
 	AuthorEmail string     `json:"author_email,omitempty"`
 	UserID      *int64     `json:"user_id"`
 	Content     string     `json:"content"`

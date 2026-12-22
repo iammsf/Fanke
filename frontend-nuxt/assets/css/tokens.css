@@ -12,7 +12,7 @@
   --radius: 14px;
   --font: -apple-system, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, "Noto Color Emoji", sans-serif;
   --mono: "JetBrains Mono", "Fira Code", Consolas, "Courier New", "Noto Color Emoji", monospace;
-  --maxw: 1080px;
+  --maxw: min(94vw, 1760px);
 
   /* Element Plus 主题桥接:主色/圆角跟随站点令牌 */
   --el-color-primary: var(--primary);

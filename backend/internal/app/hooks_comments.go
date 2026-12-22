@@ -343,8 +343,12 @@ func handleAfterCommentCreated(ctx context.Context, _ repo.Extension, data *Life
 		}
 	}
 	// 访客回复通知：仅当评论为 approved、存在父评论、父评论留有合法邮箱且不同于当前评论者时发送。
-	if cfg.ReplyNotify && c.Status == "approved" && c.ParentID != nil && cfg.SMTPHost != "" && cfg.SMTPTo != "" {
-		parent, err := a.DB.CommentByID(ctx, *c.ParentID)
+	if cfg.ReplyNotify && c.Status == "approved" && (c.ReplyToID != nil || c.ParentID != nil) && cfg.SMTPHost != "" && cfg.SMTPTo != "" {
+		notifyTargetID := c.ParentID
+		if c.ReplyToID != nil {
+			notifyTargetID = c.ReplyToID
+		}
+		parent, err := a.DB.CommentByID(ctx, *notifyTargetID)
 		if err == nil && parent != nil && parent.AuthorEmail != "" && !strings.EqualFold(parent.AuthorEmail, c.AuthorEmail) {
 			if _, perr := mail.ParseAddress(parent.AuthorEmail); perr == nil {
 				siteURL := ""

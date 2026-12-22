@@ -81,9 +81,15 @@ onBeforeUnmount(clearTimers)
         </a>
         <span v-if="icpNumber && psbNumber" class="beian-sep" aria-hidden="true">·</span>
         <a v-if="psbNumber" :href="psbHref" target="_blank" rel="noopener noreferrer" class="beian-psb">
-          <svg class="beian-shield" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-            <path fill="currentColor" d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 2.18l6 2.25v4.66c0 4.06-2.55 7.83-6 8.86-3.45-1.03-6-4.8-6-8.86V6.43l6-2.25z" />
-          </svg>
+          <img
+            class="beian-mps-icon"
+            src="/images/beian-mps.png"
+            alt=""
+            width="18"
+            height="20"
+            loading="lazy"
+            decoding="async"
+          />
           <span>{{ psbNumber }}</span>
         </a>
       </p>
@@ -123,8 +129,10 @@ onBeforeUnmount(clearTimers)
   align-items: center;
   gap: 4px;
 }
-.beian-shield {
-  opacity: 0.78;
+.beian-mps-icon {
+  width: auto;
+  height: 16px;
+  display: block;
   flex-shrink: 0;
 }
 .beian-sep {

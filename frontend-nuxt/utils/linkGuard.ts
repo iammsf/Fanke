@@ -3,6 +3,14 @@ import type { LinkGuardSettings } from '~/types'
 export const LINK_GUARD_STORAGE_KEY = 'fanke_link_guard_skip_v1'
 export const LINK_GUARD_MAX_RULES = 500
 
+/** 全局内置白名单：官方备案查询域名（始终放行，除非被黑名单显式覆盖） */
+export const LINK_GUARD_BUILTIN_WHITELIST: readonly string[] = [
+  'beian.miit.gov.cn', // 工信部 ICP 备案查询
+  'beian.mps.gov.cn', // 公安部联网备案查询
+  'www.beian.gov.cn', // 公安部旧版/跳转域名
+  'beian.gov.cn', // 公安部根域名
+]
+
 export type LinkGuardVerdict = 'allow' | 'warn' | 'danger'
 
 export interface ExternalLinkInfo {
@@ -103,7 +111,7 @@ export function matchesDomainRule(hostname: string, rule: string): boolean {
  * 判定目标链接的放行/提醒级别：
  * - 非 http(s)、空链接、锚点、当前站点同域名一律 allow；
  * - 黑名单优先于白名单，命中返回 danger；
- * - 白名单命中返回 allow；
+ * - 全局内置白名单或用户白名单命中返回 allow；
  * - 其余外链返回 warn。
  */
 export function classifyExternalLink(
@@ -144,6 +152,10 @@ export function classifyExternalLink(
   const blacklist = Array.isArray(cfg.blacklist) ? cfg.blacklist : []
   if (blacklist.some((rule) => matchesDomainRule(targetHost, rule))) {
     return { verdict: 'danger', href: target.href, host: targetHost, hasCredentials }
+  }
+
+  if (LINK_GUARD_BUILTIN_WHITELIST.some((rule) => matchesDomainRule(targetHost, rule))) {
+    return empty
   }
 
   const whitelist = Array.isArray(cfg.whitelist) ? cfg.whitelist : []

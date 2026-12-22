@@ -52,6 +52,8 @@ export interface CommentItem {
   id: number
   post_id: number
   parent_id: number | null
+  reply_to_id?: number | null
+  reply_to_author?: string
   author_name: string
   content: string
   created_at: string
@@ -210,6 +212,8 @@ export interface AdminComment {
   id: number
   post_id: number
   parent_id: number | null
+  reply_to_id?: number | null
+  reply_to_author?: string
   author_name: string
   author_email?: string
   user_id: number | null

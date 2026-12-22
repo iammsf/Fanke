@@ -34,9 +34,10 @@ img {
 }
 
 .container {
+  width: 100%;
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 clamp(16px, 2.4vw, 40px);
 }
 
 .card {

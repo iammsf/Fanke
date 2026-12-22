@@ -105,15 +105,22 @@ const isSearch = (href: string) => href === '/search'
 }
 .nav {
   display: flex;
-  gap: 16px;
+  align-items: center;
+  gap: 12px;
   margin-left: auto;
   flex-wrap: wrap;
 }
 .nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  line-height: 1;
   color: var(--muted);
   font-size: 15px;
-  padding: 4px 10px;
+  padding: 0 10px;
   border-radius: 8px;
+  white-space: nowrap;
 }
 .nav a:hover {
   background: var(--primary-soft);
@@ -122,13 +129,19 @@ const isSearch = (href: string) => href === '/search'
 }
 /* 搜索入口与导航链接完全同款,只是改成按钮触发浮层 */
 .nav-btn {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  line-height: 1;
+  padding: 0 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font-family: var(--font);
   font-size: 15px;
+  white-space: nowrap;
   cursor: pointer;
 }
 .nav-btn:hover {

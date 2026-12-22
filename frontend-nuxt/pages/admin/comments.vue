@@ -172,6 +172,9 @@ useHead({ title: '评论 · fanke 后台' })
         <div class="toolbar" style="margin-bottom: 6px">
           <el-checkbox :model-value="selected.has(c.id)" @change="toggle(c.id)" style="margin-right: 2px" />
           <strong>{{ c.author_name }}</strong>
+          <el-tag v-if="c.parent_id" type="info" size="small" effect="plain">
+            回复 {{ c.reply_to_author ? `@${c.reply_to_author}` : `#${c.parent_id}` }}
+          </el-tag>
           <el-tag :type="badgeType(badgeKind(c.status))" size="small" effect="light">{{ badgeText(c.status) }}</el-tag>
           <span class="muted">{{ fmtDateTime(c.created_at) }}</span>
           <NuxtLink v-if="postTitles[c.post_id]" class="muted" :to="`/admin/posts/${c.post_id}`" style="margin-left: auto">
