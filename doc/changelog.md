@@ -18,9 +18,14 @@
   - **泄漏 1（`fanke-code` → `codeDlgOpen`）**：`extensions/code-highlighter/editor.ts` 声明 `openEditor: 'custom'` + `customEditorId: 'code-block'` + `preserveWhitespace: true` + `toolbarButton`，`PostEditor.vue` 改为按协议通用分发。
   - **泄漏 2（`fanke-img` → 媒体库）**：`extensions/image-viewer/editor.ts` 声明 `kind: 'media'` + `openEditor: 'media'` + `attrsFromMedia`，`PostEditor.vue` 移除 `tag === 'fanke-img'` 判断。
   - **泄漏 3（`icp-overseas`）**：新增 `extensions/icp-compliance/editor.ts` 并在 `info.json` 添加 `editor.register`（`sanitize_tags` 保持 Go 单一事实源），将 `valid_children`、`editorStyles`、`fankeOverseas` 工具栏按钮与 `wrapOverseas` 包裹逻辑全部迁出 `RichTextEditor.vue`。
-- **文档与路线图**：新增 `AGENTS.md` 固化硬性不变量，同步更新 `doc/plugins.md`、`doc/hooks.md`。
-  - **P2（待执行）**：彻底清除 Markdown（含 `.md` 导出、`.md` 导入与 `content_md` 遗留）及修复站内链接误加 `rel="nofollow"`。
-  - **P3（待执行）**：TinyMCE 8 排版与拖拽上传体验打磨。
+- **P2 永久移除 Markdown + 修复站内链接 `rel="nofollow"`**：
+  - **数据库迁移**：新增 `backend/internal/repo/migrations/0018_drop_content_md.sql`（删除 `posts.content_md` 与旧 `posts_content_trgm_idx`，重建 `posts_content_html_trgm_idx` GIN trigram 索引于 `content_html`）。已在隔离库 `fanke_staging_p2` 完整验证零丢失（`27` 篇 / `23` 公开，`ILIKE` 搜索与字数统计正常），随后删除临时库；生产 `fanke` 未作任何改动。
+  - **后端彻底清理**：移除 `go.mod` / `go.sum` 中 `github.com/yuin/goldmark`（`go mod tidy`），删除 `backend/internal/migrate/html2md.go`，清理 `render.Markdown()` 与全部 `content_md` 引用（`models.go`、`posts.go`、`media.go`、`lifecycle.go`、`handlers_posts.go`、`hooks_icp.go`、`hooks_revisions.go`、`search_snippet.go`、`migrate.go` 及对应测试）。
+  - **备份导出改为原生 HTML**：`handlers_backup.go` 将 `renderPostBackupMarkdown`（`.md`）替换为 `renderPostBackupHTML`（`.html`，HTML 注释头保存元数据 + 正文 HTML），确认仓库无 `.md` 导入端点；同步更新 `pages/admin/settings.vue` 文案、`extensions/post-revisions/app.ts`、`frontend-nuxt/types/index.ts` 与 `PostEditor.vue` 注释。
+  - **修复站内链接误加 `rel="nofollow"`**：`internal/render/render.go` 中 `bluemonday.UGCPolicy()` 改为 `RequireNoFollowOnLinks(false)`，新增 `SetSiteHost(cfg.SiteURL)`（在 `app.New` 初始化）与 `applyExternalLinkPolicy`，仅对外部及协议相对外链附加 `rel="nofollow noopener"` 与 `target="_blank"`，相对路径/锚点/同站链接不再被误标 `nofollow`。补充 `TestLinkNoFollowPolicy` 5 组单测全绿。
+  - **CI 回归守卫**：新增 `scripts/check-no-markdown.sh` 禁止 `content_md|goldmark|html2md` 回归（排除历史迁移与文档），并接入 `.github/workflows/release.yml` 的 `test` job。
+- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/hooks.md`、`doc/changelog.md`（P1 本地提交 `006ef94`）。
+  - **P3（待执行）**：TinyMCE 8 悬浮选区气泡工具栏（Floating Selection Bubble Toolbar）、排版与拖拽上传体验打磨。
   - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口。
 
 ---

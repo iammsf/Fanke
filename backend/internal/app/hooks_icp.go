@@ -438,7 +438,6 @@ func applyICPOverseasFilter(p *repo.Post, strip bool) {
 		return
 	}
 	p.ContentHTML = processICPOverseasContent(p.ContentHTML, strip)
-	p.ContentMD = processICPOverseasContent(p.ContentMD, strip)
 	p.Summary = processICPOverseasContent(p.Summary, strip)
 	p.PageBlocks = processICPOverseasJSON(p.PageBlocks, strip)
 }

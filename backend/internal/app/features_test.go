@@ -86,12 +86,12 @@ func TestScopedPreviewAndUnlockTokens(t *testing.T) {
 	}
 }
 
-func TestSafeBackupFilenameAndMarkdown(t *testing.T) {
+func TestSafeBackupFilenameAndHTML(t *testing.T) {
 	if got := safeBackupFilename("../evil/path?x=1", 7); strings.Contains(got, "..") || strings.Contains(got, "/") {
 		t.Fatalf("unsafe filename produced: %q", got)
 	}
 	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
-	md := string(renderPostBackupMarkdown(repo.Post{
+	htmlDoc := string(renderPostBackupHTML(repo.Post{
 		ID:          1,
 		Title:       "测试：独立页面",
 		Slug:        "about",
@@ -99,15 +99,15 @@ func TestSafeBackupFilenameAndMarkdown(t *testing.T) {
 		Status:      "published",
 		IsPublic:    true,
 		HasPassword: true,
-		ContentMD:   "# 关于\n\n你好",
+		ContentHTML: "<h1>关于</h1>\n<p>你好</p>",
 		PublishedAt: &now,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 		Terms:       []repo.Term{{Name: "随笔", Type: "category"}},
 	}))
-	for _, want := range []string{`title: "测试：独立页面"`, `type: "page"`, `has_password: true`, `# 关于`} {
-		if !strings.Contains(md, want) {
-			t.Fatalf("backup markdown missing %q:\n%s", want, md)
+	for _, want := range []string{`title: "测试：独立页面"`, `type: "page"`, `has_password: true`, `<h1>关于</h1>`} {
+		if !strings.Contains(htmlDoc, want) {
+			t.Fatalf("backup html missing %q:\n%s", want, htmlDoc)
 		}
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"fanke/backend/internal/config"
 	"fanke/backend/internal/media"
 	"fanke/backend/internal/netutil"
+	"fanke/backend/internal/render"
 	"fanke/backend/internal/repo"
 )
 
@@ -89,6 +90,7 @@ func New(cfg *config.Config, db *repo.DB) (*App, error) {
 		AI:     ai.NewClientWithAllowlist(db, cfg.AllowPrivateAIHosts),
 	}
 	ConfigureUpdateProxy(cfg.UpdateProxy)
+	render.SetSiteHost(cfg.SiteURL)
 	allowFake := cfg.AllowFakeIP
 	if db != nil {
 		if raw, err := db.GetSetting(context.Background(), "allow_fake_ip"); err == nil && len(raw) > 0 {

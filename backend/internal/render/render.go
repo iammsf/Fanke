@@ -1,16 +1,13 @@
-// Package render 将 Markdown 渲染为经消毒的 HTML(代码块保留 language-* class 供前端 Shiki 高亮)。
+// Package render 对文章 HTML 进行安全消毒（已永久移除 Markdown 渲染）并仅对外链施加 rel="nofollow noopener"。
 package render
 
 import (
-	"bytes"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync/atomic"
 
 	"github.com/microcosm-cc/bluemonday"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/extension"
-	goldmarkhtml "github.com/yuin/goldmark/renderer/html"
 	html "golang.org/x/net/html"
 )
 
@@ -84,9 +81,38 @@ var defaultBuiltinCustomTags = []CustomTagSpec{
 }
 
 var activePolicy atomic.Pointer[bluemonday.Policy]
+var activeSiteHost atomic.Value // string
 
 func init() {
+	activeSiteHost.Store("")
 	activePolicy.Store(buildPolicy(nil))
+}
+
+// SetSiteHost 配置当前站点主机名（接受纯域名或完整 URL），用于区分站内链接与外部链接。
+// 站内链接不会自动添加 rel="nofollow" 或强制新标签打开。
+func SetSiteHost(raw string) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		activeSiteHost.Store("")
+		return
+	}
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil && u.Host != "" {
+			s = u.Hostname()
+		}
+	} else if strings.HasPrefix(s, "//") {
+		if u, err := url.Parse("https:" + s); err == nil && u.Host != "" {
+			s = u.Hostname()
+		}
+	} else if i := strings.IndexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	activeSiteHost.Store(strings.ToLower(strings.TrimPrefix(s, "www.")))
+}
+
+func currentSiteHost() string {
+	v, _ := activeSiteHost.Load().(string)
+	return v
 }
 
 // SetCustomTags 根据插件账本声明动态重建并原子切换 bluemonday 消毒策略，无需重启后端或改代码。
@@ -107,7 +133,9 @@ func buildPolicy(extra []CustomTagSpec) *bluemonday.Policy {
 	p.AllowStyles("color", "background-color", "font-weight", "font-style", "text-decoration", "width", "height").OnElements("p", "div", "span", "img", "table", "th", "td", "figure", "figcaption")
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
 	p.AllowAttrs("start", "reversed").OnElements("ol")
-	p.AddTargetBlankToFullyQualifiedLinks(true)
+	// 禁止 bluemonday 对所有 <a>（含站内链接）无差别添加 rel="nofollow"；
+	// 改由 applyExternalLinkPolicy 仅对外链施加 rel="nofollow noopener" 与 target="_blank"。
+	p.RequireNoFollowOnLinks(false)
 
 	// 合并内置默认声明与插件账本动态声明（同名以插件账本为准）
 	merged := make(map[string]CustomTagSpec, len(defaultBuiltinCustomTags)+len(extra))
@@ -152,28 +180,115 @@ func buildPolicy(extra []CustomTagSpec) *bluemonday.Policy {
 	return p
 }
 
-var md = goldmark.New(
-	goldmark.WithExtensions(extension.GFM, extension.Table, extension.Typographer, extension.Footnote),
-	goldmark.WithRendererOptions(goldmarkhtml.WithUnsafe()),
-)
-
-// Markdown 渲染并消毒。
-func Markdown(src string) (string, error) {
-	var buf bytes.Buffer
-	if err := md.Convert([]byte(src), &buf); err != nil {
-		return "", err
-	}
-	return sanitize(buf.String()), nil
-}
-
-// HTML 仅消毒(用于导入的 Gutenberg 残留 HTML)。
+// SanitizeHTML 对正文 HTML 进行安全消毒（并仅对外链施加 rel="nofollow noopener" 与 target="_blank"）。
 func SanitizeHTML(src string) string {
 	return sanitize(src)
 }
 
 func sanitize(src string) string {
 	bridged := bridgeImages(src)
-	return restoreImages(activePolicy.Load().Sanitize(bridged))
+	clean := restoreImages(activePolicy.Load().Sanitize(bridged))
+	return applyExternalLinkPolicy(clean, currentSiteHost())
+}
+
+func isExternalHref(href, siteHost string) bool {
+	h := strings.TrimSpace(href)
+	if h == "" || strings.HasPrefix(h, "#") || strings.HasPrefix(h, "?") {
+		return false
+	}
+	if strings.HasPrefix(h, "/") && !strings.HasPrefix(h, "//") {
+		return false
+	}
+	low := strings.ToLower(h)
+	if !strings.HasPrefix(low, "http://") && !strings.HasPrefix(low, "https://") && !strings.HasPrefix(h, "//") {
+		return false
+	}
+	parseTarget := h
+	if strings.HasPrefix(h, "//") {
+		parseTarget = "https:" + h
+	}
+	u, err := url.Parse(parseTarget)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if siteHost == "" {
+		return true
+	}
+	targetHost := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
+	return targetHost != siteHost
+}
+
+func mergeRelTokens(existing string, required ...string) string {
+	var tokens []string
+	seen := map[string]bool{}
+	for _, tok := range strings.Fields(existing) {
+		low := strings.ToLower(tok)
+		if !seen[low] {
+			seen[low] = true
+			tokens = append(tokens, low)
+		}
+	}
+	for _, tok := range required {
+		low := strings.ToLower(tok)
+		if !seen[low] {
+			seen[low] = true
+			tokens = append(tokens, low)
+		}
+	}
+	return strings.Join(tokens, " ")
+}
+
+func applyExternalLinkPolicy(src, siteHost string) string {
+	if !strings.Contains(strings.ToLower(src), "<a") {
+		return src
+	}
+	t := html.NewTokenizer(strings.NewReader(src))
+	var out strings.Builder
+	for {
+		typ := t.Next()
+		if typ == html.ErrorToken {
+			out.Write(t.Raw())
+			break
+		}
+		if typ != html.StartTagToken {
+			out.Write(t.Raw())
+			continue
+		}
+		tok := t.Token()
+		if tok.Data != "a" {
+			out.Write(t.Raw())
+			continue
+		}
+		href := ""
+		relIdx := -1
+		targetIdx := -1
+		for i, a := range tok.Attr {
+			switch a.Key {
+			case "href":
+				href = a.Val
+			case "rel":
+				relIdx = i
+			case "target":
+				targetIdx = i
+			}
+		}
+		if isExternalHref(href, siteHost) {
+			if relIdx >= 0 {
+				tok.Attr[relIdx].Val = mergeRelTokens(tok.Attr[relIdx].Val, "nofollow", "noopener")
+			} else {
+				tok.Attr = append(tok.Attr, html.Attribute{Key: "rel", Val: "nofollow noopener"})
+			}
+			if targetIdx < 0 {
+				tok.Attr = append(tok.Attr, html.Attribute{Key: "target", Val: "_blank"})
+			} else if tok.Attr[targetIdx].Val == "" {
+				tok.Attr[targetIdx].Val = "_blank"
+			}
+			out.WriteString(tok.String())
+			continue
+		}
+		out.Write(t.Raw())
+	}
+	return out.String()
 }
 
 // bridgeImages 使用分词器，避免将注释和 script/style 文本误判为标记。

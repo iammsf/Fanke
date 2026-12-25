@@ -119,31 +119,21 @@ func TestPreparePostSaveNormalizeThenSanitize(t *testing.T) {
 			render.SanitizeHTML(`<img src="/safe.jpg" des="caption">说明</img>`),
 			`<img src="/safe.jpg">说明</img>`,
 		} {
-			for _, markdown := range []bool{false, true} {
-				input := source
-				if markdown {
-					var err error
-					input, err = renderPostMarkdown(source)
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-				in := repo.PostInput{ContentHTML: input}
-				d := testLifecycleDispatcher([]repo.Extension{{ID: 1, Slug: "image-viewer", Enabled: true, Initialized: true, Hooks: []string{event}}}, lifecycleRegistry.handlers)
-				if err := preparePostSave(context.Background(), event, 1, &in, nil, d.dispatch); err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(in.ContentHTML, `说明</img>`) {
-					t.Fatalf("lost plugin image: %q", in.ContentHTML)
-				}
-				// 带 des 的标签必须保留说明属性；普通闭合图片不强求补 des_pos(默认位置改由渲染时套用)
-				if strings.Contains(source, `des="caption"`) && !strings.Contains(in.ContentHTML, `des="caption"`) {
-					t.Fatalf("lost des attribute: %q", in.ContentHTML)
-				}
-				for _, bad := range []string{"onerror", "<script", "evil()"} {
-					if strings.Contains(in.ContentHTML, bad) {
-						t.Fatalf("unsafe HTML: %q", in.ContentHTML)
-					}
+			in := repo.PostInput{ContentHTML: source}
+			d := testLifecycleDispatcher([]repo.Extension{{ID: 1, Slug: "image-viewer", Enabled: true, Initialized: true, Hooks: []string{event}}}, lifecycleRegistry.handlers)
+			if err := preparePostSave(context.Background(), event, 1, &in, nil, d.dispatch); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(in.ContentHTML, `说明</img>`) {
+				t.Fatalf("lost plugin image: %q", in.ContentHTML)
+			}
+			// 带 des 的标签必须保留说明属性；普通闭合图片不强求补 des_pos(默认位置改由渲染时套用)
+			if strings.Contains(source, `des="caption"`) && !strings.Contains(in.ContentHTML, `des="caption"`) {
+				t.Fatalf("lost des attribute: %q", in.ContentHTML)
+			}
+			for _, bad := range []string{"onerror", "<script", "evil()"} {
+				if strings.Contains(in.ContentHTML, bad) {
+					t.Fatalf("unsafe HTML: %q", in.ContentHTML)
 				}
 			}
 		}

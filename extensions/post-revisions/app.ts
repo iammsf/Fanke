@@ -14,7 +14,6 @@ interface RevisionItem {
   slug: string
   title: string
   summary: string
-  content_md: string
   content_html: string
   editor_mode?: string
   saved_at: string
@@ -80,7 +79,6 @@ interface RevisionItem {
   }
 
   function getRevText(rev: RevisionItem): string {
-    if (rev.content_md && rev.content_md.trim()) return rev.content_md
     if (rev.content_html && rev.content_html.trim()) return stripHtml(rev.content_html)
     return ''
   }

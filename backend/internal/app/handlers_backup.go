@@ -53,9 +53,9 @@ func yamlQuote(s string) string {
 	return string(b)
 }
 
-func renderPostBackupMarkdown(p repo.Post) []byte {
+func renderPostBackupHTML(p repo.Post) []byte {
 	var b strings.Builder
-	b.WriteString("---\n")
+	b.WriteString("<!--\n")
 	fmt.Fprintf(&b, "id: %d\n", p.ID)
 	fmt.Fprintf(&b, "title: %s\n", yamlQuote(p.Title))
 	fmt.Fprintf(&b, "slug: %s\n", yamlQuote(p.Slug))
@@ -100,11 +100,8 @@ func renderPostBackupMarkdown(p repo.Post) []byte {
 			fmt.Fprintf(&b, "  - %s\n", yamlQuote(tg))
 		}
 	}
-	b.WriteString("---\n\n")
-	body := p.ContentMD
-	if strings.TrimSpace(body) == "" {
-		body = p.ContentHTML
-	}
+	b.WriteString("-->\n\n")
+	body := p.ContentHTML
 	b.WriteString(body)
 	if !strings.HasSuffix(body, "\n") {
 		b.WriteByte('\n')
@@ -112,7 +109,7 @@ func renderPostBackupMarkdown(p repo.Post) []byte {
 	return []byte(b.String())
 }
 
-// ExportBackup 导出全站内容备份（articles/pages Markdown + 非敏感站点配置 + 媒体索引）。
+// ExportBackup 导出全站内容备份（articles/pages HTML + 可视化积木 JSON + 非敏感站点配置 + 媒体索引）。
 func (a *App) ExportBackup(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	posts, err := a.DB.ExportAllPosts(ctx)
@@ -167,7 +164,7 @@ func (a *App) ExportBackup(w http.ResponseWriter, r *http.Request) {
 		if usedNames[base] > 1 {
 			base = fmt.Sprintf("%s-%d", base, p.ID)
 		}
-		if err := writeEntry("posts/"+base+".md", renderPostBackupMarkdown(p)); err != nil {
+		if err := writeEntry("posts/"+base+".html", renderPostBackupHTML(p)); err != nil {
 			_ = zw.Close()
 			a.failInternal(w, r, "zip post", err)
 			return

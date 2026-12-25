@@ -6,17 +6,17 @@ import (
 )
 
 func TestExtractSearchSnippet(t *testing.T) {
-	body := `## 前言
-这是一段用来测试搜索命中的较长引言内容，里面包含各种无关描述，确保前面的文字足够长。
-### 实测
-在 Debian 服务器上部署了自建 **VPS** 线路监测脚本，延迟稳定在 35ms 左右，体验非常好。`
+	body := `<h2>前言</h2>
+<p>这是一段用来测试搜索命中的较长引言内容，里面包含各种无关描述，确保前面的文字足够长。</p>
+<h3>实测</h3>
+<p>在 Debian 服务器上部署了自建 <strong>VPS</strong> 线路监测脚本，延迟稳定在 35ms 左右，体验非常好。</p>`
 
 	got := extractSearchSnippet("这是不包含目标词的摘要", body, splitSearchTerms("vps"), false, false)
 	if !strings.Contains(strings.ToLower(got), "vps") {
 		t.Fatalf("expected snippet to contain matched body term, got %q", got)
 	}
-	if strings.Contains(got, "**") || strings.Contains(got, "###") {
-		t.Fatalf("expected markdown syntax stripped, got %q", got)
+	if strings.Contains(got, "<strong>") || strings.Contains(got, "<h3>") {
+		t.Fatalf("expected html tags stripped, got %q", got)
 	}
 
 	// 受限访客：不得从 <icp-overseas> 块提取片段

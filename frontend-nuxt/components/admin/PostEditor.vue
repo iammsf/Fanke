@@ -520,7 +520,7 @@ const loadPost = async () => {
     form.slug = p.slug || ''
     slugTouched.value = true
     form.summary = p.summary || ''
-    // 历史文章优先直接载入已保存 HTML，避免 Markdown 往返吞掉图片说明属性。
+    // 博客已永久移除 Markdown，统一直接载入已保存 HTML 正文。
     form.content_html = p.content_html || ''
     form.editor_mode = p.editor_mode === 'builder' ? 'builder' : 'richtext'
     form.page_blocks = normalizeLayoutDoc(p.page_blocks)

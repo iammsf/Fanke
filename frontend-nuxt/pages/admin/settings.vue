@@ -928,7 +928,7 @@ useHead({ title: '设置 · fanke 后台' })
           <div class="card-head">
             <div>
               <h2>站点备份与导出</h2>
-              <p class="card-sub">一键导出全站文章与独立页面（含 YAML Frontmatter 的 Markdown、可视化积木 JSON）、分类标签、媒体索引及非敏感站点设置，打包为 <code>.zip</code> 下载；不包含对象存储密钥、AI 凭据与管理员口令哈希。</p>
+              <p class="card-sub">一键导出全站文章与独立页面（原生 HTML 与元数据头、可视化积木 JSON）、分类标签、媒体索引及非敏感站点设置，打包为 <code>.zip</code> 下载；不包含对象存储密钥、AI 凭据与管理员口令哈希。</p>
             </div>
             <code class="key-badge">backup</code>
           </div>

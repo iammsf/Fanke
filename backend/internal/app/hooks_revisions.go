@@ -30,7 +30,6 @@ type postRevisionRecord struct {
 	Slug        string          `json:"slug"`
 	Title       string          `json:"title"`
 	Summary     string          `json:"summary"`
-	ContentMD   string          `json:"content_md"`
 	ContentHTML string          `json:"content_html"`
 	EditorMode  string          `json:"editor_mode"`
 	PageBlocks  json.RawMessage `json:"page_blocks,omitempty"`
@@ -95,7 +94,6 @@ func handlePostRevisionCapture(ctx context.Context, _ repo.Extension, data *Life
 	cur := data.Post
 	if old.Title == cur.Title &&
 		old.Summary == cur.Summary &&
-		old.ContentMD == cur.ContentMD &&
 		old.ContentHTML == data.ContentHTML &&
 		old.EditorMode == cur.EditorMode &&
 		bytes.Equal(bytes.TrimSpace(old.PageBlocks), bytes.TrimSpace(cur.PageBlocks)) {
@@ -124,7 +122,6 @@ func savePostRevisionSnapshot(ctx context.Context, a *App, p *repo.Post, note st
 		Slug:        p.Slug,
 		Title:       p.Title,
 		Summary:     p.Summary,
-		ContentMD:   p.ContentMD,
 		ContentHTML: p.ContentHTML,
 		EditorMode:  p.EditorMode,
 		PageBlocks:  p.PageBlocks,
@@ -251,7 +248,6 @@ func hookRevisionsManage(ctx context.Context, a *App, _ *repo.Extension, payload
 			Slug:               curFull.Slug,
 			Title:              rec.Title,
 			Summary:            rec.Summary,
-			ContentMD:          rec.ContentMD,
 			ContentHTML:        rec.ContentHTML,
 			Status:             curFull.Status,
 			Type:               curFull.Type,

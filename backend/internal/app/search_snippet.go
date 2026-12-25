@@ -102,7 +102,7 @@ func truncateSnippetRunes(s string, maxRunes int) string {
 // 1) 密码保护文章绝不从正文提取片段；
 // 2) 境内受限访客先剥离 <icp-overseas> 再匹配与截取；
 // 3) 优先返回命中关键词的摘要或正文段落窗口。
-func extractSearchSnippet(summary, contentMD string, terms []string, stripOverseas, locked bool) string {
+func extractSearchSnippet(summary, contentHTML string, terms []string, stripOverseas, locked bool) string {
 	if locked || len(terms) == 0 {
 		return ""
 	}
@@ -115,7 +115,7 @@ func extractSearchSnippet(summary, contentMD string, terms []string, stripOverse
 			return sliceRuneWindow(cleanSummary, idx, 42, 72)
 		}
 	}
-	cleanBody := cleanTextForSnippet(contentMD, stripOverseas)
+	cleanBody := cleanTextForSnippet(contentHTML, stripOverseas)
 	if cleanBody != "" {
 		if idx := firstMatchByteIndex(strings.ToLower(cleanBody), terms); idx >= 0 {
 			return sliceRuneWindow(cleanBody, idx, 42, 72)

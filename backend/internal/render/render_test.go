@@ -35,8 +35,63 @@ func TestSanitizePairedImagePlugin(t *testing.T) {
 			}
 		})
 	}
-	if got, err := Markdown(`<img src="/md.jpg">Markdown说明</img>`); err != nil || !strings.Contains(got, `<img src="/md.jpg">Markdown说明</img>`) {
-		t.Fatalf("Markdown() did not preserve paired image plugin: %q, %v", got, err)
+}
+
+func TestLinkNoFollowPolicy(t *testing.T) {
+	SetSiteHost("https://boke.masi.fan")
+	t.Cleanup(func() { SetSiteHost("") })
+
+	cases := []struct {
+		name      string
+		in        string
+		wantRel   string
+		forbidRel string
+		wantBlank bool
+	}{
+		{
+			name:      "relative path link",
+			in:        `<a href="/posts/hello">站内相对</a>`,
+			forbidRel: "nofollow",
+		},
+		{
+			name:      "anchor link",
+			in:        `<a href="#section-1">页内锚点</a>`,
+			forbidRel: "nofollow",
+		},
+		{
+			name:      "same-site absolute link",
+			in:        `<a href="https://boke.masi.fan/archives">同站绝对</a>`,
+			forbidRel: "nofollow",
+		},
+		{
+			name:      "external link gets nofollow noopener and blank",
+			in:        `<a href="https://example.com/page">外链</a>`,
+			wantRel:   `rel="nofollow noopener"`,
+			wantBlank: true,
+		},
+		{
+			name:      "protocol-relative external link",
+			in:        `<a href="//other.example.org/x">协议相对外链</a>`,
+			wantRel:   `rel="nofollow noopener"`,
+			wantBlank: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SanitizeHTML(tc.in)
+			if tc.wantRel != "" && !strings.Contains(got, tc.wantRel) {
+				t.Fatalf("expected %q in %q", tc.wantRel, got)
+			}
+			if tc.forbidRel != "" && strings.Contains(strings.ToLower(got), tc.forbidRel) {
+				t.Fatalf("must not contain %q in %q", tc.forbidRel, got)
+			}
+			if tc.wantBlank && !strings.Contains(got, `target="_blank"`) {
+				t.Fatalf("expected target=_blank in %q", got)
+			}
+			if !tc.wantBlank && strings.Contains(got, `target="_blank"`) {
+				t.Fatalf("internal link must not force target=_blank in %q", got)
+			}
+		})
 	}
 }
 

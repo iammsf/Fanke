@@ -5,7 +5,7 @@
 ## 1. 已确认的架构决策（禁止擅自推翻）
 
 - **编辑器引擎**：**保留并升级 TinyMCE 8**（`@tinymce/tinymce-vue` + `tinymce` 8.x）。**禁止迁移至 Tiptap v3**。
-- **彻底告别 Markdown**：博客已决定永久放弃 Markdown。P2 将移除**全部** Markdown 痕迹（包括 **`.md` 导出与 `.md` 导入**），正文以 HTML 为唯一真实来源（`editor_mode: 'richtext' | 'builder'`）。
+- **彻底告别 Markdown**：博客已决定永久放弃 Markdown。P2 已完成移除**全部** Markdown 痕迹（包括 `content_md`、`goldmark`、`html2md`、`.md` 导出与 `.md` 导入），并启用 CI 回归守卫 `scripts/check-no-markdown.sh`，正文以 HTML 为唯一真实来源（`editor_mode: 'richtext' | 'builder'`）。
 - **Plugin Contract v2**：
   - 插件通过 `window.FankeEditor.defineNode(def)` 注册编辑器节点（兼容垫片 `registerNode` 仅保留至 P4）。
   - **核心零硬编码规则**：`RichTextEditor.vue`、`PostEditor.vue`、`useFankeEditorCore.ts`、`useEditorRegistry.ts` 禁止写死任何具体插件标签或弹窗判断（如 `fanke-code`、`fanke-img`、`icp-overseas`）。
@@ -30,7 +30,7 @@
 ## 3. P0–P4 路线图
 
 - **P0（已完成 2026-12-24）**：生产 `fanke` 只读 `pg_dump` + 27 篇文章 JSON/HTML 快照基线备份（`27` 篇 / `23` 公开）。
-- **P1（已完成 2026-12-24）**：抽取 `useFankeEditorCore` 与 `CodeBlockDialog.vue`，落地 Plugin Contract v2（`defineNode` + v1 `registerNode` 兼容垫片），彻底移除核心中 `fanke-code` / `fanke-img` / `icp-overseas` 3 处硬编码泄漏。
-- **P2（待执行）**：彻底清除所有 Markdown 痕迹（包含 `.md` 导出、`.md` 导入、编辑器/后端/DB 中 `content_md` 遗留逻辑）并修复站内链接误加 `rel="nofollow"`。
-- **P3（待执行）**：TinyMCE 8 体验与排版打磨、拖拽图片上传优化。
+- **P1（已提交 `006ef94`，2026-12-24）**：抽取 `useFankeEditorCore` 与 `CodeBlockDialog.vue`，落地 Plugin Contract v2（`defineNode` + v1 `registerNode` 兼容垫片），彻底移除核心中 `fanke-code` / `fanke-img` / `icp-overseas` 3 处硬编码泄漏。
+- **P2（已完成 2026-12-24）**：彻底清除所有 Markdown 痕迹（移除 `goldmark`、`html2md.go`、`content_md` 及 `.md` 导出；确认无 `.md` 导入端点），新增迁移 `0018_drop_content_md.sql`（已在隔离库 `fanke_staging_p2` 验证零丢失并清理），修复站内链接误加 `rel="nofollow"`（`bluemonday.UGCPolicy().RequireNoFollowOnLinks(false)` + 仅外链附加 `rel="nofollow noopener"` 与 `target="_blank"`），新增 `scripts/check-no-markdown.sh` 并接入 `.github/workflows/release.yml`。
+- **P3（待执行）**：TinyMCE 8 悬浮选区气泡工具栏（Floating Selection Bubble Toolbar）、排版与拖拽图片上传优化。
 - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与历史 `wrapOverseas` 转发入口，完成插件协议 v2 收口。
