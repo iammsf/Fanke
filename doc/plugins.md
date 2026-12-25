@@ -723,9 +723,9 @@ document.getElementById('scanBtn').addEventListener('click', function () {
 
 插件包可选提供 editor.ts，声明"这个插件要接管哪种标签、在编辑器里怎么显示、属性面板有哪些字段"：
 
-**Plugin Contract v2（推荐，`window.FankeEditor.defineNode`）**：
+**Plugin Contract v2（唯一注册接口，`window.FankeEditor.defineNode`）**：
 
-- `version`：协议版本（`defineNode` 默认为 `2`；旧的 `registerNode` 兼容垫片默认为 `1`，计划在 P4 移除）。
+- `version`：协议版本（固定为 `2`；旧的 `registerNode` 兼容垫片已在 P4 移除）。
 - `kind`：`'inline' | 'block' | 'container' | 'media'`。`container` 在 TinyMCE `custom_elements` 中不加 `~`，允许包裹块级子元素（如 `<icp-overseas>`）。
 - `preserveWhitespace`：`true` 时 `toEditor` 保留原始空白与换行（用于代码块）。
 - `openEditor`：`'media' | 'panel' | 'custom'`，显式声明插入/双击时打开媒体库、通用属性面板还是自定义弹窗。
@@ -734,13 +734,14 @@ document.getElementById('scanBtn').addEventListener('click', function () {
 - `editorStyles`：插件声明的编辑器画布 CSS（动态注入 TinyMCE iframe）。
 - `toolbarButton`：声明式工具栏按钮（`id` / `text` / `icon` / `tooltip` / `action: 'insert' | 'wrap' | 'custom'` / `showInCodeMode`）。
 - `wrapAction`：容器标签包裹动作，供工具栏按钮与插件侧边栏面板通用调用。
+- `contextActions`（可选）：选中 `[data-fanke-node]` 时浮动上下文工具栏的扩展操作列表（`{ id, label, icon?, tooltip?, onAction(el, ctx) }`），核心通用提供「编辑」与「删除」；`.fanke-fallback-box` 使用只读提示 + 删除上下文栏以保护 `data-fanke-orig`。
 
 > **安全边界**：`sanitize_tags` 仍以 Go 后端（`info.json` → `settings.tag_sanitize_rules` + `bluemonday` 热切换）为唯一权威来源；`fallback` 回落账本（`settings.tag_fallbacks`）保持不变。
 
-> 现役 `code-highlighter`（`fanke-code`）、`image-viewer`（`fanke-img`）与 `icp-compliance`（`icp-overseas`）均已迁移至 `defineNode`；核心编辑器（`RichTextEditor.vue` / `PostEditor.vue`）不再包含任何具体插件硬编码。
+> 现役 `code-highlighter`（`fanke-code`）、`image-viewer`（`fanke-img`）、`icp-compliance`（`icp-overseas`）、`friend-links`（`fanke-friend-links`）与 `social-card`（`social-card`）均已迁移至纯 `defineNode`；核心编辑器（`RichTextEditor.vue` / `PostEditor.vue`）不再包含任何具体插件硬编码。
 
 ```js
-window.FankeEditor.registerNode({
+window.FankeEditor.defineNode({
   tag: 'fanke-img',            // 落库标签名
   label: '图片',
   insertLabel: '插件图片（图注 / 位置 / 样式）',

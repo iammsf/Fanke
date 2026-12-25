@@ -866,9 +866,6 @@ const locateTerm = (term: string): boolean => {
   return true
 }
 
-/** 兼容入口：委托给已声明 wrapAction 的插件执行（无硬编码 <icp-overseas>） */
-const wrapOverseas = (term?: string): boolean => runWrapAction(term)
-
 defineExpose({
   insertNode,
   insertNodeDirect,
@@ -885,7 +882,6 @@ defineExpose({
   locateTerm,
   clearHighlights,
   runWrapAction,
-  wrapOverseas,
 })
 
 watch(

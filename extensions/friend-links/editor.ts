@@ -22,12 +22,12 @@ interface FankeEditorNodeConfig {
 
 interface Window {
   FankeEditor?: {
-    registerNode: (cfg: FankeEditorNodeConfig) => void
+    defineNode: (cfg: FankeEditorNodeConfig) => void
   }
 }
 
 (function () {
-  if (typeof window === 'undefined' || !window.FankeEditor || typeof window.FankeEditor.registerNode !== 'function') {
+  if (typeof window === 'undefined' || !window.FankeEditor || typeof window.FankeEditor.defineNode !== 'function') {
     return
   }
 
@@ -92,7 +92,7 @@ interface Window {
     }
   }
 
-  window.FankeEditor.registerNode({
+  window.FankeEditor.defineNode({
     tag: 'fanke-friend-links',
     label: '友情链接墙',
     toEditor(attrs) {

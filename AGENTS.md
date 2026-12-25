@@ -7,7 +7,7 @@
 - **编辑器引擎**：**保留并升级 TinyMCE 8**（`@tinymce/tinymce-vue` + `tinymce` 8.x）。**禁止迁移至 Tiptap v3**。
 - **彻底告别 Markdown**：博客已决定永久放弃 Markdown。P2 已完成移除**全部** Markdown 痕迹（包括 `content_md`、`goldmark`、`html2md`、`.md` 导出与 `.md` 导入），并启用 CI 回归守卫 `scripts/check-no-markdown.sh`，正文以 HTML 为唯一真实来源（`editor_mode: 'richtext' | 'builder'`）。
 - **Plugin Contract v2**：
-  - 插件通过 `window.FankeEditor.defineNode(def)` 注册编辑器节点（兼容垫片 `registerNode` 仅保留至 P4）。
+  - 插件统一通过 `window.FankeEditor.defineNode(def)` 注册编辑器节点（v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口已在 P4 移除）。
   - **核心零硬编码规则**：`RichTextEditor.vue`、`PostEditor.vue`、`useFankeEditorCore.ts`、`useEditorRegistry.ts` 禁止写死任何具体插件标签或弹窗判断（如 `fanke-code`、`fanke-img`、`icp-overseas`）。
     - 容器标签（如 `<icp-overseas>`）通过 `kind: 'container'`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction` 在插件自己的 `editor.ts` 声明。
     - 媒体类节点（如 `<fanke-img>`）通过 `openEditor: 'media'` 或 `attrsFromMedia` 声明。
@@ -32,5 +32,12 @@
 - **P0（已完成 2026-12-24）**：生产 `fanke` 只读 `pg_dump` + 27 篇文章 JSON/HTML 快照基线备份（`27` 篇 / `23` 公开）。
 - **P1（已提交 `006ef94`，2026-12-24）**：抽取 `useFankeEditorCore` 与 `CodeBlockDialog.vue`，落地 Plugin Contract v2（`defineNode` + v1 `registerNode` 兼容垫片），彻底移除核心中 `fanke-code` / `fanke-img` / `icp-overseas` 3 处硬编码泄漏。
 - **P2（已提交 `f24ee16`，2026-12-24）**：彻底清除所有 Markdown 痕迹（移除 `goldmark`、`html2md.go`、`content_md` 及 `.md` 导出；确认无 `.md` 导入端点），新增迁移 `0018_drop_content_md.sql`（已在隔离库 `fanke_staging_p2` 验证零丢失并清理），修复站内链接误加 `rel="nofollow"`（`bluemonday.UGCPolicy().RequireNoFollowOnLinks(false)` + 仅外链附加 `rel="nofollow noopener"` 与 `target="_blank"`），新增 `scripts/check-no-markdown.sh` 并接入 `.github/workflows/release.yml`。
-- **P3（已完成 2026-12-24）**：新增 `useEditorFloatingToolbar.ts`，自托管打包并启用 TinyMCE 8 `quickbars` 桌面选区浮动气泡工具栏（禁用 `quickbars_insert_toolbar` 与 `quickbars_image_toolbar`），注册动态插件节点与回落信封 `addContextToolbar`（Plugin Contract v2 新增可选 `contextActions`），并实现基于 `visualViewport` + `pointerdown.prevent` + selection bookmark 的移动端快捷格式栏。
-- **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与历史 `wrapOverseas` 转发入口，完成插件协议 v2 收口。
+- **P3（已提交 `420c836`，2026-12-24）**：新增 `useEditorFloatingToolbar.ts`，自托管打包并启用 TinyMCE 8 `quickbars` 桌面选区浮动气泡工具栏（禁用 `quickbars_insert_toolbar` 与 `quickbars_image_toolbar`），注册动态插件节点与回落信封 `addContextToolbar`（Plugin Contract v2 新增可选 `contextActions`），并实现基于 `visualViewport` + `pointerdown.prevent` + selection bookmark 的移动端快捷格式栏。
+- **P4（已完成 2026-12-24）**：全面迁移剩余插件（`friend-links` / `social-card` / `code-highlighter` / `image-viewer` / `icp-compliance`）至纯 `defineNode`，移除 `useEditorRegistry.ts` 中 v1 `registerNode` 垫片及 `RichTextEditor.vue` / `PostEditor.vue` 中旧 `wrapOverseas` 转发入口，补齐 `doc/plugins.md` `contextActions` 文档与上线前检查清单。
+
+## 4. 生产部署前检查清单（Pre-Deploy Checklist）
+
+1. 在部署窗口重新对生产 `FankePG` 执行只读 `pg_dump` 备份并校验 `pg_restore --list`。
+2. 重新打包并更新现网 5 个涉及 `editor.ts` 的插件 zip：`code-highlighter`、`image-viewer`、`icp-compliance`、`friend-links`、`social-card`（`post-revisions` 同步更新 `app.ts` 去除 `content_md`）。
+3. 确认前端静态产物 `.output/public/tinymce/plugins/quickbars/` 随镜像/静态目录一同发布。
+4. 按顺序发布新后端与新前端后，再对生产 `fanke` 执行迁移 `0018_drop_content_md.sql` 并验证 `posts` 行数与搜索正常。

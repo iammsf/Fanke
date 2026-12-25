@@ -1,7 +1,6 @@
 // 宿主注入的编辑器注册 API（仅类型声明，编译后不产生运行时代码）
 interface FankeEditorApi {
-  defineNode?: (reg: any) => void
-  registerNode: (reg: any) => void
+  defineNode: (reg: any) => void
 }
 interface Window {
   FankeEditor?: FankeEditorApi
@@ -174,8 +173,7 @@ interface Window {
     return (el.getAttribute('des') || '').trim()
   }
 
-  const define = typeof host.defineNode === 'function' ? host.defineNode : host.registerNode
-  define({
+  host.defineNode({
     tag: 'fanke-img',
     label: '图片',
     insertLabel: '插件图片（图注 / 位置 / 样式）',

@@ -276,7 +276,7 @@ const onPluginClearHighlight = () => {
 const onPluginWrapOverseas = (payload: { term?: string }) => {
   if (form.editor_mode !== 'richtext') return
   lastFullHtmlSnapshot = richEditor.value?.getContent?.() ?? form.content_html
-  const ok = richEditor.value?.wrapOverseas?.(payload?.term)
+  const ok = richEditor.value?.runWrapAction?.(payload?.term)
   if (ok) push('已包裹为「仅境外可见」区块，境内 IP 将自动隐藏', true)
   else push('请先在编辑器中选中需要隐藏的文本，或点击条目定位后再包裹', false)
 }

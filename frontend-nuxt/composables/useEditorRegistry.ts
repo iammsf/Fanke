@@ -1,9 +1,8 @@
-// 编辑器插件注册表（Plugin Contract v2 + 兼容 v1 shim）。
+// 编辑器插件注册表（Plugin Contract v2）。
 //
 // 核心编辑器（RichTextEditor / PostEditor）不认识任何具体插件：插件包可选提供 editor.ts，
 // 安装后编译为 editor.js，由这里按启用列表注入并执行。
-// - v2 推荐 API：window.FankeEditor.defineNode(...)
-// - v1 兼容垫片：window.FankeEditor.registerNode(...)（保留至 P4 移除）
+// - 唯一注册 API：window.FankeEditor.defineNode(...)
 //
 // 没装插件 → 注册表为空 → 编辑器只有「普通图片」。装了多个 → 各注册各的 tag。
 
@@ -67,8 +66,8 @@ export interface EditorContextAction {
 }
 
 export interface NodeRegistration {
-  /** 协议版本：defineNode 默认 2，registerNode v1 垫片默认 1 */
-  version?: 1 | 2
+  /** 协议版本：defineNode 默认 2 */
+  version?: 2
   /** 落库的标签名，如 fanke-img */
   tag: string
   /** 面板/菜单显示名 */
@@ -135,19 +134,12 @@ export function defineNode(def: NodeRegistration) {
   registry.set(normalized.tag, normalized)
 }
 
-/** @deprecated Plugin Contract v1 兼容垫片（保留至 P4），内部转发至 defineNode */
-export function registerNode(reg: NodeRegistration) {
-  if (!reg?.tag || !reg.toEditor || !reg.fromEditor) return
-  defineNode({ ...reg, version: 1 })
-}
-
 /** 宿主 API，注入到 window 供插件脚本使用 */
 export function installEditorHost() {
   if (!import.meta.client) return
   ;(window as any).FankeEditor = {
     contractVersion: 2,
     defineNode,
-    registerNode, // v1 shim (deprecated until P4)
     registerBlockConverter,
     codeHelper: {
       detectCodeLanguage,

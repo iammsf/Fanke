@@ -31,8 +31,11 @@
     - 动态插件节点上下文栏（`addContextToolbar`）：选中任意 `[data-fanke-node]` 弹出「编辑 / 删除」及插件通过 Plugin Contract v2 `contextActions` 声明的自定义按钮（零硬编码标签名）；选中 `.fanke-fallback-box` / `[data-fanke-fallback]` 弹出「插件停用(已保留原标签) / 删除」，保护 `data-fanke-orig`。
     - 移动端 / 窄屏 `visualViewport` 快捷栏：监听 `window.visualViewport`（`resize`/`scroll`）动态避让软键盘，提供 `B / I / U / S / 引用 / 无序列表 / 有序列表 / 链接 / 清除格式`；全部按钮绑定 `@pointerdown.prevent` + `@mousedown.prevent`，并通过 TinyMCE `selection.getBookmark(2, true)` / `moveToBookmark` 保持焦点与选区不丢失。
   - **验证**：`scripts/check-no-markdown.sh` 通过，核心编辑器 5 文件零插件硬编码分支，`npm run build`（`nuxt generate`）通过且 `.output/public/tinymce/plugins/quickbars/` 完整就位。
-- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`）。
-  - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口，完成 Plugin Contract v2 收口。
+- **P4 收口清理与文档定稿（P0–P4 全部完成）**：
+  - 全面迁移 `friend-links`、`social-card`、`code-highlighter`、`image-viewer`、`icp-compliance` 至纯 `window.FankeEditor.defineNode()`。
+  - 移除 `useEditorRegistry.ts` 中 v1 `registerNode` 兼容垫片，以及 `RichTextEditor.vue` / `PostEditor.vue` 中旧 `wrapOverseas` 转发入口（统一走 `runWrapAction`）。
+  - 补齐 `doc/plugins.md` 的 `contextActions` 文档与 `AGENTS.md` 上线前检查清单（含重打包插件 zip、静态发布 `quickbars`、新前后端上线后再跑 `0018_drop_content_md.sql`）。
+- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`、P3 `420c836`）。
 
 ---
 

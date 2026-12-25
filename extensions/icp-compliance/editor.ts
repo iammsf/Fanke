@@ -13,8 +13,7 @@ interface FankeEditorWrapCtx {
 }
 
 interface FankeEditorApi {
-  defineNode?: (reg: any) => void
-  registerNode?: (reg: any) => void
+  defineNode: (reg: any) => void
 }
 interface Window {
   FankeEditor?: FankeEditorApi

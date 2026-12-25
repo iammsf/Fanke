@@ -1,5 +1,5 @@
 interface FankeEditorApi {
-  registerNode: (reg: any) => void
+  defineNode: (reg: any) => void
 }
 interface Window {
   FankeEditor?: FankeEditorApi
@@ -7,7 +7,7 @@ interface Window {
 
 ;(function () {
   const host = window.FankeEditor
-  if (!host || typeof host.registerNode !== 'function') return
+  if (!host || typeof host.defineNode !== 'function') return
 
   const PLATFORMS = [
     { value: 'github', label: 'GitHub', badge: 'GitHub' },
@@ -154,7 +154,7 @@ interface Window {
     return out
   }
 
-  host.registerNode({
+  host.defineNode({
     tag: 'social-card',
     label: '社交信息卡',
     insertLabel: '社交信息卡',
