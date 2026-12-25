@@ -151,7 +151,6 @@ export interface AdminPost {
   slug: string
   title: string
   summary: string
-  content_md?: string
   content_html?: string
   status: 'draft' | 'published' | string
   type: 'standard' | 'moment' | 'page' | string

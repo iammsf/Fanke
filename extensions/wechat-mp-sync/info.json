@@ -2,9 +2,9 @@
   "name": "多平台图文推送",
   "slug": "wechat-mp-sync",
   "author": "電腦玩家Stan",
-  "version": "2.0",
-  "date": "2026.12.19",
-  "description": "一键排版并同步博客文章到微信公众号与 B站图文草稿箱，支持 B站扫码登录、分平台路由与批量推送。",
+  "version": "2.1",
+  "date": "2026.12.24",
+  "description": "一键排版并同步博客文章到微信公众号与 B站图文草稿箱，支持 B站扫码登录、分平台路由、批量推送及导出标准 .docx 文章。",
   "url": "https://boke.masi.fan",
   "update_url": "https://raw.githubusercontent.com/iammsf/fanke/main/updates.json",
   "favico": "favico.svg",
@@ -17,6 +17,7 @@
     "wechat_mp.sync",
     "bili_article.manage",
     "bili_article.sync",
+    "docx_export.generate",
     "afterPostCreated",
     "afterPostUpdated"
   ]

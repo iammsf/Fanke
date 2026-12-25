@@ -25,7 +25,6 @@ type Post struct {
 	Slug         string     `json:"slug"`
 	Title        string     `json:"title"`
 	Summary      string     `json:"summary"`
-	ContentMD    string     `json:"content_md,omitempty"`
 	ContentHTML  string     `json:"content_html,omitempty"`
 	Status       string     `json:"status"`
 	AuthorID     int64      `json:"author_id"`

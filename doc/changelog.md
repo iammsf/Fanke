@@ -4,6 +4,60 @@
 
 ---
 
+## 2026.12.24（分支 `feat/editor-plugin-contract-v2`）
+
+### P0 + P1：生产基线备份、TinyMCE 8 编辑器解耦与 Plugin Contract v2
+
+- **已确认架构决策**：**保留并升级 TinyMCE 8**（不迁移 Tiptap v3）；博客永久告别 Markdown，**P2 将彻底移除全部 Markdown 痕迹（包含 `.md` 导出与 `.md` 导入）**。
+- **P0 只读基线备份**：对生产 `FankePG` 执行只读 `pg_dump -Fc` 并导出 27 篇文章 JSON/HTML 快照至仓库外备份目录 `Fanke-backups/`，校验 `pg_restore --list` 与行数（`27` 篇 / `23` 公开）零修改。
+- **P1 核心解耦**：
+  - 新增 `frontend-nuxt/composables/useFankeEditorCore.ts`，抽离 HTML ⇄ 画布转换、`custom_elements` / `valid_children` / `extended_valid_elements` / 工具栏按钮 / 画布样式动态构建、节点打开类型分发、词边界高亮正则等共享逻辑。
+  - 新增 `frontend-nuxt/components/admin/CodeBlockDialog.vue`，从 `PostEditor.vue` 剥离代码块弹窗 UI 与逻辑。
+- **P1 Plugin Contract v2 与移除 3 处核心硬编码泄漏**：
+  - `useEditorRegistry.ts` 新增 `window.FankeEditor.defineNode()`（支持 `kind`、`preserveWhitespace`、`openEditor`、`customEditorId`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction`），保留 `registerNode()` 作为 v1 兼容垫片（至 P4）。
+  - **泄漏 1（`fanke-code` → `codeDlgOpen`）**：`extensions/code-highlighter/editor.ts` 声明 `openEditor: 'custom'` + `customEditorId: 'code-block'` + `preserveWhitespace: true` + `toolbarButton`，`PostEditor.vue` 改为按协议通用分发。
+  - **泄漏 2（`fanke-img` → 媒体库）**：`extensions/image-viewer/editor.ts` 声明 `kind: 'media'` + `openEditor: 'media'` + `attrsFromMedia`，`PostEditor.vue` 移除 `tag === 'fanke-img'` 判断。
+  - **泄漏 3（`icp-overseas`）**：新增 `extensions/icp-compliance/editor.ts` 并在 `info.json` 添加 `editor.register`（`sanitize_tags` 保持 Go 单一事实源），将 `valid_children`、`editorStyles`、`fankeOverseas` 工具栏按钮与 `wrapOverseas` 包裹逻辑全部迁出 `RichTextEditor.vue`。
+- **P2 永久移除 Markdown + 修复站内链接 `rel="nofollow"`**：
+  - **数据库迁移**：新增 `backend/internal/repo/migrations/0018_drop_content_md.sql`（删除 `posts.content_md` 与旧 `posts_content_trgm_idx`，重建 `posts_content_html_trgm_idx` GIN trigram 索引于 `content_html`）。已在隔离库 `fanke_staging_p2` 完整验证零丢失（`27` 篇 / `23` 公开，`ILIKE` 搜索与字数统计正常），随后删除临时库；生产 `fanke` 未作任何改动。
+  - **后端彻底清理**：移除 `go.mod` / `go.sum` 中 `github.com/yuin/goldmark`（`go mod tidy`），删除 `backend/internal/migrate/html2md.go`，清理 `render.Markdown()` 与全部 `content_md` 引用（`models.go`、`posts.go`、`media.go`、`lifecycle.go`、`handlers_posts.go`、`hooks_icp.go`、`hooks_revisions.go`、`search_snippet.go`、`migrate.go` 及对应测试）。
+  - **备份导出改为原生 HTML**：`handlers_backup.go` 将 `renderPostBackupMarkdown`（`.md`）替换为 `renderPostBackupHTML`（`.html`，HTML 注释头保存元数据 + 正文 HTML），确认仓库无 `.md` 导入端点；同步更新 `pages/admin/settings.vue` 文案、`extensions/post-revisions/app.ts`、`frontend-nuxt/types/index.ts` 与 `PostEditor.vue` 注释。
+  - **修复站内链接误加 `rel="nofollow"`**：`internal/render/render.go` 中 `bluemonday.UGCPolicy()` 改为 `RequireNoFollowOnLinks(false)`，新增 `SetSiteHost(cfg.SiteURL)`（在 `app.New` 初始化）与 `applyExternalLinkPolicy`，仅对外部及协议相对外链附加 `rel="nofollow noopener"` 与 `target="_blank"`，相对路径/锚点/同站链接不再被误标 `nofollow`。补充 `TestLinkNoFollowPolicy` 5 组单测全绿。
+  - **CI 回归守卫**：新增 `scripts/check-no-markdown.sh` 禁止 `content_md|goldmark|html2md` 回归（排除历史迁移与文档），并接入 `.github/workflows/release.yml` 的 `test` job。
+- **P3 浮动选区气泡工具栏与移动端 `visualViewport` 适配**：
+  - **TinyMCE 8 `quickbars` 自托管打包**：同步 `node_modules/tinymce/plugins/quickbars/`（v8.10.0）至 `frontend-nuxt/public/tinymce/plugins/quickbars/` 并在 `RichTextEditor.vue` 动态 `import('tinymce/plugins/quickbars')`，消除缺失插件与外链风险。
+  - **核心模块化（`frontend-nuxt/composables/useEditorFloatingToolbar.ts`）**：
+    - 桌面选区气泡（`quickbars_selection_toolbar`）：`blocks bold italic underline strikethrough | forecolor backcolor | quicklink | alignleft aligncenter alignright | removeformat`；禁用 `quickbars_insert_toolbar` 与 `quickbars_image_toolbar`。
+    - 动态插件节点上下文栏（`addContextToolbar`）：选中任意 `[data-fanke-node]` 弹出「编辑 / 删除」及插件通过 Plugin Contract v2 `contextActions` 声明的自定义按钮（零硬编码标签名）；选中 `.fanke-fallback-box` / `[data-fanke-fallback]` 弹出「插件停用(已保留原标签) / 删除」，保护 `data-fanke-orig`。
+    - 移动端 / 窄屏 `visualViewport` 快捷栏：监听 `window.visualViewport`（`resize`/`scroll`）动态避让软键盘，提供 `B / I / U / S / 引用 / 无序列表 / 有序列表 / 链接 / 清除格式`；全部按钮绑定 `@pointerdown.prevent` + `@mousedown.prevent`，并通过 TinyMCE `selection.getBookmark(2, true)` / `moveToBookmark` 保持焦点与选区不丢失。
+  - **验证**：`scripts/check-no-markdown.sh` 通过，核心编辑器 5 文件零插件硬编码分支，`npm run build`（`nuxt generate`）通过且 `.output/public/tinymce/plugins/quickbars/` 完整就位。
+- **P4 收口清理与文档定稿（P0–P4 全部完成）**：
+  - 全面迁移 `friend-links`、`social-card`、`code-highlighter`、`image-viewer`、`icp-compliance` 至纯 `window.FankeEditor.defineNode()`。
+  - 移除 `useEditorRegistry.ts` 中 v1 `registerNode` 兼容垫片，以及 `RichTextEditor.vue` / `PostEditor.vue` 中旧 `wrapOverseas` 转发入口（统一走 `runWrapAction`）。
+  - 补齐 `doc/plugins.md` 的 `contextActions` 文档与 `AGENTS.md` 上线前检查清单（含重打包插件 zip、静态发布 `quickbars`、新前后端上线后再跑 `0018_drop_content_md.sql`）。
+- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`、P3 `420c836`、P4 `02ca251`）。
+- **B师兄验收跟进修复**：修正 `AGENTS.md` 上线检查清单（补充 `SITE_URL` 检查，明确 `db.Migrate()` 启动自动执行需「停旧启新」而非滚动发布），将 `useEditorFloatingToolbar.ts` 纳入核心零硬编码清单；窄屏/触屏禁用 `quickbars_selection_toolbar` 避免与移动端快捷栏重叠；清理 `normalize_images.go` 残留 Markdown 注释。
+
+### 扩展功能：`.docx` 文章导出（`wechat-mp-sync` v2.1）
+
+- 在唯一图文导出插件 `extensions/wechat-mp-sync/`（「多平台图文推送」v2.0 → v2.1）中新增 **「导出 .docx」** 按钮（面向抖音创作者中心「发布文章 → 一键导入」等场景）。
+- 新增 `backend/internal/app/hooks_docx_export.go`（注册非公开 Hook `docx_export.generate` 并在 `middleware.go` 配置限流 `30/min`）：直接基于纯 `content_html` 生成标准 OOXML `.docx` ZIP（`[Content_Types].xml`、`_rels/.rels`、`word/document.xml`、`word/styles.xml`、`word/media/*`），支持标题/对齐/颜色/加粗斜体/引用/列表/链接/表格/`<pre>`/`<fanke-code>`/`<fanke-img>`/`<social-card>`/`<fanke-friend-links>`，按 `strip_tags` 剥离 `<icp-overseas>`；支持嵌入 `data:` URI、本地 `/uploads/` 及经 `netutil.ValidateURL` + `netutil.SafeDialContext("")` 校验的安全 HTTP 图片。
+- 新增 `TestDocxExportGenerateValidOOXML` 单测并通过。
+
+### A师兄 (`gemini-4-carbon-high`) 验收跟进修复（全部 3 项高危阻塞 + 4 项中危 Bug + 清理与文档）
+
+- **高危 1**：`extensions/friend-links/editor.ts` 将 `read` / `apply` 从 `panel.sections[0].fields[i]` 提升至顶层 `defineNode({...})`，修复双击/编辑友链墙无法读取与保存属性的问题。
+- **高危 2**：`frontend-nuxt/composables/useEditorFloatingToolbar.ts` 改为按 `reg.tag` 独立注册 `addContextToolbar`（仅在存在 `read` 或 `custom` 编辑器时显示「编辑」），彻底杜绝 `contextActions` 跨插件串台；未在 setup 时注册的节点走通用兜底。
+- **高危 3**：为全部 6 个已修改插件同步递增 `info.json` 的 `version` 与 `date`（`code-highlighter` `1.1.0`、`image-viewer` `1.8`、`icp-compliance` `2.1.0`、`friend-links` `1.1.0`、`social-card` `1.2.0`、`post-revisions` `1.1.0`）；在 `AGENTS.md` 上线前检查清单补充 `icp-compliance`（`EXCLUDED_PLUGINS`）手动升级路径与 `ensureExtensionJS` 不覆盖旧 `.js` 提醒。
+- **中危修复与单测**：
+  - `useEditorFloatingToolbar.ts`：执行 `mceLink` 时不再强制 `ed.focus?.()`，防止移动端链接弹窗失焦。
+  - `handlers_backup.go`：`yamlQuote` 将 `--` 转义为 `\u002d\u002d`，防止标题/摘要/标签含 `-->` 时提前闭合 HTML 注释头（新增 `TestRenderPostBackupHTMLEscapesCommentClose`）。
+  - `render.go`：`SetSiteHost` 对裸 `host:port`（含 IPv6 `[::1]:port`）剥离端口，避免误判同站链接（新增 `TestSetSiteHostBareHostPort`）。
+  - `search_snippet.go`：移除残留 Markdown 正则，避免误伤 `posts_content_html`、`__init__`、`~/dir`（新增 `TestExtractSearchSnippetPreservesTechnicalSymbols`）。
+- **清理与文档**：移除 `code-highlighter/editor.ts` 废弃的 `customEditor` 重复字段；`RichTextEditor.vue` 的 `codeModeToolbarItems` 改为按 `button.action` 分发 `insert` / `wrap`，临时高亮标记改为通用的 `fanke-transient-mark` / `data-fanke-mark-term`（`icp-compliance/editor.ts` 兼容新旧属性）；更新 `doc/hooks.md` 与 `doc/plugins.md`（清理过时 Markdown / `registerNode` 描述，补齐 `textarea` 字段类型）。
+
+---
+
 ## 2026.12.20
 
 ### 修复窄屏卡片标题截断、封面发糊裁切与悬浮按钮压正文

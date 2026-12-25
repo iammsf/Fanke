@@ -212,14 +212,11 @@ func (r *Runner) migratePosts(ctx context.Context, userMap map[int64]int64, term
 		if decoded, err := neturl.PathUnescape(p.Slug); err == nil {
 			p.Slug = decoded
 		}
-		md, err := r.convert(ctx, p.Content, p.Slug, rep)
+		htmlOut, err := r.convert(ctx, p.Content, p.Slug, rep)
 		if err != nil {
 			return nil, fmt.Errorf("post %d: %w", p.ID, err)
 		}
-		htmlOut, err := render.Markdown(md)
-		if err != nil {
-			return nil, err
-		}
+		htmlOut = render.SanitizeHTML(htmlOut)
 		cats, tags, err := r.termsFor(ctx, p.ID, termMap)
 		if err != nil {
 			return nil, err
@@ -241,7 +238,7 @@ func (r *Runner) migratePosts(ctx context.Context, userMap map[int64]int64, term
 		err = r.db.QueryRow(ctx, `SELECT id FROM posts WHERE slug=$1`, p.Slug).Scan(&existingID)
 		in := repo.PostInput{
 			Slug: p.Slug, Title: p.Title, Summary: strings.TrimSpace(p.Excerpt),
-			ContentMD: md, ContentHTML: htmlOut, Status: "published",
+			ContentHTML: htmlOut, Status: "published",
 			AuthorID: author, AllowComments: p.CommentStatus == "open", IsPublic: true,
 			PublishedAt: &p.Date, Categories: cats, Tags: tags,
 		}
@@ -293,12 +290,12 @@ func (r *Runner) termsFor(ctx context.Context, postID int64, termMap map[int64]r
 	return cats, tags, rows.Err()
 }
 
-// convert 抓取并替换 uploads 图片,然后转 Markdown。
+// convert 抓取并替换 uploads 图片，保留清洗前的 HTML 正文。
 func (r *Runner) convert(ctx context.Context, content, slug string, rep *Report) (string, error) {
 	if r.opt.DryRun {
 		// 干跑:只统计图片数,不下载不写入
 		rep.MediaNew += len(imgRe.FindAllString(content, -1))
-		return HTMLToMarkdown(content), nil
+		return content, nil
 	}
 	seen := map[string]string{}
 	out := imgRe.ReplaceAllStringFunc(content, func(m string) string {
@@ -321,15 +318,13 @@ func (r *Runner) convert(ctx context.Context, content, slug string, rep *Report)
 		return `src="` + newURL + `"`
 	})
 
-	md := HTMLToMarkdown(out)
-	// 残留检查跑在转换后的 Markdown 上
-	if strings.Contains(md, "wp-block") || strings.Contains(md, "enlighter") {
-		r.log = append(r.log, fmt.Sprintf("[%s] Markdown 含区块/插件残留,建议人工复核", slug))
+	if strings.Contains(out, "wp-block") || strings.Contains(out, "enlighter") {
+		r.log = append(r.log, fmt.Sprintf("[%s] HTML 含区块/插件残留,建议人工复核", slug))
 	}
-	if strings.Contains(md, "wp-content/uploads") {
+	if strings.Contains(out, "wp-content/uploads") {
 		r.log = append(r.log, fmt.Sprintf("[%s] 仍含 uploads 链接,需人工复核", slug))
 	}
-	return md, nil
+	return out, nil
 }
 
 var sizeSuffixRe = regexp.MustCompile(`-\d+x\d+(\.\w+)$`)

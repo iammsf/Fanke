@@ -13,21 +13,21 @@ interface FankeEditorNodeConfig {
         type: 'text' | 'select' | 'checkbox'
         placeholder?: string
         options?: Array<{ label: string; value: string }>
-        read: (el: Element) => any
-        apply: (el: Element, value: any) => void
       }>
     }>
   }
+  read?: (el: Element) => Record<string, any>
+  apply?: (el: Element, values: Record<string, any>) => void
 }
 
 interface Window {
   FankeEditor?: {
-    registerNode: (cfg: FankeEditorNodeConfig) => void
+    defineNode: (cfg: FankeEditorNodeConfig) => void
   }
 }
 
 (function () {
-  if (typeof window === 'undefined' || !window.FankeEditor || typeof window.FankeEditor.registerNode !== 'function') {
+  if (typeof window === 'undefined' || !window.FankeEditor || typeof window.FankeEditor.defineNode !== 'function') {
     return
   }
 
@@ -92,7 +92,7 @@ interface Window {
     }
   }
 
-  window.FankeEditor.registerNode({
+  window.FankeEditor.defineNode({
     tag: 'fanke-friend-links',
     label: '友情链接墙',
     toEditor(attrs) {
@@ -119,22 +119,12 @@ interface Window {
               label: '区块标题',
               type: 'text',
               placeholder: '友情链接',
-              read: (el) => el.getAttribute('data-fl-title') || '友情链接',
-              apply: (el, val) => {
-                el.setAttribute('data-fl-title', String(val || '').trim() || '友情链接')
-                refreshPlaceholder(el)
-              },
             },
             {
               key: 'group',
               label: '分组筛选（留空显示全部）',
               type: 'text',
               placeholder: '例如：技术 / 朋友',
-              read: (el) => el.getAttribute('data-fl-group') || '',
-              apply: (el, val) => {
-                el.setAttribute('data-fl-group', String(val || '').trim())
-                refreshPlaceholder(el)
-              },
             },
             {
               key: 'layout',
@@ -144,11 +134,6 @@ interface Window {
                 { label: '网格卡片 (grid)', value: 'grid' },
                 { label: '单列列表 (list)', value: 'list' },
               ],
-              read: (el) => normLayout(el.getAttribute('data-fl-layout') || 'grid'),
-              apply: (el, val) => {
-                el.setAttribute('data-fl-layout', normLayout(String(val || 'grid')))
-                refreshPlaceholder(el)
-              },
             },
             {
               key: 'columns',
@@ -159,25 +144,33 @@ interface Window {
                 { label: '3 列', value: '3' },
                 { label: '4 列', value: '4' },
               ],
-              read: (el) => normCols(el.getAttribute('data-fl-columns') || '3'),
-              apply: (el, val) => {
-                el.setAttribute('data-fl-columns', normCols(String(val || '3')))
-                refreshPlaceholder(el)
-              },
             },
             {
               key: 'show_status',
               label: '显示连通性状态点',
               type: 'checkbox',
-              read: (el) => el.getAttribute('data-fl-show-status') !== 'false',
-              apply: (el, val) => {
-                el.setAttribute('data-fl-show-status', val ? 'true' : 'false')
-                refreshPlaceholder(el)
-              },
             },
           ],
         },
       ],
+    },
+    read(el) {
+      return {
+        title: el.getAttribute('data-fl-title') || '友情链接',
+        group: el.getAttribute('data-fl-group') || '',
+        layout: normLayout(el.getAttribute('data-fl-layout') || 'grid'),
+        columns: normCols(el.getAttribute('data-fl-columns') || '3'),
+        show_status: el.getAttribute('data-fl-show-status') !== 'false',
+      }
+    },
+    apply(el, values) {
+      const v = values || {}
+      el.setAttribute('data-fl-title', String(v.title ?? '').trim() || '友情链接')
+      el.setAttribute('data-fl-group', String(v.group ?? '').trim())
+      el.setAttribute('data-fl-layout', normLayout(String(v.layout || 'grid')))
+      el.setAttribute('data-fl-columns', normCols(String(v.columns || '3')))
+      el.setAttribute('data-fl-show-status', v.show_status ? 'true' : 'false')
+      refreshPlaceholder(el)
     },
   })
 })()

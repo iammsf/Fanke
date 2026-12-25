@@ -47,6 +47,9 @@ jobs:
             backend/go.sum
             extensions/s3-storage/go.sum
 
+      - name: 禁止回归 Markdown 残留检查
+        run: bash scripts/check-no-markdown.sh
+
       - name: 后端静态检查与竞态测试
         working-directory: backend
         run: |

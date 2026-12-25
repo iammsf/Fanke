@@ -610,7 +610,7 @@ document.getElementById('scanBtn').addEventListener('click', function () {
 <fanke-img src="https://…/a.jpg" alt="A" des_pos="middle bottom" des_sty="fs=13,c=#666">图片描述</fanke-img>
 ```
 
-- 手写时必须**顶格书写**并显式书写闭合 `</fanke-img>`;若内容还要经过 Markdown 渲染(导入的历史正文),行首缩进会被当作代码块原样显示。
+- 手写时必须**顶格书写**并显式书写闭合 `</fanke-img>`。
 - 在可视化编辑器里不必手写:插入后画布显示为 `<figure>` + `<figcaption>`,**图注以画布上 `figcaption` 的实时文字为准**保存回 `<fanke-img>` 标签内文;`des` 属性只作为历史内容的回落来源。
 - 插件标签固定为 `<fanke-img>`,与原生 `<img>` 完全分开;正文里的普通 `<img>` 不会因为带 `des` 属性而被误判为插件图片。
 - 说明文字写在标签对内;也可用 `des="…"` 属性指定(内文为空时回落到 `des`,再回落到 `alt`)。
@@ -655,7 +655,7 @@ document.getElementById('scanBtn').addEventListener('click', function () {
 - **默认位置与样式不在保存时写死**：后端只保证标签闭合与消毒;标签没写 `des_pos` / `des_sty` 时，文章页与编辑器预览都会套用插件详情页当前保存的默认配置。因此修改默认值后，**已发布文章无需重新保存即可生效**。
 - 消毒策略允许 `fanke-img` 元素及其 `src` / `alt` / `srcset` / `sizes` / `width` / `height` / `loading` / `decoding` / `data-orig` / `des` / `des_pos` / `des_sty` 属性;图片缩略图改写与 src 收集管线同时覆盖 `fanke-img` 和原生 `img`。
 - 规范化结果继续经过 `sanitize`，再由 `postUpdate` 保存到数据库，成功后才发送对应 `after*` 通知。
-- goldmark 保持 `html.WithUnsafe()`（原生 HTML 直出）+ bluemonday 消毒的组合不变。
+- 后端正文已彻底移除 Markdown 管线，统一以原生 HTML 配合 bluemonday 动态 `sanitize_tags` 策略消毒落库。
 
 ### 5.0 1.6 更新记录（2026.11.17）
 
@@ -723,8 +723,25 @@ document.getElementById('scanBtn').addEventListener('click', function () {
 
 插件包可选提供 editor.ts，声明"这个插件要接管哪种标签、在编辑器里怎么显示、属性面板有哪些字段"：
 
+**Plugin Contract v2（唯一注册接口，`window.FankeEditor.defineNode`）**：
+
+- `version`：协议版本（固定为 `2`；旧的 `registerNode` 兼容垫片已在 P4 移除）。
+- `kind`：`'inline' | 'block' | 'container' | 'media'`。`container` 在 TinyMCE `custom_elements` 中不加 `~`，允许包裹块级子元素（如 `<icp-overseas>`）。
+- `preserveWhitespace`：`true` 时 `toEditor` 保留原始空白与换行（用于代码块）。
+- `openEditor`：`'media' | 'panel' | 'custom'`，显式声明插入/双击时打开媒体库、通用属性面板还是自定义弹窗。
+- `customEditorId`：自定义弹窗编辑器标识（如 `'code-block'`，由核心的 `CodeBlockDialog.vue` 通用承载；兼容旧字段 `customEditor`）。
+- `validChildren`：插件声明的 TinyMCE `valid_children` 规则数组。
+- `editorStyles`：插件声明的编辑器画布 CSS（动态注入 TinyMCE iframe）。
+- `toolbarButton`：声明式工具栏按钮（`id` / `text` / `icon` / `tooltip` / `action: 'insert' | 'wrap' | 'custom'` / `showInCodeMode`）。
+- `wrapAction`：容器标签包裹动作，供工具栏按钮与插件侧边栏面板通用调用。
+- `contextActions`（可选）：选中 `[data-fanke-node]` 时浮动上下文工具栏的扩展操作列表（`{ id, label, icon?, tooltip?, onAction(el, ctx) }`），核心通用提供「编辑」与「删除」；`.fanke-fallback-box` 使用只读提示 + 删除上下文栏以保护 `data-fanke-orig`。
+
+> **安全边界**：`sanitize_tags` 仍以 Go 后端（`info.json` → `settings.tag_sanitize_rules` + `bluemonday` 热切换）为唯一权威来源；`fallback` 回落账本（`settings.tag_fallbacks`）保持不变。
+
+> 现役 `code-highlighter`（`fanke-code`）、`image-viewer`（`fanke-img`）、`icp-compliance`（`icp-overseas`）、`friend-links`（`fanke-friend-links`）与 `social-card`（`social-card`）均已迁移至纯 `defineNode`；核心编辑器（`RichTextEditor.vue` / `PostEditor.vue`）不再包含任何具体插件硬编码。
+
 ```js
-window.FankeEditor.registerNode({
+window.FankeEditor.defineNode({
   tag: 'fanke-img',            // 落库标签名
   label: '图片',
   insertLabel: '插件图片（图注 / 位置 / 样式）',
@@ -744,7 +761,7 @@ window.FankeEditor.registerNode({
 - 核心编辑器不包含任何具体插件知识；未安装插件时注册表为空，插入菜单只有「普通 <img>」。
 - 多个插件可共存，各注册自己的 `tag`；同一 `tag` 重复注册时后者覆盖。
 - `toEditor` 返回的根元素必须带 `data-fanke-node="<tag>"`，核心据此在保存时回写给 `fromEditor`。
-- 面板字段类型支持 `text` / `number` / `color` / `select` / `checkbox`；`color` 自动渲染取色器。
+- 面板字段类型支持 `text` / `number` / `color` / `select` / `checkbox` / `textarea`；`color` 自动渲染取色器。
 - 插件是否被加载由后端 /api/v1/ext 的 editors 列表决定：**只有 `info.json` 的 `request` 里声明了 `editor.register` 的启用插件才会注入**；只放 `editor.ts` 而不声明不会生效。
 - 若插件需要在前台与编辑器画布加载自定义样式，请在 `request` 中声明 `"site.style"` 并在插件根目录提供 `site.css`，宿主会根据 `/api/v1/ext` 的 `styles` 列表按需注入 `<link data-ext-style="<slug>">`（停用或卸载时自动移除）。
 

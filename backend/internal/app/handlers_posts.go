@@ -85,7 +85,6 @@ type postReq struct {
 	Slug           string          `json:"slug"`
 	Title          string          `json:"title"`
 	Summary        string          `json:"summary"`
-	ContentMD      string          `json:"content_md"`
 	ContentHTML    string          `json:"content_html"`
 	Status         string          `json:"status"`
 	Type           string          `json:"type"`
@@ -242,13 +241,12 @@ func (a *App) renderPostList(w http.ResponseWriter, r *http.Request, q repo.Post
 			} else {
 				items[i].Summary = processICPOverseasContent(items[i].Summary, pol.Restrict)
 				if len(searchTerms) > 0 {
-					items[i].MatchSnippet = extractSearchSnippet(items[i].Summary, items[i].ContentMD, searchTerms, pol.Restrict, false)
+					items[i].MatchSnippet = extractSearchSnippet(items[i].Summary, items[i].ContentHTML, searchTerms, pol.Restrict, false)
 				}
 			}
 		} else if len(searchTerms) > 0 {
-			items[i].MatchSnippet = extractSearchSnippet(items[i].Summary, items[i].ContentMD, searchTerms, false, false)
+			items[i].MatchSnippet = extractSearchSnippet(items[i].Summary, items[i].ContentHTML, searchTerms, false, false)
 		}
-		items[i].ContentMD = ""
 		items[i].ContentHTML = ""
 	}
 	if q.PublicOnly {
@@ -342,7 +340,6 @@ func (a *App) GetPost(w http.ResponseWriter, r *http.Request) {
 	if p.HasPassword && !unlocked {
 		p.Locked = true
 		p.Summary = ""
-		p.ContentMD = ""
 		p.ContentHTML = ""
 		p.PageBlocks = nil
 	} else {
@@ -540,17 +537,7 @@ func (a *App) CreatePost(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	htmlOut, contentMD := req.ContentHTML, req.ContentMD
-	if strings.TrimSpace(htmlOut) == "" {
-		var err error
-		htmlOut, err = renderPostMarkdown(contentMD)
-		if err != nil {
-			a.fail(w, http.StatusInternalServerError, "render failed")
-			return
-		}
-	} else {
-		contentMD = ""
-	}
+	htmlOut := req.ContentHTML
 	pwdHash, err := resolvePostPasswordHash(req.AccessPassword, req.ClearPassword, "")
 	if err != nil {
 		a.fail(w, http.StatusBadRequest, err.Error())
@@ -558,7 +545,7 @@ func (a *App) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	in := repo.PostInput{
 		Slug: req.Slug, Title: req.Title, Summary: req.Summary,
-		ContentMD: contentMD, ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
+		ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
 		EditorMode: editorMode, PageBlocks: cleanedBlocks,
 		AuthorID: currentUser(r).ID, CoverMediaID: req.CoverMediaID,
 		AllowComments:      req.AllowComments == nil || *req.AllowComments,
@@ -641,20 +628,9 @@ func (a *App) UpdatePost(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	htmlOut, contentMD := req.ContentHTML, req.ContentMD
-	if editorMode == "builder" && strings.TrimSpace(htmlOut) == "" && strings.TrimSpace(contentMD) == "" {
+	htmlOut := req.ContentHTML
+	if editorMode == "builder" && strings.TrimSpace(htmlOut) == "" {
 		htmlOut = oldFull.ContentHTML
-		contentMD = oldFull.ContentMD
-	} else if strings.TrimSpace(htmlOut) == "" {
-		var err error
-		htmlOut, err = renderPostMarkdown(contentMD)
-		if err != nil {
-			a.fail(w, http.StatusInternalServerError, "render failed")
-			return
-		}
-	} else {
-		// HTML 编辑器不会回传旧 Markdown，保留历史正文。
-		contentMD = oldFull.ContentMD
 	}
 	pwdHash, err := resolvePostPasswordHash(req.AccessPassword, req.ClearPassword, oldFull.AccessPasswordHash)
 	if err != nil {
@@ -663,7 +639,7 @@ func (a *App) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	in := repo.PostInput{
 		Slug: req.Slug, Title: req.Title, Summary: req.Summary,
-		ContentMD: contentMD, ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
+		ContentHTML: htmlOut, Status: req.Status, Type: normPostType(req.Type),
 		EditorMode: editorMode, PageBlocks: cleanedBlocks,
 		AuthorID: old.AuthorID, CoverMediaID: req.CoverMediaID,
 		AllowComments:      req.AllowComments == nil || *req.AllowComments,

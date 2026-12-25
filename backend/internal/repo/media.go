@@ -91,14 +91,14 @@ func (db *DB) UpdateMediaStorage(ctx context.Context, id int64, storage, key, ur
 	return err
 }
 
-// ReplaceMediaURL 把文章正文(content_md/content_html)中引用的旧媒体 URL 统一替换为新 URL,返回受影响文章数。
+// ReplaceMediaURL 把文章正文(content_html)中引用的旧媒体 URL 统一替换为新 URL,返回受影响文章数。
 // 封面无需处理:cover_url 由 cover_media_id JOIN media.url 动态得出,随 media 行更新。
 func (db *DB) ReplaceMediaURL(ctx context.Context, oldURL, newURL string) (int64, error) {
 	if oldURL == "" || oldURL == newURL {
 		return 0, nil
 	}
-	ct, err := db.Exec(ctx, `UPDATE posts SET content_md=replace(content_md,$1,$2), content_html=replace(content_html,$1,$2)
-		WHERE content_md LIKE '%'||$1||'%' OR content_html LIKE '%'||$1||'%'`, oldURL, newURL)
+	ct, err := db.Exec(ctx, `UPDATE posts SET content_html=replace(content_html,$1,$2)
+		WHERE content_html LIKE '%'||$1||'%'`, oldURL, newURL)
 	if err != nil {
 		return 0, err
 	}
@@ -130,7 +130,7 @@ func (db *DB) AllMedia(ctx context.Context) ([]Media, error) {
 func (db *DB) MediaRefPosts(ctx context.Context, id int64, url string) (int, error) {
 	var n int
 	err := db.QueryRow(ctx, `SELECT count(*) FROM posts
-		WHERE cover_media_id=$1 OR position($2 in content_md)>0 OR position($2 in content_html)>0`, id, url).Scan(&n)
+		WHERE cover_media_id=$1 OR position($2 in content_html)>0`, id, url).Scan(&n)
 	return n, err
 }
 
@@ -170,7 +170,7 @@ func (db *DB) MediaKeyExists(ctx context.Context, key string) (bool, error) {
 func (db *DB) MediaURLRefPosts(ctx context.Context, url string) (int, error) {
 	var n int
 	err := db.QueryRow(ctx, `SELECT count(*) FROM posts
-		WHERE position($1 in content_md)>0 OR position($1 in content_html)>0`, url).Scan(&n)
+		WHERE position($1 in content_html)>0`, url).Scan(&n)
 	return n, err
 }
 
@@ -184,7 +184,7 @@ func (db *DB) MediaURLRefPostsBatch(ctx context.Context, urls []string) (map[str
 	}
 	rows, err := db.Query(ctx, `SELECT u.url, count(DISTINCT p.id)
 		FROM unnest($1::text[]) AS u(url) CROSS JOIN posts p
-		WHERE position(u.url in p.content_md) > 0 OR position(u.url in p.content_html) > 0
+		WHERE position(u.url in p.content_html) > 0
 		GROUP BY u.url`, urls)
 	if err != nil {
 		return nil, err
@@ -213,7 +213,6 @@ func (db *DB) MediaRefPostsBatch(ctx context.Context, ids []int64, urls []string
 	rows, err := db.Query(ctx, `SELECT m.id, count(DISTINCT p.id)
 		FROM (SELECT unnest($1::bigint[]) AS id, unnest($2::text[]) AS url) m CROSS JOIN posts p
 		WHERE p.cover_media_id = m.id
-		   OR position(m.url in p.content_md) > 0
 		   OR position(m.url in p.content_html) > 0
 		GROUP BY m.id`, ids, urls)
 	if err != nil {

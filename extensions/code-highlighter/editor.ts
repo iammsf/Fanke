@@ -1,5 +1,5 @@
 interface FankeEditorApi {
-  registerNode: (reg: any) => void
+  defineNode: (reg: any) => void
   registerBlockConverter?: (tag: string, fn: (el: HTMLElement) => any) => void
   codeHelper?: {
     detectCodeLanguage: (code: string) => string
@@ -16,7 +16,7 @@ interface Window {
 
 ;(function () {
   const host = window.FankeEditor
-  if (!host || typeof host.registerNode !== 'function') return
+  if (!host || typeof host.defineNode !== 'function') return
 
   const LANG_OPTIONS = [
     { value: 'plaintext', label: 'Plain Text' },
@@ -156,11 +156,21 @@ interface Window {
     return rawPre ? (rawPre.textContent || '') : ''
   }
 
-  host.registerNode({
+  host.defineNode({
     tag: 'fanke-code',
     label: '高亮代码块',
     insertLabel: '高亮代码块',
-    customEditor: 'code-block',
+    kind: 'block',
+    preserveWhitespace: true,
+    openEditor: 'custom',
+    customEditorId: 'code-block',
+    toolbarButton: {
+      id: 'fankeCode',
+      icon: 'code-sample',
+      text: '代码块',
+      tooltip: '插入高亮代码块（支持自动检测语言与代码格式化）',
+      action: 'insert',
+    },
     defaultAttrs: () => ({
       lang: 'typescript',
       title: '',

@@ -8,15 +8,8 @@ import (
 )
 
 var (
-	snippetHTMLTagRe   = regexp.MustCompile(`<[^>]+>`)
-	snippetFenceRe     = regexp.MustCompile("(?m)^\\s*```[^\\n]*$")
-	snippetImgRe       = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
-	snippetLinkRe      = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
-	snippetHeadingRe   = regexp.MustCompile(`(?m)^\s*#{1,6}\s+`)
-	snippetQuoteRe     = regexp.MustCompile(`(?m)^\s*>\s?`)
-	snippetListRe      = regexp.MustCompile(`(?m)^\s*(?:[-*+]|\d+\.)\s+`)
-	snippetInlineFmtRe = regexp.MustCompile("[*_~`]+")
-	snippetSpaceRe     = regexp.MustCompile(`\s+`)
+	snippetHTMLTagRe = regexp.MustCompile(`<[^>]+>`)
+	snippetSpaceRe   = regexp.MustCompile(`\s+`)
 )
 
 func splitSearchTerms(q string) []string {
@@ -45,15 +38,8 @@ func cleanTextForSnippet(raw string, stripOverseas bool) string {
 		return ""
 	}
 	s := processICPOverseasContent(raw, stripOverseas)
-	s = snippetFenceRe.ReplaceAllString(s, " ")
-	s = snippetImgRe.ReplaceAllString(s, " $1 ")
-	s = snippetLinkRe.ReplaceAllString(s, " $1 ")
 	s = snippetHTMLTagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
-	s = snippetHeadingRe.ReplaceAllString(s, "")
-	s = snippetQuoteRe.ReplaceAllString(s, "")
-	s = snippetListRe.ReplaceAllString(s, "")
-	s = snippetInlineFmtRe.ReplaceAllString(s, "")
 	s = strings.TrimSpace(snippetSpaceRe.ReplaceAllString(s, " "))
 	return s
 }
@@ -102,7 +88,7 @@ func truncateSnippetRunes(s string, maxRunes int) string {
 // 1) 密码保护文章绝不从正文提取片段；
 // 2) 境内受限访客先剥离 <icp-overseas> 再匹配与截取；
 // 3) 优先返回命中关键词的摘要或正文段落窗口。
-func extractSearchSnippet(summary, contentMD string, terms []string, stripOverseas, locked bool) string {
+func extractSearchSnippet(summary, contentHTML string, terms []string, stripOverseas, locked bool) string {
 	if locked || len(terms) == 0 {
 		return ""
 	}
@@ -115,7 +101,7 @@ func extractSearchSnippet(summary, contentMD string, terms []string, stripOverse
 			return sliceRuneWindow(cleanSummary, idx, 42, 72)
 		}
 	}
-	cleanBody := cleanTextForSnippet(contentMD, stripOverseas)
+	cleanBody := cleanTextForSnippet(contentHTML, stripOverseas)
 	if cleanBody != "" {
 		if idx := firstMatchByteIndex(strings.ToLower(cleanBody), terms); idx >= 0 {
 			return sliceRuneWindow(cleanBody, idx, 42, 72)

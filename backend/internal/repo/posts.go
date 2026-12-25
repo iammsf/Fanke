@@ -88,7 +88,7 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 			idx := itoa(len(args))
 			where = append(where, `(p.title ILIKE $`+idx+
 				` OR p.summary ILIKE $`+idx+
-				` OR (COALESCE(p.access_password_hash,'')='' AND p.content_md ILIKE $`+idx+`)`+
+				` OR (COALESCE(p.access_password_hash,'')='' AND p.content_html ILIKE $`+idx+`)`+
 				` OR EXISTS (SELECT 1 FROM post_terms pts JOIN terms ts ON ts.id=pts.term_id WHERE pts.post_id=p.id AND ts.name ILIKE $`+idx+`))`)
 		}
 	}
@@ -136,13 +136,13 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 		}
 		order = `(sticky > 0) DESC, sticky ASC, ` + field + " " + dir + nulls + `, id DESC`
 	}
-	contentSelect := `'' AS content_md`
+	contentSelect := `'' AS content_html`
 	if q.Q != "" {
-		contentSelect = `p.content_md`
+		contentSelect = `p.content_html`
 	}
 	rows, err := db.Query(ctx, `SELECT id, slug, title, summary, status, author_id, cover_media_id,
-		allow_comments, is_public, views, type, sticky, editor_mode, access_password_hash, published_at, created_at, updated_at, author_name, cover_url, cover_w, cover_h, content_md
-		FROM (SELECT DISTINCT ON (p.id) `+postCols+`, `+contentSelect+`, LENGTH(p.content_md) AS wc, COALESCE(m.url,'') AS cover_url,
+		allow_comments, is_public, views, type, sticky, editor_mode, access_password_hash, published_at, created_at, updated_at, author_name, cover_url, cover_w, cover_h, content_html
+		FROM (SELECT DISTINCT ON (p.id) `+postCols+`, `+contentSelect+`, LENGTH(p.content_html) AS wc, COALESCE(m.url,'') AS cover_url,
 			COALESCE(m.width,0) AS cover_w, COALESCE(m.height,0) AS cover_h`+base+clause+` ORDER BY p.id) t
 		ORDER BY `+order+` LIMIT $`+itoa(len(args)-1)+` OFFSET $`+itoa(len(args)), args...)
 	if err != nil {
@@ -154,7 +154,7 @@ func (db *DB) ListPosts(ctx context.Context, q PostQuery) ([]Post, int, error) {
 		var p Post
 		if err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
 			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.AccessPasswordHash, &p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.CoverURL,
-			&p.CoverWidth, &p.CoverHeight, &p.ContentMD); err != nil {
+			&p.CoverWidth, &p.CoverHeight, &p.ContentHTML); err != nil {
 			return nil, 0, err
 		}
 		p.HasPassword = p.AccessPasswordHash != ""
@@ -190,7 +190,7 @@ func (db *DB) PostBySlug(ctx context.Context, slug string, publishedOnly bool, p
 		p.allow_comments, p.is_public, p.views, p.type, p.sticky, COALESCE(p.editor_mode, 'richtext'), p.page_blocks,
 		COALESCE(p.access_password_hash, ''),
 		p.published_at, p.created_at, p.updated_at, u.display_name,
-		p.content_md, p.content_html, COALESCE(m.url,''), COALESCE(m.width,0), COALESCE(m.height,0)
+		p.content_html, COALESCE(m.url,''), COALESCE(m.width,0), COALESCE(m.height,0)
 		FROM posts p JOIN users u ON u.id=p.author_id
 		LEFT JOIN media m ON m.id=p.cover_media_id WHERE `+cond, slug)
 	out := &Post{}
@@ -198,7 +198,7 @@ func (db *DB) PostBySlug(ctx context.Context, slug string, publishedOnly bool, p
 		&out.AllowComments, &out.IsPublic, &out.Views, &out.Type, &out.Sticky, &out.EditorMode, &out.PageBlocks,
 		&out.AccessPasswordHash,
 		&out.PublishedAt, &out.CreatedAt, &out.UpdatedAt, &out.AuthorName,
-		&out.ContentMD, &out.ContentHTML, &out.CoverURL, &out.CoverWidth, &out.CoverHeight); err != nil {
+		&out.ContentHTML, &out.CoverURL, &out.CoverWidth, &out.CoverHeight); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -226,7 +226,6 @@ type PostInput struct {
 	Slug               string
 	Title              string
 	Summary            string
-	ContentMD          string
 	ContentHTML        string
 	Status             string
 	Type               string // standard / moment / page
@@ -255,9 +254,9 @@ func (db *DB) CreatePost(ctx context.Context, in PostInput) (int64, error) {
 	}
 	var id int64
 	err := db.inTx(ctx, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO posts(slug,title,summary,content_md,content_html,status,type,editor_mode,page_blocks,author_id,cover_media_id,allow_comments,is_public,access_password_hash,published_at)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
-			in.Slug, in.Title, in.Summary, in.ContentMD, in.ContentHTML, in.Status, in.Type, in.EditorMode, pb, in.AuthorID,
+		if err := tx.QueryRow(ctx, `INSERT INTO posts(slug,title,summary,content_html,status,type,editor_mode,page_blocks,author_id,cover_media_id,allow_comments,is_public,access_password_hash,published_at)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+			in.Slug, in.Title, in.Summary, in.ContentHTML, in.Status, in.Type, in.EditorMode, pb, in.AuthorID,
 			in.CoverMediaID, in.AllowComments, in.IsPublic, in.AccessPasswordHash, in.PublishedAt).Scan(&id); err != nil {
 			return err
 		}
@@ -278,9 +277,9 @@ func (db *DB) UpdatePost(ctx context.Context, id int64, in PostInput) error {
 		pb = []byte(in.PageBlocks)
 	}
 	return db.inTx(ctx, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE posts SET slug=$2,title=$3,summary=$4,content_md=$5,content_html=$6,status=$7,type=$8,
-			editor_mode=$9,page_blocks=$10,cover_media_id=$11,allow_comments=$12,is_public=$13,access_password_hash=$14,published_at=COALESCE($15,published_at),updated_at=now() WHERE id=$1`,
-			id, in.Slug, in.Title, in.Summary, in.ContentMD, in.ContentHTML, in.Status, in.Type,
+		_, err := tx.Exec(ctx, `UPDATE posts SET slug=$2,title=$3,summary=$4,content_html=$5,status=$6,type=$7,
+			editor_mode=$8,page_blocks=$9,cover_media_id=$10,allow_comments=$11,is_public=$12,access_password_hash=$13,published_at=COALESCE($14,published_at),updated_at=now() WHERE id=$1`,
+			id, in.Slug, in.Title, in.Summary, in.ContentHTML, in.Status, in.Type,
 			in.EditorMode, pb, in.CoverMediaID, in.AllowComments, in.IsPublic, in.AccessPasswordHash, in.PublishedAt)
 		if err != nil {
 			return err
@@ -453,7 +452,7 @@ func (db *DB) ExportAllPosts(ctx context.Context) ([]Post, error) {
 		p.allow_comments, p.is_public, p.views, COALESCE(p.type, 'standard'), p.sticky,
 		COALESCE(p.editor_mode, 'richtext'), p.page_blocks, COALESCE(p.access_password_hash, ''),
 		p.published_at, p.created_at, p.updated_at, u.display_name,
-		p.content_md, p.content_html, COALESCE(m.url, '')
+		p.content_html, COALESCE(m.url, '')
 		FROM posts p JOIN users u ON u.id = p.author_id
 		LEFT JOIN media m ON m.id = p.cover_media_id
 		ORDER BY COALESCE(p.published_at, p.created_at) DESC, p.id DESC`)
@@ -466,7 +465,7 @@ func (db *DB) ExportAllPosts(ctx context.Context) ([]Post, error) {
 		var p Post
 		if err := rows.Scan(&p.ID, &p.Slug, &p.Title, &p.Summary, &p.Status, &p.AuthorID, &p.CoverMediaID,
 			&p.AllowComments, &p.IsPublic, &p.Views, &p.Type, &p.Sticky, &p.EditorMode, &p.PageBlocks, &p.AccessPasswordHash,
-			&p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.ContentMD, &p.ContentHTML, &p.CoverURL); err != nil {
+			&p.PublishedAt, &p.CreatedAt, &p.UpdatedAt, &p.AuthorName, &p.ContentHTML, &p.CoverURL); err != nil {
 			return nil, err
 		}
 		p.HasPassword = p.AccessPasswordHash != ""

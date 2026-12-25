@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,9 +10,6 @@ import (
 
 	"fanke/backend/internal/render"
 	"fanke/backend/internal/repo"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/extension"
-	goldmarkhtml "github.com/yuin/goldmark/renderer/html"
 )
 
 const (
@@ -168,21 +164,6 @@ func (a *App) dispatchLifecycle(ctx context.Context, event string, data *Lifecyc
 	lifecycleRegistry.RUnlock()
 	ctx = context.WithValue(ctx, lifecycleAppKey{}, a)
 	return (lifecycleDispatcher{list: a.DB.ListExtensions, handlers: handlers}).dispatch(ctx, event, data)
-}
-
-// 使用与 render.Markdown 相同的转换器，但将首次安全清洗推迟到 before 完成之后，
-// 避免缺闭合 img 被首次清洗丢失插件语义。无论输入是否已清洗，最后均再次清洗。
-var lifecycleMarkdown = goldmark.New(
-	goldmark.WithExtensions(extension.GFM, extension.Table, extension.Typographer, extension.Footnote),
-	goldmark.WithRendererOptions(goldmarkhtml.WithUnsafe()),
-)
-
-func renderPostMarkdown(src string) (string, error) {
-	var out bytes.Buffer
-	if err := lifecycleMarkdown.Convert([]byte(src), &out); err != nil {
-		return "", err
-	}
-	return out.String(), nil
 }
 
 func preparePostSave(ctx context.Context, event string, id int64, in *repo.PostInput, old *repo.Post, dispatch func(context.Context, string, *LifecycleData) error) error {
