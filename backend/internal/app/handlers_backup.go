@@ -50,7 +50,8 @@ func safeBackupFilename(slug string, id int64) string {
 
 func yamlQuote(s string) string {
 	b, _ := json.Marshal(s)
-	return string(b)
+	// Escape `--` so `-->` inside metadata can never prematurely close the `<!-- ... -->` HTML comment header.
+	return strings.ReplaceAll(string(b), "--", `\u002d\u002d`)
 }
 
 func renderPostBackupHTML(p repo.Post) []byte {

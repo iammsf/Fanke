@@ -164,7 +164,6 @@ interface Window {
     preserveWhitespace: true,
     openEditor: 'custom',
     customEditorId: 'code-block',
-    customEditor: 'code-block',
     toolbarButton: {
       id: 'fankeCode',
       icon: 'code-sample',

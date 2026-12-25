@@ -35,3 +35,13 @@ func TestExtractSearchSnippet(t *testing.T) {
 		t.Fatalf("expected empty snippet for locked post, got %q", gotLocked)
 	}
 }
+
+func TestExtractSearchSnippetPreservesTechnicalSymbols(t *testing.T) {
+	body := `<p>请检查 <code>posts_content_html</code>、Python <code>__init__</code> 方法以及路径 <code>~/dir/config</code>。</p>`
+	got := extractSearchSnippet("", body, splitSearchTerms("posts_content_html"), false, false)
+	for _, want := range []string{"posts_content_html", "__init__", "~/dir/config"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("expected snippet to preserve %q, got %q", want, got)
+		}
+	}
+}

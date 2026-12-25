@@ -83,7 +83,7 @@ interface Window {
       const body = ed.getBody?.()
       if (body) {
         const kwLower = term.toLowerCase()
-        const mark = Array.from(body.querySelectorAll('mark[data-icp-mark]')).find(
+        const mark = Array.from(body.querySelectorAll('mark[data-fanke-transient-mark], mark[data-icp-mark]')).find(
           (m: any) => (m.textContent || '').toLowerCase().includes(kwLower),
         ) as HTMLElement | undefined
         if (mark && !mark.closest(TAG)) {
@@ -132,8 +132,8 @@ interface Window {
       `${TAG}::before { content: "🌐 仅境外可见（境内 IP 自动隐藏）"; display: inline-block; font-size: 11px; font-weight: 600; color: #b45309; background: #fef3c7; padding: 1px 7px; border-radius: 4px; margin-bottom: 6px; }`,
       `p ${TAG}, li ${TAG} { display: inline; padding: 1px 6px; margin: 0 2px; }`,
       `p ${TAG}::before, li ${TAG}::before { content: "🌐 仅境外 "; margin-bottom: 0; margin-right: 4px; }`,
-      `mark.fanke-icp-mark { background: #fef08a; color: #b91c1c; border-bottom: 2px solid #ef4444; padding: 0 2px; border-radius: 3px; }`,
-      `mark.fanke-icp-mark.is-focused { background: #fca5a5; color: #7f1d1d; outline: 2px solid #dc2626; }`,
+      `mark.fanke-transient-mark, mark.fanke-icp-mark { background: #fef08a; color: #b91c1c; border-bottom: 2px solid #ef4444; padding: 0 2px; border-radius: 3px; }`,
+      `mark.fanke-transient-mark.is-focused, mark.fanke-icp-mark.is-focused { background: #fca5a5; color: #7f1d1d; outline: 2px solid #dc2626; }`,
     ].join('\n'),
     toolbarButton: {
       id: 'fankeOverseas',

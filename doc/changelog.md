@@ -44,6 +44,18 @@
 - 新增 `backend/internal/app/hooks_docx_export.go`（注册非公开 Hook `docx_export.generate` 并在 `middleware.go` 配置限流 `30/min`）：直接基于纯 `content_html` 生成标准 OOXML `.docx` ZIP（`[Content_Types].xml`、`_rels/.rels`、`word/document.xml`、`word/styles.xml`、`word/media/*`），支持标题/对齐/颜色/加粗斜体/引用/列表/链接/表格/`<pre>`/`<fanke-code>`/`<fanke-img>`/`<social-card>`/`<fanke-friend-links>`，按 `strip_tags` 剥离 `<icp-overseas>`；支持嵌入 `data:` URI、本地 `/uploads/` 及经 `netutil.ValidateURL` + `netutil.SafeDialContext("")` 校验的安全 HTTP 图片。
 - 新增 `TestDocxExportGenerateValidOOXML` 单测并通过。
 
+### A师兄 (`gemini-4-carbon-high`) 验收跟进修复（全部 3 项高危阻塞 + 4 项中危 Bug + 清理与文档）
+
+- **高危 1**：`extensions/friend-links/editor.ts` 将 `read` / `apply` 从 `panel.sections[0].fields[i]` 提升至顶层 `defineNode({...})`，修复双击/编辑友链墙无法读取与保存属性的问题。
+- **高危 2**：`frontend-nuxt/composables/useEditorFloatingToolbar.ts` 改为按 `reg.tag` 独立注册 `addContextToolbar`（仅在存在 `read` 或 `custom` 编辑器时显示「编辑」），彻底杜绝 `contextActions` 跨插件串台；未在 setup 时注册的节点走通用兜底。
+- **高危 3**：为全部 6 个已修改插件同步递增 `info.json` 的 `version` 与 `date`（`code-highlighter` `1.1.0`、`image-viewer` `1.8`、`icp-compliance` `2.1.0`、`friend-links` `1.1.0`、`social-card` `1.2.0`、`post-revisions` `1.1.0`）；在 `AGENTS.md` 上线前检查清单补充 `icp-compliance`（`EXCLUDED_PLUGINS`）手动升级路径与 `ensureExtensionJS` 不覆盖旧 `.js` 提醒。
+- **中危修复与单测**：
+  - `useEditorFloatingToolbar.ts`：执行 `mceLink` 时不再强制 `ed.focus?.()`，防止移动端链接弹窗失焦。
+  - `handlers_backup.go`：`yamlQuote` 将 `--` 转义为 `\u002d\u002d`，防止标题/摘要/标签含 `-->` 时提前闭合 HTML 注释头（新增 `TestRenderPostBackupHTMLEscapesCommentClose`）。
+  - `render.go`：`SetSiteHost` 对裸 `host:port`（含 IPv6 `[::1]:port`）剥离端口，避免误判同站链接（新增 `TestSetSiteHostBareHostPort`）。
+  - `search_snippet.go`：移除残留 Markdown 正则，避免误伤 `posts_content_html`、`__init__`、`~/dir`（新增 `TestExtractSearchSnippetPreservesTechnicalSymbols`）。
+- **清理与文档**：移除 `code-highlighter/editor.ts` 废弃的 `customEditor` 重复字段；`RichTextEditor.vue` 的 `codeModeToolbarItems` 改为按 `button.action` 分发 `insert` / `wrap`，临时高亮标记改为通用的 `fanke-transient-mark` / `data-fanke-mark-term`（`icp-compliance/editor.ts` 兼容新旧属性）；更新 `doc/hooks.md` 与 `doc/plugins.md`（清理过时 Markdown / `registerNode` 描述，补齐 `textarea` 字段类型）。
+
 ---
 
 ## 2026.12.20

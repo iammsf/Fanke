@@ -800,10 +800,9 @@ const highlightTerms = (terms: string[]): number => {
     while ((m = re.exec(txt)) !== null) {
       if (m.index > last) frag.appendChild(doc.createTextNode(txt.slice(last, m.index)))
       const mark = doc.createElement('mark')
-      mark.className = 'fanke-icp-mark'
+      mark.className = 'fanke-transient-mark'
       mark.setAttribute('data-fanke-transient-mark', '1')
-      mark.setAttribute('data-icp-mark', '1')
-      mark.setAttribute('data-icp-term', m[0].toLowerCase())
+      mark.setAttribute('data-fanke-mark-term', m[0].toLowerCase())
       mark.textContent = m[0]
       if (!firstMark) firstMark = mark
       frag.appendChild(mark)
@@ -851,7 +850,7 @@ const locateTerm = (term: string): boolean => {
   if (!body) return false
   const marks = Array.from(body.querySelectorAll('mark[data-fanke-transient-mark], mark[data-icp-mark]')) as HTMLElement[]
   const kwLower = kw.toLowerCase()
-  const matched = marks.filter((m) => (m.getAttribute('data-icp-term') || '').toLowerCase() === kwLower || (m.textContent || '').toLowerCase().includes(kwLower))
+  const matched = marks.filter((m) => (m.getAttribute('data-fanke-mark-term') || m.getAttribute('data-icp-term') || '').toLowerCase() === kwLower || (m.textContent || '').toLowerCase().includes(kwLower))
   if (!matched.length) {
     highlightTerms([kw])
     return true
@@ -970,7 +969,7 @@ onMounted(async () => {
               type="button"
               class="mode-tab"
               :title="item.button.tooltip || item.reg.label"
-              @click="runWrapAction(undefined, item.tag)"
+              @click="item.button.action === 'insert' ? emit('insert-node', item.tag) : runWrapAction(undefined, item.tag)"
             >{{ item.button.text || item.reg.label }}</button>
           </template>
         </div>

@@ -839,7 +839,7 @@ await Fanke.callHook('notify.send', {
 
 | 事件 | 触发时机 | 处理器错误的影响 | 主要 payload 字段 |
 | --- | --- | --- | --- |
-| `beforePostCreate` | 创建文章：Markdown 已渲染为 HTML、写库之前 | **中止保存**，HTTP 422 | `PostID=0`、`Post`、`ContentHTML` |
+| `beforePostCreate` | 创建文章：写库之前（HTML 消毒前） | **中止保存**，HTTP 422 | `PostID=0`、`Post`、`ContentHTML` |
 | `afterPostCreated` | 文章插入成功、返回响应之前 | 仅记日志 | `PostID`（新 id）、`Post`、`ContentHTML`（已消毒） |
 | `beforePostUpdate` | 更新文章：写库之前 | **中止保存**，HTTP 422 | `PostID`、`Post`、`OldPost`、`ContentHTML` |
 | `afterPostUpdated` | 文章更新成功之后 | 仅记日志 | `PostID`、`Post`、`OldPost`、`ContentHTML` |
@@ -1035,21 +1035,21 @@ func RegisterLifecycleHandler(slug, event string, fn LifecycleHandler)
 
 ### 6.4 `editor.register`
 
-**作用**：让后台富文本编辑器加载插件的 `editor.js`，插件通过 **Plugin Contract v2** 的 `window.FankeEditor.defineNode()`（旧版 `registerNode()` 作为 v1 兼容垫片保留至 P4）接管自定义标签的插入菜单、工具栏按钮、画布样式/渲染、容器包裹规则与属性面板。
+**作用**：让后台富文本编辑器加载插件的 `editor.js`，插件通过 **Plugin Contract v2** 的 `window.FankeEditor.defineNode()`（旧版 `registerNode()` 垫片已在 P4 移除）接管自定义标签的插入菜单、工具栏按钮、画布样式/渲染、容器包裹规则与属性面板。
 
-- 现已支持 `kind: 'container'`、`preserveWhitespace`、`openEditor`、`customEditorId`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction` 等声明式字段（详见 `doc/plugins.md`）。
+- 现已支持 `kind: 'container'`、`preserveWhitespace`、`openEditor`、`customEditorId`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction`、`contextActions` 等声明式字段（详见 `doc/plugins.md`）。
 - `icp-compliance` 已补齐 `editor.register` 声明与 `editor.ts`，`<icp-overseas>` 的 `valid_children`、画布样式、工具栏按钮及包裹动作均已从核心迁入插件本身；Go 后端的 `sanitize_tags` 仍保持为唯一权威来源。
 
 **宿主行为**：
 
 - 后端 `GET /api/v1/ext` 的 `editors` 数组包含所有“已启用 + 已初始化 + 声明 `editor.register`”的 slug。
 - 后端编辑器首次加载时，为每个 slug 注入 `<script src="/api/v1/ext/{slug}/page/editor.js">`；加载失败（404 等）直接跳过，不影响编辑器本体。
-- 注入前宿主会安装 `window.FankeEditor = { registerNode }`。
+- 注入前宿主会安装 `window.FankeEditor = { defineNode }`。
 
 **插件包内需要提供**：`editor.ts`（安装时自动编译为 `editor.js`，运行时也会按需编译只有 `.ts` 的插件），脚本内调用：
 
 ```js
-window.FankeEditor.registerNode({
+window.FankeEditor.defineNode({
   tag: 'fanke-img',                 // 落库标签名
   label: '图片',
   insertLabel: '插件图片（图注 / 位置 / 样式）',
@@ -1070,7 +1070,7 @@ window.FankeEditor.registerNode({
 })
 ```
 
-`registerNode` 的字段：
+`defineNode` 的字段：
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
@@ -1081,9 +1081,9 @@ window.FankeEditor.registerNode({
 | `attrsFromMedia` | 否 | 从媒体库选中后构造属性，默认 `{ src }` |
 | `toEditor` | 是 | 画布 HTML，返回的根元素必须带 `data-fanke-node="<tag>"`；缺失则注册被忽略 |
 | `fromEditor` | 是 | 从画布节点读回 `{ attrs, caption }`；缺失则注册被忽略 |
-| `panel` | 否 | 属性面板 schema，`fields[].type` 支持 `text` / `number` / `color` / `select` / `checkbox` |
-| `read` | 建议 | 从画布节点读取面板值 |
-| `apply` | 建议 | 把面板值写回画布节点 |
+| `panel` | 否 | 属性面板 schema，`fields[].type` 支持 `text` / `number` / `color` / `select` / `checkbox` / `textarea` |
+| `read` | 建议 | 从画布节点读取面板值（顶层方法，不可嵌套在 `fields[]` 内） |
+| `apply` | 建议 | 把面板值写回画布节点（顶层方法，不可嵌套在 `fields[]` 内） |
 
 **声明方式**：
 

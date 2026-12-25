@@ -104,8 +104,13 @@ func SetSiteHost(raw string) {
 		if u, err := url.Parse("https:" + s); err == nil && u.Host != "" {
 			s = u.Hostname()
 		}
-	} else if i := strings.IndexByte(s, '/'); i >= 0 {
-		s = s[:i]
+	} else {
+		if i := strings.IndexByte(s, '/'); i >= 0 {
+			s = s[:i]
+		}
+		if u, err := url.Parse("https://" + s); err == nil && u.Hostname() != "" {
+			s = u.Hostname()
+		}
 	}
 	activeSiteHost.Store(strings.ToLower(strings.TrimPrefix(s, "www.")))
 }

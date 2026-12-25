@@ -39,6 +39,7 @@
 
 1. 在部署窗口重新对生产 `FankePG` 执行只读 `pg_dump` 备份并校验 `pg_restore --list`（`0018_drop_content_md.sql` 删列不可逆，回滚依赖此备份）。
 2. 确认生产环境已配置 `SITE_URL`（`render.SetSiteHost` 仅在启动时读取 `cfg.SiteURL` 一次，位于 `app.go:93`；若为空，站内绝对链接会被误判为外链并加 `nofollow`）。
-3. 重新打包并更新现网 5 个涉及 `editor.ts` 的插件 zip：`code-highlighter`、`image-viewer`、`icp-compliance`、`friend-links`、`social-card`（`post-revisions` 同步更新 `app.ts` 去除 `content_md`）。
+3. 重新打包并更新现网 6 个涉及改动的插件 zip：`code-highlighter`（`1.1.0`）、`image-viewer`（`1.8`）、`icp-compliance`（`2.1.0`）、`friend-links`（`1.1.0`）、`social-card`（`1.2.0`）、`post-revisions`（`1.1.0`）；另若需 `.docx` 导出则同步更新 `wechat-mp-sync`（`2.1`）。
+   - **重要：`icp-compliance` 手动升级路径**：该插件在 `.github/workflows/release.yml` 的 `EXCLUDED_PLUGINS` 中，不会随常规发布包自动覆盖。升级时须先在后台卸载旧版（**保留** `ext_data_icp_compliance` 数据表），再上传新版 zip 并重新初始化与启用；同时注意后端 `ensureExtensionJS` 不会覆盖磁盘上已存在的旧 `editor.js` / `app.js`，必须通过升级包替换或清理旧 `.js` 后触发重编。
 4. 确认前端静态产物 `.output/public/tinymce/plugins/quickbars/` 随镜像/静态目录一同发布。
 5. **停旧后端 → 启新后端**（禁止新旧并行滚动发布）：`db.Migrate()` 会在后端启动时自动执行 `0018_drop_content_md.sql`（`main.go:47`）；若旧后端仍在运行，查询 `content_md` 会报 500。启动新后端后发布新前端，并验证 `posts` 行数与搜索正常。

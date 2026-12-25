@@ -8,15 +8,8 @@ import (
 )
 
 var (
-	snippetHTMLTagRe   = regexp.MustCompile(`<[^>]+>`)
-	snippetFenceRe     = regexp.MustCompile("(?m)^\\s*```[^\\n]*$")
-	snippetImgRe       = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
-	snippetLinkRe      = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
-	snippetHeadingRe   = regexp.MustCompile(`(?m)^\s*#{1,6}\s+`)
-	snippetQuoteRe     = regexp.MustCompile(`(?m)^\s*>\s?`)
-	snippetListRe      = regexp.MustCompile(`(?m)^\s*(?:[-*+]|\d+\.)\s+`)
-	snippetInlineFmtRe = regexp.MustCompile("[*_~`]+")
-	snippetSpaceRe     = regexp.MustCompile(`\s+`)
+	snippetHTMLTagRe = regexp.MustCompile(`<[^>]+>`)
+	snippetSpaceRe   = regexp.MustCompile(`\s+`)
 )
 
 func splitSearchTerms(q string) []string {
@@ -45,15 +38,8 @@ func cleanTextForSnippet(raw string, stripOverseas bool) string {
 		return ""
 	}
 	s := processICPOverseasContent(raw, stripOverseas)
-	s = snippetFenceRe.ReplaceAllString(s, " ")
-	s = snippetImgRe.ReplaceAllString(s, " $1 ")
-	s = snippetLinkRe.ReplaceAllString(s, " $1 ")
 	s = snippetHTMLTagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
-	s = snippetHeadingRe.ReplaceAllString(s, "")
-	s = snippetQuoteRe.ReplaceAllString(s, "")
-	s = snippetListRe.ReplaceAllString(s, "")
-	s = snippetInlineFmtRe.ReplaceAllString(s, "")
 	s = strings.TrimSpace(snippetSpaceRe.ReplaceAllString(s, " "))
 	return s
 }

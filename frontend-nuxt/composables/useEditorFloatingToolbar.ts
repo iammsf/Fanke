@@ -2,6 +2,7 @@
 // 严禁在此文件内硬编码任何具体插件标签名；全部插件动作由 useEditorRegistry 动态驱动。
 import type { ComputedRef } from 'vue'
 import type { NodeRegistration } from '~/composables/useEditorRegistry'
+import { resolveNodeEditorKind } from '~/composables/useFankeEditorCore'
 
 export interface FloatingToolbarCallbacks {
   getNodes: () => Record<string, NodeRegistration>
@@ -42,21 +43,62 @@ export function getQuickbarsConfig(compact = false) {
   }
 }
 
-/** 收集所有插件在 contextActions 中声明的动态操作（安全去重，零硬编码标签名） */
-function collectContextActionButtons(nodes: Record<string, NodeRegistration>) {
-  const seen = new Set<string>()
-  const list: Array<{ buttonId: string; tag: string; actionId: string }> = []
-  for (const reg of Object.values(nodes)) {
+/** 按插件 tag 独立注册 contextActions，避免跨插件按钮串台（零硬编码标签名） */
+function registerPerTagContextToolbars(
+  ed: any,
+  cb: FloatingToolbarCallbacks,
+  getActiveEl: () => HTMLElement | null,
+  setActiveEl: (el: HTMLElement | null) => void,
+) {
+  const registeredTags = new Set<string>()
+  for (const reg of Object.values(cb.getNodes())) {
+    const safeTag = reg.tag.replace(/[^a-zA-Z0-9_]/g, '_')
+    const actButtons: string[] = []
+    const seen = new Set<string>()
     for (const act of reg.contextActions || []) {
-      const safeTag = reg.tag.replace(/[^a-zA-Z0-9_]/g, '_')
       const safeAct = act.id.replace(/[^a-zA-Z0-9_]/g, '_')
       const buttonId = `fankeCtx_${safeTag}_${safeAct}`
       if (seen.has(buttonId)) continue
       seen.add(buttonId)
-      list.push({ buttonId, tag: reg.tag, actionId: act.id })
+      ed.ui.registry.addButton(buttonId, {
+        ...(act.icon ? { icon: act.icon } : {}),
+        text: act.label,
+        ...(act.tooltip ? { tooltip: act.tooltip } : {}),
+        onAction: () => {
+          const el = getActiveEl()
+          if (!el) return
+          act.onAction(el, {
+            editor: ed,
+            tag: reg.tag,
+            markEdited: cb.onMarkEdited,
+            sync: () => cb.onSync(ed),
+          })
+        },
+      })
+      actButtons.push(buttonId)
     }
+
+    const canEdit = typeof reg.read === 'function' || resolveNodeEditorKind(reg) === 'custom'
+    const items = [
+      ...(canEdit ? ['fankeNodeEdit'] : []),
+      ...actButtons,
+      'fankeNodeDelete',
+    ].join(' ')
+
+    registeredTags.add(reg.tag)
+    ed.ui.registry.addContextToolbar(`fankeNodeBar_${safeTag}`, {
+      predicate: (node: HTMLElement) => {
+        const hit = node?.closest?.('[data-fanke-node]') as HTMLElement | null
+        if (!hit || hit.getAttribute('data-fanke-node') !== reg.tag) return false
+        setActiveEl(hit)
+        return true
+      },
+      items,
+      position: 'node',
+      scope: 'node',
+    })
   }
-  return list
+  return registeredTags
 }
 
 /** 在 TinyMCE setup() 内注册动态插件节点与 fallback 信封的浮动上下文工具栏 */
@@ -114,38 +156,25 @@ export function registerContextToolbars(ed: any, cb: FloatingToolbarCallbacks) {
     },
   })
 
-  // 动态注册插件通过 Plugin Contract v2 声明的 contextActions
-  const dynamicButtons = collectContextActionButtons(cb.getNodes())
-  for (const item of dynamicButtons) {
-    const reg = cb.getNodes()[item.tag]
-    const act = reg?.contextActions?.find((a) => a.id === item.actionId)
-    if (!act) continue
-    ed.ui.registry.addButton(item.buttonId, {
-      ...(act.icon ? { icon: act.icon } : {}),
-      text: act.label,
-      ...(act.tooltip ? { tooltip: act.tooltip } : {}),
-      onAction: () => {
-        if (!activeNodeEl) return
-        act.onAction(activeNodeEl, {
-          editor: ed,
-          tag: item.tag,
-          markEdited: cb.onMarkEdited,
-          sync: () => cb.onSync(ed),
-        })
-      },
-    })
-  }
+  // 为每个插件节点 tag 独立注册上下文工具栏，避免 contextActions 跨插件串台
+  const registeredTags = registerPerTagContextToolbars(
+    ed,
+    cb,
+    () => activeNodeEl,
+    (el) => { activeNodeEl = el },
+  )
 
-  const baseItems = ['fankeNodeEdit', ...dynamicButtons.map((b) => b.buttonId), 'fankeNodeDelete'].join(' ')
-
+  // 兜底：若存在未在 setup 时注册的 [data-fanke-node]，仅显示通用编辑/删除
   ed.ui.registry.addContextToolbar('fankePluginNodeBar', {
     predicate: (node: HTMLElement) => {
       const hit = node?.closest?.('[data-fanke-node]') as HTMLElement | null
       if (!hit) return false
+      const tag = hit.getAttribute('data-fanke-node') || ''
+      if (registeredTags.has(tag)) return false
       activeNodeEl = hit
       return true
     },
-    items: baseItems,
+    items: 'fankeNodeEdit fankeNodeDelete',
     position: 'node',
     scope: 'node',
   })
@@ -231,7 +260,9 @@ export function useEditorFloatingToolbar(editorRef: { value: any }, isEditorRead
         /* ignore */
       }
     }
-    ed.focus?.()
+    if (command !== 'mceLink') {
+      ed.focus?.()
+    }
     refreshActiveStates(ed)
   }
 

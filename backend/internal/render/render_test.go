@@ -217,3 +217,21 @@ func TestSanitizeFriendLinksTag(t *testing.T) {
 		}
 	}
 }
+
+func TestSetSiteHostBareHostPort(t *testing.T) {
+	prev := currentSiteHost()
+	defer SetSiteHost(prev)
+
+	SetSiteHost("boke.masi.fan:8443")
+	if got := currentSiteHost(); got != "boke.masi.fan" {
+		t.Fatalf("SetSiteHost(host:port) = %q, want %q", got, "boke.masi.fan")
+	}
+	SetSiteHost("www.example.com:3000/sub")
+	if got := currentSiteHost(); got != "example.com" {
+		t.Fatalf("SetSiteHost(www.host:port/path) = %q, want %q", got, "example.com")
+	}
+	SetSiteHost("[::1]:8080")
+	if got := currentSiteHost(); got != "::1" {
+		t.Fatalf("SetSiteHost([::1]:8080) = %q, want %q", got, "::1")
+	}
+}
