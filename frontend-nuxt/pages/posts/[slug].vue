@@ -74,7 +74,13 @@ onMounted(() => {
     // 忽略
   }
 })
-const contentHtml = computed(() => ch.transform(fl.transform(sc.transform(iv.transform(fb.render(post.value?.content_html || ''))))))
+const contentHtml = computed(() => {
+  const html = ch.transform(fl.transform(sc.transform(iv.transform(fb.render(post.value?.content_html || '')))))
+  if (!import.meta.client) return html
+  const w = window.innerWidth || document.documentElement.clientWidth || 1280
+  const h = window.innerHeight || document.documentElement.clientHeight || 720
+  return rewriteAdaptiveVideoHtml(html, h > 0 ? w / h : 16 / 9)
+})
 const isBuilderPost = computed(
   () => post.value?.editor_mode === 'builder' && Array.isArray(post.value?.page_blocks?.blocks) && post.value.page_blocks.blocks.length > 0,
 )
@@ -819,6 +825,29 @@ useHead(() => ({
   margin: 1.2em auto;
   border-radius: 10px;
   background: #000;
+}
+.prose :deep(table) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+}
+@media (max-width: 720px) {
+  .prose :deep(th),
+  .prose :deep(td) {
+    min-width: 110px;
+    padding: 8px 10px;
+  }
+  .prose :deep(th) {
+    white-space: nowrap;
+  }
+  .prose :deep(th:first-child),
+  .prose :deep(td:first-child) {
+    min-width: 56px;
+    white-space: nowrap;
+  }
 }
 .prose :deep(iframe) {
   width: 100%;

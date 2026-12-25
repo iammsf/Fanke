@@ -60,6 +60,54 @@ export function pickAdaptiveVideoSource(
   return { bucket, src, poster }
 }
 
+function readAttr(attrs: string, name: string): string {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i')
+  const m = attrs.match(re)
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '') : ''
+}
+
+function setAttr(attrs: string, name: string, value: string): string {
+  const escaped = value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)`, 'i')
+  if (re.test(attrs)) return attrs.replace(re, `${name}="${escaped}"`)
+  return `${attrs} ${name}="${escaped}"`
+}
+
+/**
+ * 纯函数：在客户端 v-html 挂载前重写自适应 <video> 的初始 src / poster / preload="metadata"，
+ * 防止移动端在 initAdaptiveVideos() 执行前先请求横屏 16:9 资源导致闪跳与转圈。
+ * 保留全部 data-src-* / data-poster-* 属性以便横竖屏切换继续生效；
+ * 数据库与 RSS/无 JS 场景仍保持原始回退 src 与 preload="none"。
+ */
+export function rewriteAdaptiveVideoHtml(html: string, ratio: number): string {
+  if (!html || !/data-src-(?:landscape|portrait|square)/i.test(html)) return html
+  return html.replace(/<video\b([^>]*)>/gi, (full, rawAttrs: string) => {
+    const dataset: AdaptiveVideoDataset = {
+      srcLandscape: readAttr(rawAttrs, 'data-src-landscape') || undefined,
+      srcPortrait: readAttr(rawAttrs, 'data-src-portrait') || undefined,
+      srcSquare: readAttr(rawAttrs, 'data-src-square') || undefined,
+      posterLandscape: readAttr(rawAttrs, 'data-poster-landscape') || undefined,
+      posterPortrait: readAttr(rawAttrs, 'data-poster-portrait') || undefined,
+      posterSquare: readAttr(rawAttrs, 'data-poster-square') || undefined,
+    }
+    if (!dataset.srcLandscape && !dataset.srcPortrait && !dataset.srcSquare) return full
+
+    const fallbackSrc = readAttr(rawAttrs, 'src')
+    const fallbackPoster = readAttr(rawAttrs, 'poster')
+    const picked = pickAdaptiveVideoSource(dataset, fallbackSrc, fallbackPoster, ratio)
+
+    let next = rawAttrs
+    if (picked.src) next = setAttr(next, 'src', picked.src)
+    if (picked.poster) next = setAttr(next, 'poster', picked.poster)
+    next = setAttr(next, 'preload', 'metadata')
+    return `<video${next}>`
+  })
+}
+
 function readAdaptiveDataset(el: HTMLVideoElement): AdaptiveVideoDataset {
   return {
     srcLandscape: el.getAttribute('data-src-landscape') || undefined,
