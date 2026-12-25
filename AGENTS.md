@@ -16,6 +16,9 @@
 - **标签安全与回落单一事实源**：
   - `sanitize_tags` 以 **Go 后端**（`extensions/*/info.json` → `settings.tag_sanitize_rules` + `bluemonday` 热切换）为唯一权威来源，前端不得另起一套白名单。
   - 标签回落账本（`settings.tag_fallbacks`、`.fanke-fallback-box`、`data-fanke-orig`）必须永久保留，确保插件禁用/卸载/损坏时历史文章可正常渲染且编辑不丢标签。
+- **对象存储默认目标与凭据保留不变量**：
+  - `useMediaUpload()` 必须先等待 `contributions` 加载并默认选中 S3/R2 插件的 `is_default` 存储桶，禁止在未加载完成或用户未显式选择 `local` 时静默回退到本地磁盘；所有上传入口（含 `MediaLibrary.vue` `pick` 模式直传）均须遵守。
+  - 后端 `preserveBucketCredentials` 与 `s3CredsFrom`（供 `storage.test`、`storage.listBuckets` 与 `PutS3Config` 复用）在表单留空/掩码时必须同时保留已保存的 `AccessKey`、`SecretKey`、`SessionToken`、`ForcePathStyle` 与 `Allowed`，禁止因部分字段未回显而报错或误将 `allowed` 降级为空。
 - **仓库与环境隔离**：
   - 禁止在未获用户明确批准时执行 `git push`。
   - 禁止直接修改生产 `fanke` 数据库（任何变更前必须做只读 `pg_dump` + 快照校验）。
@@ -41,5 +44,6 @@
 2. 确认生产环境已配置 `SITE_URL`（`render.SetSiteHost` 仅在启动时读取 `cfg.SiteURL` 一次，位于 `app.go:93`；若为空，站内绝对链接会被误判为外链并加 `nofollow`）。
 3. 重新打包并更新现网 6 个涉及改动的插件 zip：`code-highlighter`（`1.1.0`）、`image-viewer`（`1.8`）、`icp-compliance`（`2.1.0`）、`friend-links`（`1.1.0`）、`social-card`（`1.2.0`）、`post-revisions`（`1.1.0`）；另若需 `.docx` 导出则同步更新 `wechat-mp-sync`（`2.1`）。
    - **重要：`icp-compliance` 手动升级路径**：该插件在 `.github/workflows/release.yml` 的 `EXCLUDED_PLUGINS` 中，不会随常规发布包自动覆盖。升级时须先在后台卸载旧版（**保留** `ext_data_icp_compliance` 数据表），再上传新版 zip 并重新初始化与启用；同时注意后端 `ensureExtensionJS` 不会覆盖磁盘上已存在的旧 `editor.js` / `app.js`，必须通过升级包替换或清理旧 `.js` 后触发重编。
+   - **重要：手动替换插件文件必同步数据库**：若绕过后台上传直接覆盖磁盘上的插件目录，必须同步根据各插件 `info.json` 更新 `extensions_data` 表中的 `version`、`date`、`description` 与 `hooks`（即 `info.json` 的 `request` 数组），并实测调用新增 hook（否则后端 `InvokeHook` 会报错 `插件未声明该 hook`）。
 4. 确认前端静态产物 `.output/public/tinymce/plugins/quickbars/` 随镜像/静态目录一同发布。
 5. **停旧后端 → 启新后端**（禁止新旧并行滚动发布）：`db.Migrate()` 会在后端启动时自动执行 `0018_drop_content_md.sql`（`main.go:47`）；若旧后端仍在运行，查询 `content_md` 会报 500。启动新后端后发布新前端，并验证 `posts` 行数与搜索正常。

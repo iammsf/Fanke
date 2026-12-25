@@ -14,7 +14,14 @@ export interface AdaptiveVideoPayload {
   posterSquare: string
 }
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = withDefaults(defineProps<{
+  modelValue: boolean
+  mode?: 'insert' | 'edit'
+  initial?: Partial<AdaptiveVideoPayload> | null
+}>(), {
+  mode: 'insert',
+  initial: null,
+})
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   insert: [payload: AdaptiveVideoPayload]
@@ -27,6 +34,9 @@ const open = computed({
   set: (v: boolean) => emit('update:modelValue', v),
 })
 
+const dialogTitle = computed(() => (props.mode === 'edit' ? '编辑 / 替换视频' : '插入多比例自适应视频'))
+const submitLabel = computed(() => (props.mode === 'edit' ? '保存修改' : '插入视频'))
+
 const form = reactive({
   srcLandscape: '',
   srcPortrait: '',
@@ -35,6 +45,26 @@ const form = reactive({
   posterPortrait: '',
   posterSquare: '',
 })
+
+watch(
+  () => props.modelValue,
+  (isOpen) => {
+    if (!isOpen) return
+    if (props.mode === 'edit' && props.initial) {
+      const init = props.initial
+      const hasAnyAdaptive = !!(init.srcLandscape || init.srcPortrait || init.srcSquare)
+      form.srcLandscape = hasAnyAdaptive ? (init.srcLandscape || '') : (init.src || '')
+      form.srcPortrait = init.srcPortrait || ''
+      form.srcSquare = init.srcSquare || ''
+      const hasAnyAdaptivePoster = !!(init.posterLandscape || init.posterPortrait || init.posterSquare)
+      form.posterLandscape = hasAnyAdaptivePoster ? (init.posterLandscape || '') : (init.poster || '')
+      form.posterPortrait = init.posterPortrait || ''
+      form.posterSquare = init.posterSquare || ''
+    } else {
+      reset()
+    }
+  },
+)
 
 type SlotKey = keyof typeof form
 const pickerSlot = ref<SlotKey | ''>('')
@@ -129,7 +159,7 @@ const slots: Array<{
 </script>
 
 <template>
-  <el-dialog v-model="open" title="插入多比例自适应视频" width="min(760px, calc(100vw - 32px))" top="8vh" append-to-body>
+  <el-dialog v-model="open" :title="dialogTitle" width="min(760px, calc(100vw - 32px))" top="8vh" append-to-body>
     <p class="muted" style="font-size: 12.5px; margin: 0 0 14px; line-height: 1.6">
       至少提供一个视频源。播放器会按屏幕比例自动选择最佳版本并回退（默认回退顺序：横屏 → 方形 → 竖屏）。
       未填写比例的封面图也会自动回退。
@@ -154,7 +184,7 @@ const slots: Array<{
 
     <template #footer>
       <el-button @click="open = false">取消</el-button>
-      <el-button type="primary" :disabled="!hasAnyVideo" @click="submit">插入视频</el-button>
+      <el-button type="primary" :disabled="!hasAnyVideo" @click="submit">{{ submitLabel }}</el-button>
     </template>
 
     <el-dialog

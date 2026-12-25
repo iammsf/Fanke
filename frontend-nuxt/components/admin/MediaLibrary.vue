@@ -10,7 +10,7 @@ const { api, fetchAuth } = useAuth()
 const { push } = useToast()
 const { run } = useBusy() // 与 DB/存储交互期间的全屏加载遮罩(兼防连点)
 const { isEnabled, refreshPublic, loaded, contributions, contributionsLoaded, refreshContributions } = useExtensions()
-const { uploadWithRetry, ensureContributions } = useMediaUpload()
+const { uploadWithRetry, ensureContributions, target: uploadTarget, options: uploadTargetOptions, setTarget: setUploadTarget } = useMediaUpload()
 
 const focusActive = computed(() => isEnabled('image-focus'))
 const s3Storage = computed(() => contributions.value?.s3_storage === true)
@@ -111,7 +111,10 @@ const load = async () => {
     if (my === loadSeq) loading.value = false
   }
 }
-onMounted(load)
+onMounted(() => {
+  void ensureContributions()
+  load()
+})
 watch(PER, () => {
   page.value = 1
   selected.value.clear()
@@ -161,7 +164,10 @@ const onPickUpload = async (event: Event) => {
     if (props.accept === 'image' && !file.type.startsWith('image/')) {
       throw new Error('请选择图片文件')
     }
-    const media = await uploadWithRetry(file, (pct) => { pickUploadPct.value = pct })
+    const media = await (async () => {
+      await ensureContributions()
+      return uploadWithRetry(file, (pct) => { pickUploadPct.value = pct })
+    })()
     push(`已上传 ${media.filename}`, true)
     page.value = 1
     await load()
@@ -476,6 +482,16 @@ const dropMissing = async () => {
       <el-button type="primary" size="small" :loading="pickUploading" @click="triggerPickUpload">
         {{ pickUploading ? `上传中 ${pickUploadPct}%` : uploadBtnLabel }}
       </el-button>
+      <el-select
+        v-if="uploadTargetOptions.length > 1"
+        :model-value="uploadTarget"
+        size="small"
+        style="width: 148px"
+        placeholder="上传目标"
+        @update:model-value="(v: string) => setUploadTarget(v)"
+      >
+        <el-option v-for="opt in uploadTargetOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+      </el-select>
       <span v-if="accept === 'video'" class="muted" style="font-size: 12px">支持 MP4 / WebM / MOV</span>
     </div>
 

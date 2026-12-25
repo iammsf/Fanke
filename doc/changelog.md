@@ -6,6 +6,10 @@
 
 ## 2026.12.25
 
+- 修复 `s3CredsFrom` 漏补 `AccessKey` 导致 S3/R2 插件「测试读写 / 获取桶列表」报错，并修复编辑页直传绕过 S3 默认桶及 TinyMCE `<video>` 不可编辑问题：
+  - **S3 凭据保留与测试接口**（`backend/internal/app/handlers_s3.go`）：`s3CredsFrom()` 改用 `preserveBucketCredentials()`，确保 `AccessKey`、`SecretKey`、`SessionToken`、`ForcePathStyle` 与 `Allowed` 在前端留空（`已保存，留空保留`）或传掩码时均从库内完整恢复，不再因漏补 `AccessKey` 报 `endpoint/access_key/secret_key/bucket required`；同步在 `preserveBucketCredentials()` 中保留原有 `Allowed` 策略，防止通过插件设置页保存时把 `allowed` 清空降级为仅允许图片。
+  - **默认上传目标**（`composables/useMediaUpload.ts`、`components/admin/MediaLibrary.vue`）：`target` 初始改为未定态 `''`，在 `contributions` 加载完成后自动选中 `is_default`（或首个启用的）S3/R2 桶；`uploadWithRetry()` 发送前强制 `await ensureContributions()`，确保所有上传入口均遵守默认目标且不静默落盘本地。`MediaLibrary.vue` 的 `pick` 模式顶部工具栏补充存储目标下拉框（默认 R2，可手动切回本地）。
+  - **TinyMCE `<video>` 可视化编辑**（`components/admin/RichTextEditor.vue`、`AdaptiveVideoDialog.vue`、`PostEditor.vue`）：画布内 `<video>` 增加暗色背景、最小高度 `120px` 与选中蓝框，编辑器内临时将 `preload` 切为 `metadata` 渲染首帧预览并通过 `data-fanke-orig-preload` 在落库 HTML（`fromEditorHtml`）无损还原 `preload="none"`；新增 `<video>` 上下文工具栏（`编辑/替换视频`、`删除视频`）与双击打开编辑弹窗，`AdaptiveVideoDialog.vue` 支持 `mode="edit"` 回填与 `replaceVideo()` 原位替换。
 - 修复 `AdaptiveVideoDialog.vue` 嵌套媒体库弹窗 `ResizeObserver` 无限撑高与连续拉取 API 的 Bug：
   - 根因：`AdaptiveVideoDialog.vue` 缺少 scoped `.media-slot` flex 高度约束（原仅定义在 `PostEditor.vue`），打开封面图片选择器时 `MediaLibrary` 高度随内容撑开触发 `ResizeObserver` → `PER` 递增 → 不断重新请求 `/api/v1/admin/media`（响应从 2.5KB 一路涨到 22.5KB+）。
   - 修复：在 `AdaptiveVideoDialog.vue` 补齐 `.media-slot { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }`；同时在 `MediaLibrary.vue` `updateGrid()` 中扣除 pick 模式顶部上传工具栏高度（`44px`）并对列/行数加安全上限（最多 8×6），防止任何未约束容器再次触发无限循环。

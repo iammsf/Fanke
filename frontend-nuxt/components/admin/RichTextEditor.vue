@@ -13,6 +13,17 @@ const emit = defineEmits<{
   'selection-change': [text: string]
   /** 双击插件节点：带上插件提供的面板 schema 与当前值 */
   'edit-node': [payload: { tag: string; label: string; sections: PanelSection[]; values: Record<string, any> }]
+  /** 双击或工具栏编辑原生/自适应 <video> */
+  'edit-video': [payload: {
+    src: string
+    poster: string
+    srcLandscape: string
+    srcPortrait: string
+    srcSquare: string
+    posterLandscape: string
+    posterPortrait: string
+    posterSquare: string
+  }]
 }>()
 
 const { ensureContributions, uploadWithRetry } = useMediaUpload()
@@ -30,6 +41,7 @@ const sourceCodeEl = ref<HTMLTextAreaElement | null>(null)
 let disposed = false
 let pendingNodeEl: HTMLElement | null = null
 let pendingTag = ''
+let pendingVideoEl: HTMLElement | null = null
 let lastEmitted = ''
 let userEdited = false
 
@@ -122,13 +134,95 @@ watch(
   { deep: true },
 )
 
+const openVideoEditor = (el: HTMLElement | null) => {
+  if (!el || el.nodeName !== 'VIDEO') return
+  pendingVideoEl = el
+  const sourceEl = el.querySelector('source')
+  const payload = {
+    src: el.getAttribute('src') || sourceEl?.getAttribute('src') || '',
+    poster: el.getAttribute('poster') || '',
+    srcLandscape: el.getAttribute('data-src-landscape') || '',
+    srcPortrait: el.getAttribute('data-src-portrait') || '',
+    srcSquare: el.getAttribute('data-src-square') || '',
+    posterLandscape: el.getAttribute('data-poster-landscape') || '',
+    posterPortrait: el.getAttribute('data-poster-portrait') || '',
+    posterSquare: el.getAttribute('data-poster-square') || '',
+  }
+  setTimeout(() => emit('edit-video', payload), 0)
+}
+
+const buildVideoHtml = (
+  p: {
+    src: string
+    poster: string
+    srcLandscape: string
+    srcPortrait: string
+    srcSquare: string
+    posterLandscape: string
+    posterPortrait: string
+    posterSquare: string
+  },
+  forEditor: boolean,
+) => {
+  const attrs: string[] = ['controls', 'playsinline']
+  if (forEditor) {
+    attrs.push('preload="metadata"', 'data-fanke-orig-preload="none"')
+  } else {
+    attrs.push('preload="none"')
+  }
+  attrs.push(`src="${esc(p.src)}"`)
+  if (p.poster) attrs.push(`poster="${esc(p.poster)}"`)
+  if (p.srcLandscape) attrs.push(`data-src-landscape="${esc(p.srcLandscape)}"`)
+  if (p.srcPortrait) attrs.push(`data-src-portrait="${esc(p.srcPortrait)}"`)
+  if (p.srcSquare) attrs.push(`data-src-square="${esc(p.srcSquare)}"`)
+  if (p.posterLandscape) attrs.push(`data-poster-landscape="${esc(p.posterLandscape)}"`)
+  if (p.posterPortrait) attrs.push(`data-poster-portrait="${esc(p.posterPortrait)}"`)
+  if (p.posterSquare) attrs.push(`data-poster-square="${esc(p.posterSquare)}"`)
+  return `<video ${attrs.join(' ')}></video>`
+}
+
+const setVideoPreloadForEditor = (html: string): string =>
+  html.replace(/<video\b([^>]*)>/gi, (_full, rawAttrs: string) => {
+    let attrs = rawAttrs
+    const preloadMatch = attrs.match(/\bpreload\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i)
+    const orig = preloadMatch ? (preloadMatch[1] ?? preloadMatch[2] ?? preloadMatch[3] ?? '') : ''
+    if (orig.toLowerCase() === 'metadata') return `<video${attrs}>`
+    if (!/\bdata-fanke-orig-preload\s*=/i.test(attrs)) {
+      attrs += ` data-fanke-orig-preload="${esc(orig)}"`
+    }
+    if (preloadMatch) {
+      attrs = attrs.replace(/\bpreload\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, 'preload="metadata"')
+    } else {
+      attrs += ' preload="metadata"'
+    }
+    return `<video${attrs}>`
+  })
+
+const restoreVideoPreloadFromEditor = (html: string): string =>
+  html.replace(/<video\b([^>]*)>/gi, (_full, rawAttrs: string) => {
+    const origMatch = rawAttrs.match(/\bdata-fanke-orig-preload\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i)
+    if (!origMatch) return `<video${rawAttrs}>`
+    const orig = origMatch[1] ?? origMatch[2] ?? origMatch[3] ?? ''
+    let attrs = rawAttrs.replace(/\s*\bdata-fanke-orig-preload\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '')
+    if (orig) {
+      if (/\bpreload\s*=/i.test(attrs)) {
+        attrs = attrs.replace(/\bpreload\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, `preload="${esc(orig)}"`)
+      } else {
+        attrs += ` preload="${esc(orig)}"`
+      }
+    } else {
+      attrs = attrs.replace(/\s*\bpreload\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '')
+    }
+    return `<video${attrs}>`
+  })
+
 // ---------- 落库 HTML ⇄ 画布 HTML（委托给 useFankeEditorCore，零硬编码插件分支） ----------
 function toEditorHtml(html: string): string {
-  return core.convertToEditorHtml(html, nodes.value, fb)
+  return setVideoPreloadForEditor(core.convertToEditorHtml(html, nodes.value, fb))
 }
 
 function fromEditorHtml(html: string): string {
-  return core.convertFromEditorHtml(html, nodes.value)
+  return restoreVideoPreloadFromEditor(core.convertFromEditorHtml(html, nodes.value))
 }
 
 const syncValue = (ed: any) => {
@@ -463,6 +557,11 @@ const init = computed(() => {
     'div.fanke-fallback-box figcaption { margin-top: 4px; font-size: 13px; color: #909399; }',
     '[data-mce-selected], figure[data-mce-selected], img[data-mce-selected] {',
     '  background: transparent !important; outline: none !important; box-shadow: none !important; }',
+    'video { display: block; max-width: 100%; max-height: 420px; min-height: 120px; width: auto; height: auto;',
+    '  margin: .9em 0; border-radius: 8px; background: #0f172a; border: 2px solid transparent; cursor: pointer; }',
+    'video:hover { border-color: #93c5fd; }',
+    'video[data-mce-selected] { border-color: #4a7dff !important; background: #0f172a !important;',
+    '  box-shadow: 0 0 0 3px rgba(74, 125, 255, 0.25) !important; outline: none !important; }',
     core.collectPluginEditorStyles(nodes.value),
   ].join('\n'),
   setup(ed: any) {
@@ -527,9 +626,47 @@ const init = computed(() => {
       onMarkEdited: () => { userEdited = true },
       onSync: syncValue,
     })
-    // 双击插件节点 → 用插件自己的 schema 弹面板
+    ed.ui.registry.addButton('fankeVideoEdit', {
+      icon: 'edit-block',
+      text: '编辑/替换视频',
+      tooltip: '编辑或替换视频源与封面',
+      onAction: () => {
+        const node = ed.selection?.getNode?.() as HTMLElement | null
+        const videoEl = node?.nodeName === 'VIDEO' ? node : (node?.closest?.('video') as HTMLElement | null)
+        openVideoEditor(videoEl)
+      },
+    })
+    ed.ui.registry.addButton('fankeVideoDelete', {
+      icon: 'remove',
+      text: '删除视频',
+      tooltip: '删除当前视频',
+      onAction: () => {
+        const node = ed.selection?.getNode?.() as HTMLElement | null
+        const videoEl = node?.nodeName === 'VIDEO' ? node : (node?.closest?.('video') as HTMLElement | null)
+        if (!videoEl) return
+        ed.undoManager.transact(() => {
+          ed.dom.remove(videoEl)
+        })
+        userEdited = true
+        syncValue(ed)
+      },
+    })
+    ed.ui.registry.addContextToolbar('fankeVideo', {
+      predicate: (el: Element) => el?.nodeName === 'VIDEO',
+      items: 'fankeVideoEdit fankeVideoDelete',
+      position: 'node',
+      scope: 'node',
+    })
+    // 双击插件节点 → 用插件自己的 schema 弹面板；双击 <video> → 编辑/替换视频
     ed.on('dblclick', (e: any) => {
-      const el = (e.target as HTMLElement)?.closest?.('[data-fanke-node]') as HTMLElement | null
+      const target = e.target as HTMLElement | null
+      const videoEl = target?.nodeName === 'VIDEO' ? target : (target?.closest?.('video') as HTMLElement | null)
+      if (videoEl) {
+        e?.preventDefault?.()
+        openVideoEditor(videoEl)
+        return
+      }
+      const el = target?.closest?.('[data-fanke-node]') as HTMLElement | null
       if (!el) return
       e?.preventDefault?.()
       openNodeEditor(el)
@@ -635,7 +772,7 @@ const insertVideo = (m: MediaItem) => {
   syncValue(ed)
 }
 
-/** 插入多比例自适应 <video>（不输出 <source> 子节点，使用 preload="none" 避免移动端双下载） */
+/** 插入多比例自适应 <video>（不输出 <source> 子节点，落库保持 preload="none" 避免移动端双下载，编辑器内用 metadata 预览首帧） */
 const insertAdaptiveVideo = (p: {
   src: string
   poster: string
@@ -646,23 +783,46 @@ const insertAdaptiveVideo = (p: {
   posterPortrait: string
   posterSquare: string
 }) => {
-  const attrs: string[] = ['controls', 'playsinline', 'preload="none"', `src="${esc(p.src)}"`]
-  if (p.poster) attrs.push(`poster="${esc(p.poster)}"`)
-  if (p.srcLandscape) attrs.push(`data-src-landscape="${esc(p.srcLandscape)}"`)
-  if (p.srcPortrait) attrs.push(`data-src-portrait="${esc(p.srcPortrait)}"`)
-  if (p.srcSquare) attrs.push(`data-src-square="${esc(p.srcSquare)}"`)
-  if (p.posterLandscape) attrs.push(`data-poster-landscape="${esc(p.posterLandscape)}"`)
-  if (p.posterPortrait) attrs.push(`data-poster-portrait="${esc(p.posterPortrait)}"`)
-  if (p.posterSquare) attrs.push(`data-poster-square="${esc(p.posterSquare)}"`)
-  const html = `<video ${attrs.join(' ')}></video><p>&nbsp;</p>`
   if (editorMode.value === 'code') {
-    sourceCode.value += `\n${html}`
+    sourceCode.value += `\n${buildVideoHtml(p, false)}<p>&nbsp;</p>`
     onSourceInput()
     return
   }
   const ed = editor.value
   if (!isEditorReady(ed)) return
-  ed.insertContent(html)
+  ed.insertContent(`${buildVideoHtml(p, true)}<p>&nbsp;</p>`)
+  userEdited = true
+  syncValue(ed)
+}
+
+/** 替换当前正在编辑的 <video> 节点 */
+const replaceVideo = (p: {
+  src: string
+  poster: string
+  srcLandscape: string
+  srcPortrait: string
+  srcSquare: string
+  posterLandscape: string
+  posterPortrait: string
+  posterSquare: string
+}) => {
+  const ed = editor.value
+  if (!isEditorReady(ed) || !pendingVideoEl) {
+    insertAdaptiveVideo(p)
+    return
+  }
+  const target = pendingVideoEl
+  pendingVideoEl = null
+  ed.undoManager.transact(() => {
+    const tmp = ed.getDoc().createElement('div')
+    tmp.innerHTML = buildVideoHtml(p, true)
+    const nextEl = tmp.firstElementChild
+    if (nextEl && target.parentNode) {
+      target.parentNode.replaceChild(nextEl, target)
+      ed.selection.select(nextEl)
+    }
+  })
+  ed.nodeChanged()
   userEdited = true
   syncValue(ed)
 }
@@ -925,6 +1085,7 @@ defineExpose({
   insertPlainImage,
   insertVideo,
   insertAdaptiveVideo,
+  replaceVideo,
   applyNodeSettings,
   flush,
   getContent,

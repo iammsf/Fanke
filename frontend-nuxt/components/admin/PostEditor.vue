@@ -126,15 +126,28 @@ const openMedia = (t: Exclude<MediaTarget, ''>) => {
   mediaTarget.value = t
 }
 const adaptiveVideoDlgOpen = ref(false)
+const adaptiveVideoMode = ref<'insert' | 'edit'>('insert')
+const adaptiveVideoInitial = ref<any>(null)
 const onEditorMedia = (mode: 'plain' | 'video' | 'adaptive-video') => {
   if (mode === 'adaptive-video') {
+    adaptiveVideoMode.value = 'insert'
+    adaptiveVideoInitial.value = null
     adaptiveVideoDlgOpen.value = true
     return
   }
   openMedia(mode === 'video' ? 'insert-video' : 'insert-plain')
 }
+const onEditVideo = (payload: any) => {
+  adaptiveVideoMode.value = 'edit'
+  adaptiveVideoInitial.value = payload
+  adaptiveVideoDlgOpen.value = true
+}
 const onInsertAdaptiveVideo = (payload: any) => {
-  richEditor.value?.insertAdaptiveVideo?.(payload)
+  if (adaptiveVideoMode.value === 'edit') {
+    richEditor.value?.replaceVideo?.(payload)
+  } else {
+    richEditor.value?.insertAdaptiveVideo?.(payload)
+  }
 }
 const onPickerNode = (tag: string) => {
   const reg = editorNodes.value[tag]
@@ -795,6 +808,7 @@ const openFullscreenBuilder = async () => {
           @media="onEditorMedia"
           @insert-node="onPickerNode"
           @edit-node="openNodeDialog"
+          @edit-video="onEditVideo"
           @selection-change="onEditorSelection"
         />
         <div class="hint" style="font-size:12px;color:var(--muted);margin-top:6px">
@@ -866,8 +880,13 @@ const openFullscreenBuilder = async () => {
       </template>
     </el-dialog>
 
-    <!-- 多比例自适应视频插入弹窗 -->
-    <AdaptiveVideoDialog v-model="adaptiveVideoDlgOpen" @insert="onInsertAdaptiveVideo" />
+    <!-- 多比例自适应视频插入 / 编辑弹窗 -->
+    <AdaptiveVideoDialog
+      v-model="adaptiveVideoDlgOpen"
+      :mode="adaptiveVideoMode"
+      :initial="adaptiveVideoInitial"
+      @insert="onInsertAdaptiveVideo"
+    />
 
     <!-- 自定义弹窗编辑器：由插件通过 customEditorId 声明触发 -->
     <CodeBlockDialog

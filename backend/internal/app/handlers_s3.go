@@ -158,6 +158,9 @@ func preserveBucketCredentials(c, prev media.S3Config) media.S3Config {
 	if c.ForcePathStyle == nil {
 		c.ForcePathStyle = prev.ForcePathStyle
 	}
+	if c.Allowed == "" && prev.Allowed != "" {
+		c.Allowed = prev.Allowed
+	}
 	return c
 }
 
@@ -196,13 +199,7 @@ func (a *App) s3CredsFrom(r *http.Request, in media.S3Config) media.S3Config {
 	s, _ := a.DB.S3Settings(r.Context())
 	for _, c := range s.Buckets {
 		if (in.ID != "" && in.ID == c.ID) || (in.ID == "" && in.Bucket == c.Bucket && in.Endpoint == c.Endpoint) {
-			if in.SecretKey == "" || in.SecretKey == secretMask {
-				in.SecretKey = c.SecretKey
-			}
-			if in.SessionToken == "" || in.SessionToken == secretMask {
-				in.SessionToken = c.SessionToken
-			}
-			return in
+			return preserveBucketCredentials(in, c)
 		}
 	}
 	return in
