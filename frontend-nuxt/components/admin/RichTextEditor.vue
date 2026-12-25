@@ -38,6 +38,26 @@ onBeforeUnmount(() => {
 })
 
 const isEditorReady = (ed: any): boolean => !!(ed && !ed.removed && typeof ed.getBody === 'function' && ed.getBody())
+const floating = useEditorFloatingToolbar(editor, isEditorReady)
+
+const openNodeEditor = (el: HTMLElement) => {
+  try {
+    const tag = el.getAttribute('data-fanke-node') || ''
+    const reg = nodes.value[tag]
+    if (!reg || typeof reg.read !== 'function') return
+    pendingNodeEl = el
+    pendingTag = tag
+    const payload = {
+      tag,
+      label: reg.label,
+      sections: reg.panel?.sections || [],
+      values: reg.read(el),
+    }
+    setTimeout(() => emit('edit-node', payload), 0)
+  } catch (err) {
+    console.error('[editor] 打开节点设置失败', err)
+  }
+}
 
 const esc = core.escEditorAttr
 const escapeHtml = core.escEditorHtml
@@ -401,9 +421,10 @@ const init = computed(() => {
     tools: { title: '工具', items: 'fankeSource wordcount' },
   },
   language: 'zh_CN',
-  plugins: 'autoresize codesample lists link table wordcount',
+  plugins: 'autoresize codesample lists link quickbars table wordcount',
   toolbar:
     `undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | ${toolbarTail}`,
+  ...floating.getQuickbarsConfig(),
   branding: false,
   promotion: false,
   convert_urls: false,
@@ -493,27 +514,20 @@ const init = computed(() => {
       if (!isEditorReady(ed)) return
       emit('selection-change', (ed.selection.getContent({ format: 'text' }) || '').trim())
     })
+    floating.bindEditorFocus(ed)
+    floating.registerContextToolbars(ed, {
+      getNodes: () => nodes.value,
+      isEditorReady,
+      onEditNode: openNodeEditor,
+      onMarkEdited: () => { userEdited = true },
+      onSync: syncValue,
+    })
     // 双击插件节点 → 用插件自己的 schema 弹面板
     ed.on('dblclick', (e: any) => {
-      try {
-        const el = (e.target as HTMLElement)?.closest?.('[data-fanke-node]') as HTMLElement | null
-        if (!el) return
-        e?.preventDefault?.()
-        const tag = el.getAttribute('data-fanke-node') || ''
-        const reg = nodes.value[tag]
-        if (!reg) return
-        pendingNodeEl = el
-        pendingTag = tag
-        const payload = {
-          tag,
-          label: reg.label,
-          sections: reg.panel?.sections || [],
-          values: reg.read(el),
-        }
-        setTimeout(() => emit('edit-node', payload), 0)
-      } catch (err) {
-        console.error('[editor] 打开节点设置失败', err)
-      }
+      const el = (e.target as HTMLElement)?.closest?.('[data-fanke-node]') as HTMLElement | null
+      if (!el) return
+      e?.preventDefault?.()
+      openNodeEditor(el)
     })
     ed.on('contextmenu', (e: any) => {
       captureHtmlTarget(ed, (e?.target as HTMLElement) || null)
@@ -927,6 +941,7 @@ onMounted(async () => {
     import('tinymce/plugins/codesample'),
     import('tinymce/plugins/link'),
     import('tinymce/plugins/lists'),
+    import('tinymce/plugins/quickbars'),
     import('tinymce/plugins/table'),
     import('tinymce/plugins/wordcount'),
   ])
@@ -994,6 +1009,28 @@ onMounted(async () => {
         <button type="button" class="hint-btn primary" @click="applyInlineHtmlEdit()">应用</button>
         <button type="button" class="hint-btn" @click="cancelInlineHtmlEdit()">取消</button>
         <span class="hint-tip">Ctrl+Enter 应用 · Esc 取消</span>
+      </div>
+
+      <div
+        v-if="floating.mobileBarVisible.value && editorMode === 'visual'"
+        class="mobile-quick-bar"
+        :style="floating.mobileBarStyle.value"
+        role="toolbar"
+        aria-label="移动端快捷格式栏"
+        @pointerdown.prevent
+        @mousedown.prevent
+      >
+        <button
+          v-for="act in floating.mobileActions"
+          :key="act.id"
+          type="button"
+          class="mobile-quick-btn"
+          :class="{ active: !!floating.activeStates[act.id] }"
+          :title="act.title"
+          @pointerdown.prevent
+          @mousedown.prevent
+          @click="floating.runMobileCommand(act.command)"
+        >{{ act.label }}</button>
       </div>
     </div>
     <template #fallback><div class="rich-editor-loading">编辑器加载中…</div></template>
@@ -1098,5 +1135,38 @@ onMounted(async () => {
 }
 .hint-btn:hover {
   opacity: 0.9;
+}
+.mobile-quick-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 4px 6px;
+  overflow-x: auto;
+  border-radius: 999px;
+  background: rgba(24, 28, 36, 0.94);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(8px);
+}
+.mobile-quick-btn {
+  flex: 0 0 auto;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #e5e7eb;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mobile-quick-btn.active {
+  background: #4a7dff;
+  color: #fff;
 }
 </style>

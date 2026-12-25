@@ -58,6 +58,14 @@ export interface EditorToolbarButton {
   onAction?: (ctx: EditorWrapContext & { openInsert: (tag: string) => void }) => boolean | void
 }
 
+export interface EditorContextAction {
+  id: string
+  label: string
+  icon?: string
+  tooltip?: string
+  onAction: (el: HTMLElement, ctx: { editor: any; tag: string; sync: () => void; markEdited: () => void }) => void
+}
+
 export interface NodeRegistration {
   /** 协议版本：defineNode 默认 2，registerNode v1 垫片默认 1 */
   version?: 1 | 2
@@ -103,6 +111,8 @@ export interface NodeRegistration {
   apply?: (el: HTMLElement, values: Record<string, any>) => void
   /** 可选：画布节点内图片加载失败时的兜底回调（仅替换展示，不改写节点属性） */
   onImageError?: (el: HTMLElement, img: HTMLImageElement) => void
+  /** 可选：浮动上下文工具栏中的自定义扩展操作（Edit/Delete 由核心通用提供） */
+  contextActions?: EditorContextAction[]
   /** 可选：本地回落模板镜像说明（运行时权威账本仍由 Go settings.tag_fallbacks 提供） */
   fallback?: string
 }

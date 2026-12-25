@@ -24,9 +24,15 @@
   - **备份导出改为原生 HTML**：`handlers_backup.go` 将 `renderPostBackupMarkdown`（`.md`）替换为 `renderPostBackupHTML`（`.html`，HTML 注释头保存元数据 + 正文 HTML），确认仓库无 `.md` 导入端点；同步更新 `pages/admin/settings.vue` 文案、`extensions/post-revisions/app.ts`、`frontend-nuxt/types/index.ts` 与 `PostEditor.vue` 注释。
   - **修复站内链接误加 `rel="nofollow"`**：`internal/render/render.go` 中 `bluemonday.UGCPolicy()` 改为 `RequireNoFollowOnLinks(false)`，新增 `SetSiteHost(cfg.SiteURL)`（在 `app.New` 初始化）与 `applyExternalLinkPolicy`，仅对外部及协议相对外链附加 `rel="nofollow noopener"` 与 `target="_blank"`，相对路径/锚点/同站链接不再被误标 `nofollow`。补充 `TestLinkNoFollowPolicy` 5 组单测全绿。
   - **CI 回归守卫**：新增 `scripts/check-no-markdown.sh` 禁止 `content_md|goldmark|html2md` 回归（排除历史迁移与文档），并接入 `.github/workflows/release.yml` 的 `test` job。
-- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/hooks.md`、`doc/changelog.md`（P1 本地提交 `006ef94`）。
-  - **P3（待执行）**：TinyMCE 8 悬浮选区气泡工具栏（Floating Selection Bubble Toolbar）、排版与拖拽上传体验打磨。
-  - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口。
+- **P3 浮动选区气泡工具栏与移动端 `visualViewport` 适配**：
+  - **TinyMCE 8 `quickbars` 自托管打包**：同步 `node_modules/tinymce/plugins/quickbars/`（v8.10.0）至 `frontend-nuxt/public/tinymce/plugins/quickbars/` 并在 `RichTextEditor.vue` 动态 `import('tinymce/plugins/quickbars')`，消除缺失插件与外链风险。
+  - **核心模块化（`frontend-nuxt/composables/useEditorFloatingToolbar.ts`）**：
+    - 桌面选区气泡（`quickbars_selection_toolbar`）：`blocks bold italic underline strikethrough | forecolor backcolor | quicklink | alignleft aligncenter alignright | removeformat`；禁用 `quickbars_insert_toolbar` 与 `quickbars_image_toolbar`。
+    - 动态插件节点上下文栏（`addContextToolbar`）：选中任意 `[data-fanke-node]` 弹出「编辑 / 删除」及插件通过 Plugin Contract v2 `contextActions` 声明的自定义按钮（零硬编码标签名）；选中 `.fanke-fallback-box` / `[data-fanke-fallback]` 弹出「插件停用(已保留原标签) / 删除」，保护 `data-fanke-orig`。
+    - 移动端 / 窄屏 `visualViewport` 快捷栏：监听 `window.visualViewport`（`resize`/`scroll`）动态避让软键盘，提供 `B / I / U / S / 引用 / 无序列表 / 有序列表 / 链接 / 清除格式`；全部按钮绑定 `@pointerdown.prevent` + `@mousedown.prevent`，并通过 TinyMCE `selection.getBookmark(2, true)` / `moveToBookmark` 保持焦点与选区不丢失。
+  - **验证**：`scripts/check-no-markdown.sh` 通过，核心编辑器 5 文件零插件硬编码分支，`npm run build`（`nuxt generate`）通过且 `.output/public/tinymce/plugins/quickbars/` 完整就位。
+- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`）。
+  - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口，完成 Plugin Contract v2 收口。
 
 ---
 

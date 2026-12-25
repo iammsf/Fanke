@@ -31,6 +31,6 @@
 
 - **P0（已完成 2026-12-24）**：生产 `fanke` 只读 `pg_dump` + 27 篇文章 JSON/HTML 快照基线备份（`27` 篇 / `23` 公开）。
 - **P1（已提交 `006ef94`，2026-12-24）**：抽取 `useFankeEditorCore` 与 `CodeBlockDialog.vue`，落地 Plugin Contract v2（`defineNode` + v1 `registerNode` 兼容垫片），彻底移除核心中 `fanke-code` / `fanke-img` / `icp-overseas` 3 处硬编码泄漏。
-- **P2（已完成 2026-12-24）**：彻底清除所有 Markdown 痕迹（移除 `goldmark`、`html2md.go`、`content_md` 及 `.md` 导出；确认无 `.md` 导入端点），新增迁移 `0018_drop_content_md.sql`（已在隔离库 `fanke_staging_p2` 验证零丢失并清理），修复站内链接误加 `rel="nofollow"`（`bluemonday.UGCPolicy().RequireNoFollowOnLinks(false)` + 仅外链附加 `rel="nofollow noopener"` 与 `target="_blank"`），新增 `scripts/check-no-markdown.sh` 并接入 `.github/workflows/release.yml`。
-- **P3（待执行）**：TinyMCE 8 悬浮选区气泡工具栏（Floating Selection Bubble Toolbar）、排版与拖拽图片上传优化。
+- **P2（已提交 `f24ee16`，2026-12-24）**：彻底清除所有 Markdown 痕迹（移除 `goldmark`、`html2md.go`、`content_md` 及 `.md` 导出；确认无 `.md` 导入端点），新增迁移 `0018_drop_content_md.sql`（已在隔离库 `fanke_staging_p2` 验证零丢失并清理），修复站内链接误加 `rel="nofollow"`（`bluemonday.UGCPolicy().RequireNoFollowOnLinks(false)` + 仅外链附加 `rel="nofollow noopener"` 与 `target="_blank"`），新增 `scripts/check-no-markdown.sh` 并接入 `.github/workflows/release.yml`。
+- **P3（已完成 2026-12-24）**：新增 `useEditorFloatingToolbar.ts`，自托管打包并启用 TinyMCE 8 `quickbars` 桌面选区浮动气泡工具栏（禁用 `quickbars_insert_toolbar` 与 `quickbars_image_toolbar`），注册动态插件节点与回落信封 `addContextToolbar`（Plugin Contract v2 新增可选 `contextActions`），并实现基于 `visualViewport` + `pointerdown.prevent` + selection bookmark 的移动端快捷格式栏。
 - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与历史 `wrapOverseas` 转发入口，完成插件协议 v2 收口。
