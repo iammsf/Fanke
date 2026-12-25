@@ -38,6 +38,12 @@
 - **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`、P3 `420c836`、P4 `02ca251`）。
 - **B师兄验收跟进修复**：修正 `AGENTS.md` 上线检查清单（补充 `SITE_URL` 检查，明确 `db.Migrate()` 启动自动执行需「停旧启新」而非滚动发布），将 `useEditorFloatingToolbar.ts` 纳入核心零硬编码清单；窄屏/触屏禁用 `quickbars_selection_toolbar` 避免与移动端快捷栏重叠；清理 `normalize_images.go` 残留 Markdown 注释。
 
+### 扩展功能：`.docx` 文章导出（`wechat-mp-sync` v2.1）
+
+- 在唯一图文导出插件 `extensions/wechat-mp-sync/`（「多平台图文推送」v2.0 → v2.1）中新增 **「导出 .docx」** 按钮（面向抖音创作者中心「发布文章 → 一键导入」等场景）。
+- 新增 `backend/internal/app/hooks_docx_export.go`（注册非公开 Hook `docx_export.generate` 并在 `middleware.go` 配置限流 `30/min`）：直接基于纯 `content_html` 生成标准 OOXML `.docx` ZIP（`[Content_Types].xml`、`_rels/.rels`、`word/document.xml`、`word/styles.xml`、`word/media/*`），支持标题/对齐/颜色/加粗斜体/引用/列表/链接/表格/`<pre>`/`<fanke-code>`/`<fanke-img>`/`<social-card>`/`<fanke-friend-links>`，按 `strip_tags` 剥离 `<icp-overseas>`；支持嵌入 `data:` URI、本地 `/uploads/` 及经 `netutil.ValidateURL` + `netutil.SafeDialContext("")` 校验的安全 HTTP 图片。
+- 新增 `TestDocxExportGenerateValidOOXML` 单测并通过。
+
 ---
 
 ## 2026.12.20

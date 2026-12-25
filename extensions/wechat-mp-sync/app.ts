@@ -786,6 +786,63 @@ async function syncCurrentPost(forceNew: boolean) {
   await refreshPreview()
 }
 
+async function exportCurrentDocx() {
+  if (!editorState.content && !editorState.title && !editorState.post_id) {
+    showToast('当前文章内容为空，无法导出 .docx', false)
+    return
+  }
+  const btn = $('btnExportDocx')
+  const oldText = btn ? btn.textContent : '导出 .docx'
+  if (btn) {
+    btn.disabled = true
+    btn.textContent = '导出中…'
+  }
+  try {
+    const res = await Fanke.callHook('docx_export.generate', {
+      post_id: editorState.post_id || 0,
+      title: editorState.title,
+      summary: editorState.summary,
+      content_html: editorState.content,
+      strip_tags: [...stripTags]
+    })
+    const b64 = String(res?.content_base64 || '')
+    if (!b64) {
+      throw new Error('服务端未返回 .docx 数据')
+    }
+    const bin = atob(b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i)
+    }
+    const mime = res?.mime || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    const filename = res?.filename || 'article.docx'
+    const blob = new Blob([bytes], { type: mime })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+
+    const warns = Array.isArray(res?.warnings) ? res.warnings : []
+    if (warns.length) {
+      $('panelWarn').classList.remove('hidden')
+      $('panelWarn').innerHTML = warns.map((w: string) => `<div>• [DOCX] ${esc(w)}</div>`).join('')
+    }
+    const imgCount = Number(res?.image_count || 0)
+    showToast(`已导出 ${filename}（嵌入 ${imgCount} 张图片）`, true)
+  } catch (e: any) {
+    showToast('导出 .docx 失败: ' + (e?.message || e), false)
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = oldText
+    }
+  }
+}
+
 // ==================== 启动入口 ====================
 async function boot() {
   if (isPanel) {
@@ -808,6 +865,7 @@ async function boot() {
     $('btnRefreshPreview').addEventListener('click', refreshPreview)
     $('btnSyncDraft').addEventListener('click', () => syncCurrentPost(false))
     $('btnSyncNew').addEventListener('click', () => syncCurrentPost(true))
+    $('btnExportDocx').addEventListener('click', exportCurrentDocx)
     updatePanelTargetUI()
     updatePanelPreviewTabUI()
 

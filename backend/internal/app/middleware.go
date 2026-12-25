@@ -109,6 +109,7 @@ var hookRateLimits = map[string]int{
 	"interact.manage":         60,
 	"wechat_mp.manage":        30,
 	"wechat_mp.sync":          20,
+	"docx_export.generate":    30,
 	"icp.policy":              240,
 	"icp.manage":              60,
 }
