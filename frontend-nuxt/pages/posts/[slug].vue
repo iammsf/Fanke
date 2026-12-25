@@ -803,6 +803,23 @@ useHead(() => ({
   height: auto;
   cursor: zoom-in;
 }
+.prose :deep(video) {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1.2em auto;
+  border-radius: 10px;
+  background: #000;
+}
+.prose :deep(iframe) {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 10px;
+  display: block;
+  margin: 1.2em auto;
+}
 
 /* 三层代码块容器：外层圆角裁切，内层独立横向滚动 */
 .prose :deep(.code-window) {

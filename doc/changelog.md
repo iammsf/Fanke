@@ -6,6 +6,10 @@
 
 ## 2026.12.25
 
+- 新增文章视频支持（原生 `<video controls>` + 来源白名单 B站/YouTube `<iframe>`）：
+  - 后端 `internal/render/render.go` 在核心消毒策略放行 `<video>`/`<source>`（拒绝 `javascript:`/`data:`/`//` 协议相对 URL）及仅限 `player.bilibili.com` / `www.youtube.com` / `www.youtube-nocookie.com` 的 HTTPS `<iframe>`，并增加 `applyIframePolicy` 后置剥离无合法 `src` 的空 `<iframe>` 且强制 `sandbox` / `referrerpolicy` / `loading="lazy"`；补充 `TestSanitizeVideoAndIframe` 单测。
+  - `MediaLibrary.vue` 增加 `accept` 属性（`all`/`image`/`video`）、视频 `<video preload="metadata" muted>` 缩略图与“插入视频”按钮；`PostEditor.vue` 与 `settings.vue` 在封面/图片选择场景强制 `accept="image"` 并在 `pickCover` 校验图片 MIME。
+  - `RichTextEditor.vue` 启用内置 TinyMCE 8 `media` 插件，在 `fankeInsert` 菜单新增“插入视频（媒体库）”与“嵌入 B站 / YouTube”，并暴露 `insertVideo()`；`pages/posts/[slug].vue` 增加响应式 `video` / `iframe` 样式。
 - 修复后台文章列表（`pages/admin/posts/index.vue`）`操作` 列宽过窄（`236px` → `268px`，按钮 `gap: 10px` 且 `white-space: nowrap`）导致右侧 `删除` 按钮被截断出现省略号的问题。
 
 ## 2026.12.24（分支 `feat/editor-plugin-contract-v2`）

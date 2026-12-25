@@ -235,3 +235,60 @@ func TestSetSiteHostBareHostPort(t *testing.T) {
 		t.Fatalf("SetSiteHost([::1]:8080) = %q, want %q", got, "::1")
 	}
 }
+
+func TestSanitizeVideoAndIframe(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []string
+		bad  []string
+	}{
+		{
+			name: "valid native video with source and poster",
+			in:   `<video controls playsinline preload="metadata" src="/uploads/2026/12/demo.mp4" poster="/uploads/2026/12/poster.jpg" width="1280" height="720" onclick="alert(1)"><source src="/uploads/2026/12/demo.mp4" type="video/mp4"></video>`,
+			want: []string{`<video`, `controls`, `playsinline`, `preload="metadata"`, `src="/uploads/2026/12/demo.mp4"`, `poster="/uploads/2026/12/poster.jpg"`, `<source src="/uploads/2026/12/demo.mp4" type="video/mp4">`, `</video>`},
+			bad:  []string{`onclick`},
+		},
+		{
+			name: "valid bilibili iframe gets hardened attrs",
+			in:   `<iframe src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&amp;high_quality=1" allowfullscreen="true" scrolling="no" frameborder="0"></iframe>`,
+			want: []string{`<iframe`, `src="https://player.bilibili.com/player.html?bvid=BV1xx411c7mD&amp;high_quality=1"`, `sandbox="allow-scripts allow-same-origin allow-presentation"`, `referrerpolicy="strict-origin-when-cross-origin"`, `loading="lazy"`, `</iframe>`},
+		},
+		{
+			name: "valid youtube and youtube-nocookie iframes",
+			in:   `<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"></iframe>`,
+			want: []string{`src="https://www.youtube.com/embed/dQw4w9WgXcQ"`, `src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"`, `sandbox="allow-scripts allow-same-origin allow-presentation"`},
+		},
+		{
+			name: "unsafe video and source URLs stripped",
+			in:   `<video controls src="javascript:alert(1)" poster="data:image/svg+xml;base64,PHN2Zz4="><source src="//evil.example/a.mp4" type="video/mp4"></video>`,
+			bad:  []string{`javascript:`, `data:image`, `//evil.example`},
+		},
+		{
+			name: "arbitrary origin iframe completely removed",
+			in:   `<p>前文</p><iframe src="https://evil.example/embed" width="600" height="400">fallback</iframe><p>后文</p>`,
+			want: []string{`<p>前文</p>`, `<p>后文</p>`},
+			bad:  []string{`<iframe`, `</iframe>`, `evil.example`, `fallback`},
+		},
+		{
+			name: "protocol-relative and http iframe removed",
+			in:   `<iframe src="//player.bilibili.com/player.html?bvid=BV1"></iframe><iframe src="http://player.bilibili.com/player.html?bvid=BV2"></iframe>`,
+			bad:  []string{`<iframe`, `</iframe>`, `BV1`, `BV2`},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := SanitizeHTML(tt.in)
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Fatalf("SanitizeHTML() missing %q in %q", w, got)
+				}
+			}
+			for _, b := range tt.bad {
+				if strings.Contains(strings.ToLower(got), strings.ToLower(b)) {
+					t.Fatalf("SanitizeHTML() retained unwanted %q in %q", b, got)
+				}
+			}
+		})
+	}
+}

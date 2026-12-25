@@ -98,9 +98,14 @@ const onCustomEditorSave = (payload: { mode: 'insert' | 'edit'; attrs: Record<st
 }
 
 // 全页只保留一个媒体选择对话框 + 一个 MediaLibrary 实例,按 target 复用。
-type MediaTarget = '' | 'cover' | 'insert-plain' | 'node'
+type MediaTarget = '' | 'cover' | 'insert-plain' | 'insert-video' | 'node'
 const mediaTarget = ref<MediaTarget>('')
 const pendingNodeTag = ref('')
+const mediaAccept = computed<'all' | 'image' | 'video'>(() => {
+  if (mediaTarget.value === 'insert-video') return 'video'
+  if (mediaTarget.value === 'cover' || mediaTarget.value === 'insert-plain') return 'image'
+  return 'all'
+})
 const mediaDlgOpen = computed({
   get: () => !!mediaTarget.value,
   set: (v: boolean) => {
@@ -111,6 +116,7 @@ const mediaDlgTitle = computed(() => {
   switch (mediaTarget.value) {
     case 'cover': return '选择封面'
     case 'insert-plain': return '插入普通图片'
+    case 'insert-video': return '插入视频'
     case 'node': return `插入${nodeLabelOf(pendingNodeTag.value)}`
     default: return '媒体库'
   }
@@ -119,7 +125,7 @@ const nodeLabelOf = (tag: string) => editorNodes.value[tag]?.label || nodeLabel.
 const openMedia = (t: Exclude<MediaTarget, ''>) => {
   mediaTarget.value = t
 }
-const onEditorMedia = (_mode: 'plain') => openMedia('insert-plain')
+const onEditorMedia = (mode: 'plain' | 'video') => openMedia(mode === 'video' ? 'insert-video' : 'insert-plain')
 const onPickerNode = (tag: string) => {
   const reg = editorNodes.value[tag]
   const kind = editorCore.resolveNodeEditorKind(reg)
@@ -149,6 +155,7 @@ const onPickerNode = (tag: string) => {
 const onMediaPick = (m: MediaItem) => {
   if (mediaTarget.value === 'cover') pickCover(m)
   else if (mediaTarget.value === 'insert-plain') insertPlainMedia(m)
+  else if (mediaTarget.value === 'insert-video') insertVideoMedia(m)
   else if (mediaTarget.value === 'node') {
     richEditor.value?.insertNode?.(pendingNodeTag.value, m)
     mediaTarget.value = ''
@@ -177,6 +184,10 @@ const form = reactive({
 const richEditor = ref<any>(null)
 const insertPlainMedia = (m: MediaItem) => {
   richEditor.value?.insertPlainImage?.(m)
+  mediaTarget.value = ''
+}
+const insertVideoMedia = (m: MediaItem) => {
+  richEditor.value?.insertVideo?.(m)
   mediaTarget.value = ''
 }
 const coverId = ref<number | null>(null)
@@ -394,9 +405,13 @@ const nodeUpload = async () => {
 
 // ---------- 封面 ----------
 const pickCover = (m: MediaItem) => {
+  if (!m.mime.startsWith('image/')) {
+    push('封面必须是图片文件', false)
+    return
+  }
   coverId.value = m.id
   coverName.value = m.filename
-  coverThumb.value = m.mime.startsWith('image/') ? m.url : ''
+  coverThumb.value = m.url
   mediaTarget.value = ''
   push(`已选择封面 #${m.id}`, true)
 }
@@ -787,7 +802,7 @@ const openFullscreenBuilder = async () => {
       class="post-media-dialog"
     >
       <div class="media-slot">
-        <MediaLibrary mode="pick" :page-size="21" @pick="onMediaPick" />
+        <MediaLibrary mode="pick" :accept="mediaAccept" :page-size="21" @pick="onMediaPick" />
       </div>
     </el-dialog>
 

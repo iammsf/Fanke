@@ -939,7 +939,7 @@ useHead({ title: '设置 · fanke 后台' })
       </div>
 
       <el-dialog v-model="coverPickerOpen" title="选择默认封面" width="min(70vw, calc(100vw - 32px))" top="10vh" class="post-media-dialog">
-        <MediaLibrary mode="pick" :page-size="21" @pick="pickDefaultCover" />
+        <MediaLibrary mode="pick" accept="image" :page-size="21" @pick="pickDefaultCover" />
       </el-dialog>
     </template>
   </div>

@@ -13,6 +13,9 @@ import (
 
 var safeSocialURLRe = regexp.MustCompile(`^((?i)https?://[^\s"'<>]+|/([^/\\\s"'<>][^\s"'<>]*)?)$`)
 
+// safeVideoIframeSrcRe 仅允许来自 B站 / YouTube 官方播放器域名的 HTTPS 嵌入地址。
+var safeVideoIframeSrcRe = regexp.MustCompile(`^https://(player\.bilibili\.com|www\.youtube\.com|www\.youtube-nocookie\.com)/[^\s"'<>]*$`)
+
 // customTagNameRe 要求插件声明的 HTML 标签必须包含连字符（Web Custom Element 规范），
 // 禁止劫持 script/iframe/style/a/img 等标准 HTML 标签。
 var customTagNameRe = regexp.MustCompile(`^[a-z][a-z0-9]*-[a-z0-9-]{0,46}$`)
@@ -138,6 +141,14 @@ func buildPolicy(extra []CustomTagSpec) *bluemonday.Policy {
 	p.AllowStyles("color", "background-color", "font-weight", "font-style", "text-decoration", "width", "height").OnElements("p", "div", "span", "img", "table", "th", "td", "figure", "figcaption")
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
 	p.AllowAttrs("start", "reversed").OnElements("ol")
+	// 原生视频与来源白名单 iframe（核心策略放行，遵循不通过插件 sanitize_tags 劫持标准标签的不变量）
+	p.AllowElements("video", "source", "iframe")
+	p.AllowAttrs("src", "poster").Matching(safeSocialURLRe).OnElements("video")
+	p.AllowAttrs("controls", "preload", "playsinline", "muted", "loop", "width", "height", "class").OnElements("video")
+	p.AllowAttrs("src").Matching(safeSocialURLRe).OnElements("source")
+	p.AllowAttrs("type").OnElements("source")
+	p.AllowAttrs("src").Matching(safeVideoIframeSrcRe).OnElements("iframe")
+	p.AllowAttrs("width", "height", "title", "loading", "frameborder", "scrolling", "allowfullscreen", "referrerpolicy", "sandbox").OnElements("iframe")
 	// 禁止 bluemonday 对所有 <a>（含站内链接）无差别添加 rel="nofollow"；
 	// 改由 applyExternalLinkPolicy 仅对外链施加 rel="nofollow noopener" 与 target="_blank"。
 	p.RequireNoFollowOnLinks(false)
@@ -193,7 +204,92 @@ func SanitizeHTML(src string) string {
 func sanitize(src string) string {
 	bridged := bridgeImages(src)
 	clean := restoreImages(activePolicy.Load().Sanitize(bridged))
-	return applyExternalLinkPolicy(clean, currentSiteHost())
+	clean = applyExternalLinkPolicy(clean, currentSiteHost())
+	return applyIframePolicy(clean)
+}
+
+// applyIframePolicy 清理 bluemonday 剥离 src 后残留的空 <iframe> 标签，
+// 并对通过白名单校验的 B站/YouTube <iframe> 强制施加安全 sandbox、referrerpolicy 与懒加载。
+func applyIframePolicy(src string) string {
+	if !strings.Contains(strings.ToLower(src), "<iframe") {
+		return src
+	}
+	t := html.NewTokenizer(strings.NewReader(src))
+	var out strings.Builder
+	dropDepth := 0
+	for {
+		typ := t.Next()
+		if typ == html.ErrorToken {
+			if dropDepth == 0 {
+				out.Write(t.Raw())
+			}
+			break
+		}
+		if dropDepth > 0 {
+			if typ == html.StartTagToken {
+				name, _ := t.TagName()
+				if strings.EqualFold(string(name), "iframe") {
+					dropDepth++
+				}
+			} else if typ == html.EndTagToken {
+				name, _ := t.TagName()
+				if strings.EqualFold(string(name), "iframe") {
+					dropDepth--
+				}
+			}
+			continue
+		}
+		if typ != html.StartTagToken && typ != html.SelfClosingTagToken {
+			out.Write(t.Raw())
+			continue
+		}
+		tok := t.Token()
+		if !strings.EqualFold(tok.Data, "iframe") {
+			out.Write(t.Raw())
+			continue
+		}
+		iframeSrc := ""
+		sandboxIdx, refIdx, loadIdx := -1, -1, -1
+		for i, a := range tok.Attr {
+			switch strings.ToLower(a.Key) {
+			case "src":
+				iframeSrc = strings.TrimSpace(a.Val)
+			case "sandbox":
+				sandboxIdx = i
+			case "referrerpolicy":
+				refIdx = i
+			case "loading":
+				loadIdx = i
+			}
+		}
+		if !safeVideoIframeSrcRe.MatchString(iframeSrc) {
+			if typ == html.StartTagToken {
+				dropDepth = 1
+			}
+			continue
+		}
+		const safeSandbox = "allow-scripts allow-same-origin allow-presentation"
+		const safeReferrer = "strict-origin-when-cross-origin"
+		if sandboxIdx >= 0 {
+			tok.Attr[sandboxIdx].Val = safeSandbox
+		} else {
+			tok.Attr = append(tok.Attr, html.Attribute{Key: "sandbox", Val: safeSandbox})
+		}
+		if refIdx >= 0 {
+			tok.Attr[refIdx].Val = safeReferrer
+		} else {
+			tok.Attr = append(tok.Attr, html.Attribute{Key: "referrerpolicy", Val: safeReferrer})
+		}
+		if loadIdx >= 0 {
+			if strings.TrimSpace(tok.Attr[loadIdx].Val) == "" {
+				tok.Attr[loadIdx].Val = "lazy"
+			}
+		} else {
+			tok.Attr = append(tok.Attr, html.Attribute{Key: "loading", Val: "lazy"})
+		}
+		out.WriteString(tok.String())
+	}
+	return out.String()
 }
 
 func isExternalHref(href, siteHost string) bool {

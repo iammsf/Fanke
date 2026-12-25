@@ -3,7 +3,7 @@
 // image-focus 插件启用时:缩略图应用焦点数据,图片卡多出"选择焦点"按钮。
 import type { MediaItem, Page } from '~/types'
 
-const props = withDefaults(defineProps<{ mode?: 'manage' | 'pick'; pageSize?: number }>(), { mode: 'manage', pageSize: 24 })
+const props = withDefaults(defineProps<{ mode?: 'manage' | 'pick'; pageSize?: number; accept?: 'all' | 'image' | 'video' }>(), { mode: 'manage', pageSize: 24, accept: 'all' })
 const emit = defineEmits<{ pick: [media: MediaItem]; deleted: [] }>()
 
 const { api, fetchAuth } = useAuth()
@@ -232,7 +232,14 @@ const openFocus = (m: MediaItem) => {
 // 图片预览(Element Plus 图片查看器):点缩略图/预览按钮,可在本页图片间左右切换
 const viewerOpen = ref(false)
 const viewerIndex = ref(0)
-const imageItems = computed(() => (data.value?.items ?? []).filter((m) => m.mime.startsWith('image/')))
+const filteredItems = computed(() => {
+  const list = data.value?.items ?? []
+  if (props.accept === 'image') return list.filter((m) => m.mime.startsWith('image/'))
+  if (props.accept === 'video') return list.filter((m) => m.mime.startsWith('video/'))
+  return list
+})
+const pickLabel = computed(() => (props.accept === 'video' ? '插入视频' : '选为封面'))
+const imageItems = computed(() => filteredItems.value.filter((m) => m.mime.startsWith('image/')))
 const viewerUrls = computed(() => imageItems.value.map((m) => m.url))
 const openViewer = (m: MediaItem) => {
   if (!imageItems.value.length) return
@@ -439,11 +446,11 @@ const dropMissing = async () => {
         "
       >
         <div
-          v-for="(m, idx) in data.items"
+          v-for="(m, idx) in filteredItems"
           :key="m.id"
           class="media-card card"
           :class="{ selected: selected.has(m.id) }"
-          :style="manageTailSpan(idx, data.items.length)"
+          :style="manageTailSpan(idx, filteredItems.length)"
         >
           <div class="media-thumb" :style="{ position: 'relative' }">
             <el-checkbox
@@ -461,6 +468,14 @@ const dropMissing = async () => {
             >
               <FocusImg :src="m.url" :alt="m.filename" />
             </div>
+            <video
+              v-else-if="m.mime.startsWith('video/')"
+              :src="m.url"
+              preload="metadata"
+              muted
+              playsinline
+              style="width: 100%; height: 100%; object-fit: cover; background: #000"
+            />
             <span v-else class="muted">{{ m.mime || '文件' }}</span>
           </div>
           <div class="media-name" :title="m.filename">{{ m.filename }}</div>
@@ -470,7 +485,7 @@ const dropMissing = async () => {
           </template>
           <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: auto">
             <el-tag type="info" size="small" effect="light">{{ m.storage }}</el-tag>
-            <el-button v-if="mode === 'pick'" size="small" @click="emit('pick', m)">选为封面</el-button>
+            <el-button v-if="mode === 'pick'" size="small" @click="emit('pick', m)">{{ pickLabel }}</el-button>
             <template v-else>
               <el-button v-if="focusActive && m.mime.startsWith('image/')" size="small" @click="openFocus(m)">选择焦点</el-button>
               <el-button v-if="m.mime.startsWith('image/')" size="small" @click="openViewer(m)">预览</el-button>

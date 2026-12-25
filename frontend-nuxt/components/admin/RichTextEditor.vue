@@ -6,8 +6,8 @@ import type { PanelSection } from '~/composables/useEditorRegistry'
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  /** 插入普通 <img> */
-  media: [mode: 'plain']
+  /** 插入普通 <img> 或原生 <video> */
+  media: [mode: 'plain' | 'video']
   /** 插入插件节点（tag），由父组件决定弹媒体库、代码块编辑器还是属性面板 */
   'insert-node': [tag: string]
   'selection-change': [text: string]
@@ -421,7 +421,9 @@ const init = computed(() => {
     tools: { title: '工具', items: 'fankeSource wordcount' },
   },
   language: 'zh_CN',
-  plugins: 'autoresize codesample lists link quickbars table wordcount',
+  plugins: 'autoresize codesample lists link media quickbars table wordcount',
+  media_live_embeds: true,
+  media_alt_source: false,
   toolbar:
     `undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | ${toolbarTail}`,
   ...floating.getQuickbarsConfig(floating.isCompactViewport.value),
@@ -479,6 +481,8 @@ const init = computed(() => {
           }))
         if (items.length) items.push({ type: 'separator' })
         items.push({ type: 'menuitem', text: '普通 <img>', onAction: () => emit('media', 'plain') })
+        items.push({ type: 'menuitem', text: '插入视频（媒体库）', onAction: () => emit('media', 'video') })
+        items.push({ type: 'menuitem', text: '嵌入 B站 / YouTube', onAction: () => ed.execCommand('mceMedia') })
         callback(items)
       },
     })
@@ -609,6 +613,23 @@ const insertPlainImage = (m: MediaItem) => {
   const ed = editor.value
   if (!isEditorReady(ed)) return
   ed.insertContent(`<img src="${esc(m.url)}" alt="${esc(m.filename)}">`)
+  userEdited = true
+  syncValue(ed)
+}
+
+/** 插入原生 <video controls> 标签 */
+const insertVideo = (m: MediaItem) => {
+  const src = esc(m.url)
+  const type = esc(m.mime || 'video/mp4')
+  const html = `<video controls playsinline preload="metadata" src="${src}"><source src="${src}" type="${type}"></video><p>&nbsp;</p>`
+  if (editorMode.value === 'code') {
+    sourceCode.value += `\n${html}`
+    onSourceInput()
+    return
+  }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return
+  ed.insertContent(html)
   userEdited = true
   syncValue(ed)
 }
@@ -869,6 +890,7 @@ defineExpose({
   insertNode,
   insertNodeDirect,
   insertPlainImage,
+  insertVideo,
   applyNodeSettings,
   flush,
   getContent,
@@ -936,6 +958,7 @@ onMounted(async () => {
     import('tinymce/plugins/codesample'),
     import('tinymce/plugins/link'),
     import('tinymce/plugins/lists'),
+    import('tinymce/plugins/media'),
     import('tinymce/plugins/quickbars'),
     import('tinymce/plugins/table'),
     import('tinymce/plugins/wordcount'),
