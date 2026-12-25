@@ -1,92 +1,92 @@
 {
   "core": {
-    "version": "202612220703",
-    "date": "2026-12-22",
-    "notes": "滚动发布,构建号 202612220703。",
+    "version": "202612250817",
+    "date": "2026-12-25",
+    "notes": "滚动发布,构建号 202612250817。",
     "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-    "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/fanke-202612220703-linux-amd64.tar.gz",
+    "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/fanke-202612250817-linux-amd64.tar.gz",
     "download_urls": {
-      "amd64": "https://github.com/iammsf/Fanke/releases/latest/download/fanke-202612220703-linux-amd64.tar.gz",
-      "arm64": "https://github.com/iammsf/Fanke/releases/latest/download/fanke-202612220703-linux-arm64.tar.gz"
+      "amd64": "https://github.com/iammsf/Fanke/releases/latest/download/fanke-202612250817-linux-amd64.tar.gz",
+      "arm64": "https://github.com/iammsf/Fanke/releases/latest/download/fanke-202612250817-linux-arm64.tar.gz"
     },
-    "sha256": "d0e5571e5457f481d8b8cf3ccd6d05cf859eb4031d46cad04bb146b7636abb07",
+    "sha256": "0eaf53e255b314e33d6fb50ecaafb96e5eee19cf11d7e4044bda98421d5ce04d",
     "sha256s": {
-      "amd64": "d0e5571e5457f481d8b8cf3ccd6d05cf859eb4031d46cad04bb146b7636abb07",
-      "arm64": "c97de6d4255281fbddfffc93e01bb91b12a34e0948d5a93aa3c8557e946d5188"
+      "amd64": "0eaf53e255b314e33d6fb50ecaafb96e5eee19cf11d7e4044bda98421d5ce04d",
+      "arm64": "aa6afdc55a12f93b392189ed3de342af2af4aadd00b312551e15f05567873a36"
     }
   },
   "plugins": {
     "code-highlighter": {
-      "version": "1.0.0",
-      "date": "2026.12.12",
+      "version": "1.1.0",
+      "date": "2026.12.24",
       "notes": "提供 9 套亮暗主题、行号、重点行高亮、一键复制与自动格式化。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/code-highlighter-202612220703.zip",
-      "sha256": "3e2b2a6cc3ffa7b6d6bb216d6896735052b26b339257d4f76052dc124af4312c"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/code-highlighter-202612250817.zip",
+      "sha256": "965306162d0ddbebf320d14a484de24a257dda29ea2629b7630210bc4328233b"
     },
     "comment-notifier": {
       "version": "1.0.0",
       "date": "2026.12.11",
       "notes": "拦截垃圾评论与刷屏，支持多渠道新评论与回复即时提醒。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/comment-notifier-202612220703.zip",
-      "sha256": "4f6b890194051e6ca6ddfe02895278c22e37cbad7e562d552f95aa03c6e634f1"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/comment-notifier-202612250817.zip",
+      "sha256": "9bd8fb16881ce1ecc06b636fc137c94ec36977197f9008a02b78d73f6b172081"
     },
     "friend-links": {
-      "version": "1.0.0",
-      "date": "2026.12.11",
+      "version": "1.1.0",
+      "date": "2026.12.24",
       "notes": "管理分组友链与连通性检测，支持文章或独立页一键插入展示。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/friend-links-202612220703.zip",
-      "sha256": "bad013df0aa21d71c53a8712601a462a4b8d399695337e45cb727c6761c6c295"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/friend-links-202612250817.zip",
+      "sha256": "cb3d7f54468171ddbfa1612b55f224f396479ece7a715a1f56074b31e6b3237d"
     },
     "image-focus": {
       "version": "1.0",
       "date": "2026.10.19",
       "notes": "为图片标记展示焦点，不同比例裁切缩略图自动保留主体。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/image-focus-202612220703.zip",
-      "sha256": "18399e3d5df2f2a9108111ba6a6e411f80226289f0aec3664a23c90f35c22912"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/image-focus-202612250817.zip",
+      "sha256": "f050c1eb78ddd1c23f47596db87ee2b1eaebe430e31e274cc122aee322a67693"
     },
     "image-processing": {
       "version": "1.3",
       "date": "2026.10.27",
       "notes": "上传图片时自动生成多尺寸 WebP 缩略图，同时保留原图。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/image-processing-202612220703.zip",
-      "sha256": "d903d6bee0ff5180e53a91dc6c38d7145935b888f1d0764159604c0ede10ca60"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/image-processing-202612250817.zip",
+      "sha256": "71f213cb5117edb2ad3afe82aa017d4a4b989ddca45ea2d1d0ef961aa2178101"
     },
     "image-viewer": {
-      "version": "1.7",
-      "date": "2026.11.17",
+      "version": "1.8",
+      "date": "2026.12.24",
       "notes": "提供带图注与样式定制的插图组件，停用时自动降级为标准图片。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/image-viewer-202612220703.zip",
-      "sha256": "063a6a506a7a7ea162fbecdc179abfe9023508f0d5297e583fb66516c048cd88"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/image-viewer-202612250817.zip",
+      "sha256": "19b48b5f4c0e9bd0a4b6a6bf5e599ff0f10675176b93c82fd130f9438b354b35"
     },
     "post-interact": {
       "version": "1.1.0",
       "date": "2026.12.11",
       "notes": "提供读后感表态、作者赞赏卡片与专题合集上下文导航。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/post-interact-202612220703.zip",
-      "sha256": "4ea5ecb76e15beef7965918c5c863f5f2b1a0467798f32dd583e0b650a0290f8"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/post-interact-202612250817.zip",
+      "sha256": "dd99ab485551dfd39032c637f208126840a13045733cf58b5ea78d17757514bc"
     },
     "post-revisions": {
-      "version": "1.0.0",
-      "date": "2026.12.11",
+      "version": "1.1.0",
+      "date": "2026.12.24",
       "notes": "保存前自动留存快照，支持编辑器内 Diff 对比与一键回滚。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/post-revisions-202612220703.zip",
-      "sha256": "59db7380c2fe245e0f26373368920c77be1547e4dd30014ddc5843be155eab8c"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/post-revisions-202612250817.zip",
+      "sha256": "bd24d5507738c7afdba4defe9a8e3377f7f96012d9a0b7705438b4f697098a26"
     },
     "social-card": {
-      "version": "1.1.0",
-      "date": "2026.12.19",
+      "version": "1.2.0",
+      "date": "2026.12.24",
       "notes": "在文章中插入社交账号与开源项目卡片，支持自定义域名/关键词图标映射，自动适配亮暗与多主题。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/social-card-202612220703.zip",
-      "sha256": "db8ba3000f700f0d76fa2e4ee3626280001434c4e6f09979d4ab4fbdd1f60abc"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/social-card-202612250817.zip",
+      "sha256": "3ba9eecb1429f18b4e371ace9ce74163261c6b6f43bd2a1745ed76e9866c9f35"
     }
   },
   "themes": {
@@ -95,24 +95,24 @@
       "date": "2026-11-15",
       "notes": "Material You (Material 3) 全局主题：文章页与管理页统一紫色调、圆角、填充式控件与柔和阴影。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/theme-material-you-202612220703.zip",
-      "sha256": "337f4ccc79ccc549672abbf87208a77e1817c20eb05d2e082c196830e13d37a4"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/theme-material-you-202612250817.zip",
+      "sha256": "475af11348af4a1fbc6cc95f406d32b1d82ba3bb055f52d6217169729a85fbc7"
     },
     "qimo": {
       "version": "1.0.0",
       "date": "2026-11-25",
       "notes": "当代东方极简出版物 × 瑞士建筑感网格：美术馆画册双色、非对称刊头、Sticky阅读伴侣栏（含字号切换）与双层代码块容器。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/theme-qimo-202612220703.zip",
-      "sha256": "065d745b11a2b1bbb6e64bafa169c16b6fed36a268d139d189deefa36d8ad341"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/theme-qimo-202612250817.zip",
+      "sha256": "45ea12b3a18ee2b7fc66aba61313781ae72c786cfe090489e780479f4c5c5120"
     },
     "sujian-editorial": {
       "version": "1.0.0",
       "date": "2026-11-25",
       "notes": "东方纸墨杂志编辑风文章页主主题：宣纸暖白与沉墨夜读双色、编辑级长文排版、毛玻璃顶栏与柔和微交互。",
       "page_url": "https://github.com/iammsf/Fanke/releases/latest",
-      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/theme-sujian-editorial-202612220703.zip",
-      "sha256": "503531cd7cde71972356648438f56ba4af6bd1cffcf177f4505baa1f157b9bbc"
+      "download_url": "https://github.com/iammsf/Fanke/releases/latest/download/theme-sujian-editorial-202612250817.zip",
+      "sha256": "ae0855e4984e9dfe422a11afa63b4ad3e48f46c26002f2e945055ab78aa98a64"
     }
   }
 }
