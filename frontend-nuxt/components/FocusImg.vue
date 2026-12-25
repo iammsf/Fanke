@@ -51,7 +51,26 @@ const containerSize = ref({ w: 0, h: 0 })
 const imgSize = ref({ w: 0, h: 0 })
 const painted = ref(false) // 真实图片已下载完成(可绘制)
 const imgFailed = ref(false) // 图片确实取不到(预取失败或 DOM 加载失败)
+const gateTimedOut = ref(false) // 门控超时兜底(1500ms 未就绪时直接放行真实图,避免永久卡在 1×1 透明像素)
 let ro: ResizeObserver | null = null
+let gateTimer: ReturnType<typeof setTimeout> | null = null
+
+const clearGateTimer = () => {
+  if (gateTimer !== null) {
+    clearTimeout(gateTimer)
+    gateTimer = null
+  }
+}
+
+const armGateTimer = () => {
+  if (!import.meta.client) return
+  clearGateTimer()
+  gateTimedOut.value = false
+  gateTimer = setTimeout(() => {
+    gateTimedOut.value = true
+    gateTimer = null
+  }, 1500)
+}
 
 const markLoaded = (w: number, h: number) => {
   if (w && h) imgSize.value = { w, h }
@@ -73,6 +92,7 @@ watch(
   (src) => {
     painted.value = false
     imgFailed.value = false
+    armGateTimer()
     if (props.width && props.height) {
       imgSize.value = { w: props.width, h: props.height }
       return
@@ -94,20 +114,26 @@ watch(
 const onImgLoad = () => {
   // 只有真实图落地后才采信尺寸:占位透明像素(1×1)不得污染 imgSize,否则焦点定位会按错误比例算
   if (!el.value || !showingReal.value) return
+  clearGateTimer()
   markLoaded(el.value.naturalWidth, el.value.naturalHeight)
 }
 
 onMounted(() => {
   if (!el.value) return
   const updateContainer = () => {
-    const r = el.value!.getBoundingClientRect()
-    containerSize.value = { w: r.width, h: r.height }
+    if (!el.value) return
+    const r = el.value.getBoundingClientRect()
+    // 忽略初始 0×0,避免用无效尺寸卡住门控;仅在有正宽高时更新
+    if (r.width > 0 && r.height > 0) {
+      containerSize.value = { w: r.width, h: r.height }
+    }
   }
   updateContainer()
   ro = new ResizeObserver(updateContainer)
   ro.observe(el.value)
 })
 onBeforeUnmount(() => {
+  clearGateTimer()
   ro?.disconnect()
 })
 
@@ -125,10 +151,14 @@ const pos = computed(() => {
 // 显示门控:焦点数据尚未落地时不落 src,避免图片先按默认位置画出来再跳到焦点位置。
 // 对 priority 一视同仁 —— priority 只提前"取字节"(preload 预热),不跳过"何时落笔"。
 const ready = computed(() => {
+  if (gateTimedOut.value) return true // 超时兜底放行真实图,避免永久卡在 1×1 透明占位像素
   if (!loaded.value) return false // 插件启用状态未知
   if (!active.value) return true // 插件未启用:等同普通图片
   if (!isResolved(props.src)) return false // 焦点数据尚未落地
   return focus.value === null || pos.value !== '' // 有焦点则等尺寸算完 object-position
+})
+watch(ready, (ok) => {
+  if (ok) clearGateTimer()
 })
 
 // 占位期挂 1×1 透明像素:地址必定加载成功,浏览器不会画破图图标,也不会把 alt 画成替代文字

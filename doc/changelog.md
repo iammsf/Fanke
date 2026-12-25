@@ -6,6 +6,9 @@
 
 ## 2026.12.25
 
+- 修复 `FocusImg.vue` 门控超时兜底失效导致首页封面偶发永久停留在 `1×1` 透明占位像素，并修复文章 `#65`（`my-remote-mcp-guide`）两处单数 `/post/` 死链：
+  - `FocusImg.vue`：`ready` 接入 `gateTimedOut.value`（1500ms 后 fail-open 放行真实图），并在 `ready` 变为 `true` 及 `onImgLoad` 时清理门控定时器。
+  - 将文章 `#65` 中两处 `href="/post/ai-tools-navigation"` 修正为 `href="/posts/ai-tools-navigation"`。
 - 修复文章 `#64`（`ai-tools-navigation`）目录表 `01` 行死链及移动端正文表格被压成 1–2 字竖条问题：
   - 将 `#64` 中 `href="/post/my-remote-mcp-guide"` 修正为 `href="/posts/my-remote-mcp-guide"`（匹配 `#65` 实际路由）。
   - 在 `pages/posts/[slug].vue` 为 `.prose :deep(table)` 增加移动端横向滚动（`display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;`）及小屏单元格最小宽度（首列 `56px`、表头不换行、常规列 `110px`），保持桌面端表格布局不变。
