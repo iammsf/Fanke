@@ -297,6 +297,19 @@ func TestSanitizeVideoAndIframe(t *testing.T) {
 				`data-poster-landscape="javascript:alert(2)" data-poster-portrait="data:image/svg+xml;base64,PHN2Zz4=" data-poster-square="//evil.example/s.jpg"></video>`,
 			bad: []string{`javascript:`, `data:video`, `data:image`, `//evil.example`},
 		},
+		{
+			name: "video alignment styles preserved and unsafe CSS stripped",
+			in: `<video controls playsinline preload="none" src="/uploads/v.mp4" ` +
+				`style="display: block; margin-left: auto; margin-right: auto; position: fixed; background-image: url(javascript:alert(1))"></video>` +
+				`<p style="text-align: center;"><video controls src="/uploads/v2.mp4"></video></p>`,
+			want: []string{
+				`display: block`,
+				`margin-left: auto`,
+				`margin-right: auto`,
+				`text-align: center`,
+			},
+			bad: []string{`position`, `background-image`, `javascript:`},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

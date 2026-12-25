@@ -136,9 +136,12 @@ func buildPolicy(extra []CustomTagSpec) *bluemonday.Policy {
 	p.AllowAttrs("data-lang", "data-language", "data-title", "data-highlight", "data-theme").OnElements("pre", "code")
 	p.AllowAttrs("id").OnElements("h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("src", "alt", "title", "loading", "decoding", "width", "height", "srcset", "sizes", "data-orig", "des_pos", "des_sty", "des").OnElements("img")
-	p.AllowAttrs("style").OnElements("p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "img", "table", "th", "td", "figure", "figcaption")
+	p.AllowAttrs("style").OnElements("p", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "img", "table", "th", "td", "figure", "figcaption", "video")
 	p.AllowStyles("text-align").Globally()
 	p.AllowStyles("color", "background-color", "font-weight", "font-style", "text-decoration", "width", "height").OnElements("p", "div", "span", "img", "table", "th", "td", "figure", "figcaption")
+	p.AllowStyles("display").Matching(regexp.MustCompile(`^(block|inline-block)$`)).OnElements("video")
+	p.AllowStyles("margin-left", "margin-right").Matching(regexp.MustCompile(`^(auto|0|0px)$`)).OnElements("video")
+	p.AllowStyles("margin").Matching(regexp.MustCompile(`^(auto|(0|[0-9]+(\.[0-9]+)?(em|px|rem)?)\s+auto)$`)).OnElements("video")
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
 	p.AllowAttrs("start", "reversed").OnElements("ol")
 	// 原生视频与来源白名单 iframe（核心策略放行，遵循不通过插件 sanitize_tags 劫持标准标签的不变量）

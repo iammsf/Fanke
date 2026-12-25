@@ -6,6 +6,9 @@
 
 ## 2026.12.25
 
+- 修复 TinyMCE 8 中 `<video>` 居中保存后重开回弹左对齐的问题，以及编辑弹窗读取 `data-mce-p-*` 包装层属性缺失：
+  - 根因：后端 `internal/render/render.go` 未将 `video` 加入 `AllowAttrs("style")` 且未放行 `display` / `margin-left` / `margin-right` / `margin`，导致 TinyMCE 居中按钮写入的 `style="display: block; margin-left: auto; margin-right: auto;"` 在保存时被 `bluemonday` 剥离；同时 `RichTextEditor.vue` `content_style` 中 `video` 使用了 `margin: .9em 0`（左对齐）且未居中 `span.mce-preview-object[data-mce-object="video"]`。
+  - 修复：`render.go` 对 `video` 仅通过严格正则放行 `display: block|inline-block`、`margin-left`/`margin-right: auto|0|0px` 与安全 `margin` 居中值（继续拒绝任意 CSS），补充单测；`RichTextEditor.vue` 默认居中 `<video>` 与 TinyMCE 预览包装层（与前台 `.prose :deep(video)` 一致），并尊重显式左/右对齐样式。
 - 修复 `s3CredsFrom` 漏补 `AccessKey` 导致 S3/R2 插件「测试读写 / 获取桶列表」报错，并修复编辑页直传绕过 S3 默认桶及 TinyMCE `<video>` 不可编辑问题：
   - **S3 凭据保留与测试接口**（`backend/internal/app/handlers_s3.go`）：`s3CredsFrom()` 改用 `preserveBucketCredentials()`，确保 `AccessKey`、`SecretKey`、`SessionToken`、`ForcePathStyle` 与 `Allowed` 在前端留空（`已保存，留空保留`）或传掩码时均从库内完整恢复，不再因漏补 `AccessKey` 报 `endpoint/access_key/secret_key/bucket required`；同步在 `preserveBucketCredentials()` 中保留原有 `Allowed` 策略，防止通过插件设置页保存时把 `allowed` 清空降级为仅允许图片。
   - **默认上传目标**（`composables/useMediaUpload.ts`、`components/admin/MediaLibrary.vue`）：`target` 初始改为未定态 `''`，在 `contributions` 加载完成后自动选中 `is_default`（或首个启用的）S3/R2 桶；`uploadWithRetry()` 发送前强制 `await ensureContributions()`，确保所有上传入口均遵守默认目标且不静默落盘本地。`MediaLibrary.vue` 的 `pick` 模式顶部工具栏补充存储目标下拉框（默认 R2，可手动切回本地）。
