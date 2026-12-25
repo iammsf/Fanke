@@ -381,7 +381,7 @@ useHead({ title: '文章 · fanke 后台' })
             <el-switch :model-value="p.sticky > 0" @update:model-value="toggleSticky(p, $event)" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="236" fixed="right" align="right">
+        <el-table-column label="操作" width="268" min-width="268" fixed="right" align="right">
           <template #default="{ row: p }">
             <div class="ops">
               <el-button link type="primary" @click="navigateTo(`/admin/builder/${p.id}`)">可视化搭建</el-button>
@@ -477,7 +477,8 @@ useHead({ title: '文章 · fanke 后台' })
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
+  white-space: nowrap;
 }
 .ops :deep(.el-button + .el-button) {
   margin-left: 0;

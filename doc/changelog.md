@@ -4,6 +4,10 @@
 
 ---
 
+## 2026.12.25
+
+- 修复后台文章列表（`pages/admin/posts/index.vue`）`操作` 列宽过窄（`236px` → `268px`，按钮 `gap: 10px` 且 `white-space: nowrap`）导致右侧 `删除` 按钮被截断出现省略号的问题。
+
 ## 2026.12.24（分支 `feat/editor-plugin-contract-v2`）
 
 ### P0 + P1：生产基线备份、TinyMCE 8 编辑器解耦与 Plugin Contract v2
