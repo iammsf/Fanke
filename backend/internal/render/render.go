@@ -143,7 +143,11 @@ func buildPolicy(extra []CustomTagSpec) *bluemonday.Policy {
 	p.AllowAttrs("start", "reversed").OnElements("ol")
 	// 原生视频与来源白名单 iframe（核心策略放行，遵循不通过插件 sanitize_tags 劫持标准标签的不变量）
 	p.AllowElements("video", "source", "iframe")
-	p.AllowAttrs("src", "poster").Matching(safeSocialURLRe).OnElements("video")
+	p.AllowAttrs(
+		"src", "poster",
+		"data-src-landscape", "data-src-portrait", "data-src-square",
+		"data-poster-landscape", "data-poster-portrait", "data-poster-square",
+	).Matching(safeSocialURLRe).OnElements("video")
 	p.AllowAttrs("controls", "preload", "playsinline", "muted", "loop", "width", "height", "class").OnElements("video")
 	p.AllowAttrs("src").Matching(safeSocialURLRe).OnElements("source")
 	p.AllowAttrs("type").OnElements("source")

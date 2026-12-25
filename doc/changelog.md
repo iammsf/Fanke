@@ -6,6 +6,10 @@
 
 ## 2026.12.25
 
+- 新增多比例自适应 `<video>` 播放（横屏 16:9 / 竖屏 9:16 / 方形·平板 1:1 或 4:3）：
+  - 后端 `internal/render/render.go` 在 `<video>` 上放行 `data-src-{landscape,portrait,square}` 与 `data-poster-{landscape,portrait,square}`（复用 `safeSocialURLRe` 拒绝 `javascript:` / `data:` / `//`），补充正反例单测。
+  - 新增 `composables/useAdaptiveVideo.ts` 实现确定性回退链（竖屏 `<0.85`：`portrait → square → landscape → src`；近方形 `0.85–1.25`：`square → landscape → portrait → src`；横屏 `>1.25`：`landscape → square → portrait → src`）、首帧 `preload="none"` 延迟赋值避免移动端双下载、200ms 防抖 `resize`/`orientationchange` 分桶切换、`loadedmetadata` 恢复播放进度与状态及卸载清理。
+  - `pages/posts/[slug].vue` 接入 `initAdaptiveVideos` 并增加 `.prose :deep(video) { max-height: 75vh; width: auto; }` 防止竖屏视频在桌面端过高；`AdaptiveVideoDialog.vue` 支持可选三档视频与封面拾取且不输出 `<source>` 子节点。
 - 修复“插入视频”媒体库弹窗空白 Bug（`MediaLibrary.vue` 此前仅在前端过滤第 1 页导致只显示空白与 `共 126 条` 分页）：
   - 后端 `GET /api/v1/admin/media` 新增可选 `?type=image|video`（兼容 `?mime_prefix=image/|video/`）参数，`repo.ListMediaFiltered` 在 SQL 层用 `WHERE mime LIKE ...` 同步过滤列表与总数，非法值返回 `400`；补充 `TestParseMediaMIMEPrefix` 与 `TestListMediaInvalidType` 单测。
   - 前端 `MediaLibrary.vue` 在 `accept !== 'all'` 时透传服务端 `type` 过滤参数并监听 `accept` 变化重置到第 1 页；在 `mode === 'pick'` 顶部新增内嵌上传工具栏（`video` 限定 `.mp4,.webm,.mov`、`image` 限定 `image/*`），空列表展示 `el-empty` 与直传按钮，并在 `total <= PER` 或空列表时隐藏分页器。

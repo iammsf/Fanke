@@ -250,15 +250,20 @@ const enhanceCodeBlocks = (prose: Element) => {
   }
 }
 
+let disposeAdaptiveVideos: (() => void) | null = null
+
 const rebuildPostDom = async () => {
   if (!import.meta.client) return
   await nextTick()
+  disposeAdaptiveVideos?.()
+  disposeAdaptiveVideos = null
   clearToc()
   const prose = articleEl.value?.querySelector('.prose')
   if (!prose) return
 
   ch.bindInteractions(prose)
   enhanceCodeBlocks(prose)
+  disposeAdaptiveVideos = initAdaptiveVideos(prose as HTMLElement)
 
   const nodes = Array.from(prose.querySelectorAll('h2, h3')) as HTMLElement[]
   const usedIds = new Set<string>()
@@ -447,6 +452,8 @@ onBeforeUnmount(() => {
   }
   clearCopyTimers()
   clearToc()
+  disposeAdaptiveVideos?.()
+  disposeAdaptiveVideos = null
 })
 
 const pageUrl = computed(() => {
@@ -805,6 +812,8 @@ useHead(() => ({
 }
 .prose :deep(video) {
   max-width: 100%;
+  max-height: 75vh;
+  width: auto;
   height: auto;
   display: block;
   margin: 1.2em auto;

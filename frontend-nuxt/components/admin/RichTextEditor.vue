@@ -6,8 +6,8 @@ import type { PanelSection } from '~/composables/useEditorRegistry'
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  /** 插入普通 <img> 或原生 <video> */
-  media: [mode: 'plain' | 'video']
+  /** 插入普通 <img>、原生 <video> 或多比例自适应 <video> */
+  media: [mode: 'plain' | 'video' | 'adaptive-video']
   /** 插入插件节点（tag），由父组件决定弹媒体库、代码块编辑器还是属性面板 */
   'insert-node': [tag: string]
   'selection-change': [text: string]
@@ -482,6 +482,7 @@ const init = computed(() => {
         if (items.length) items.push({ type: 'separator' })
         items.push({ type: 'menuitem', text: '普通 <img>', onAction: () => emit('media', 'plain') })
         items.push({ type: 'menuitem', text: '插入视频（媒体库）', onAction: () => emit('media', 'video') })
+        items.push({ type: 'menuitem', text: '插入多比例自适应视频', onAction: () => emit('media', 'adaptive-video') })
         items.push({ type: 'menuitem', text: '嵌入 B站 / YouTube', onAction: () => ed.execCommand('mceMedia') })
         callback(items)
       },
@@ -622,6 +623,38 @@ const insertVideo = (m: MediaItem) => {
   const src = esc(m.url)
   const type = esc(m.mime || 'video/mp4')
   const html = `<video controls playsinline preload="metadata" src="${src}"><source src="${src}" type="${type}"></video><p>&nbsp;</p>`
+  if (editorMode.value === 'code') {
+    sourceCode.value += `\n${html}`
+    onSourceInput()
+    return
+  }
+  const ed = editor.value
+  if (!isEditorReady(ed)) return
+  ed.insertContent(html)
+  userEdited = true
+  syncValue(ed)
+}
+
+/** 插入多比例自适应 <video>（不输出 <source> 子节点，使用 preload="none" 避免移动端双下载） */
+const insertAdaptiveVideo = (p: {
+  src: string
+  poster: string
+  srcLandscape: string
+  srcPortrait: string
+  srcSquare: string
+  posterLandscape: string
+  posterPortrait: string
+  posterSquare: string
+}) => {
+  const attrs: string[] = ['controls', 'playsinline', 'preload="none"', `src="${esc(p.src)}"`]
+  if (p.poster) attrs.push(`poster="${esc(p.poster)}"`)
+  if (p.srcLandscape) attrs.push(`data-src-landscape="${esc(p.srcLandscape)}"`)
+  if (p.srcPortrait) attrs.push(`data-src-portrait="${esc(p.srcPortrait)}"`)
+  if (p.srcSquare) attrs.push(`data-src-square="${esc(p.srcSquare)}"`)
+  if (p.posterLandscape) attrs.push(`data-poster-landscape="${esc(p.posterLandscape)}"`)
+  if (p.posterPortrait) attrs.push(`data-poster-portrait="${esc(p.posterPortrait)}"`)
+  if (p.posterSquare) attrs.push(`data-poster-square="${esc(p.posterSquare)}"`)
+  const html = `<video ${attrs.join(' ')}></video><p>&nbsp;</p>`
   if (editorMode.value === 'code') {
     sourceCode.value += `\n${html}`
     onSourceInput()
@@ -891,6 +924,7 @@ defineExpose({
   insertNodeDirect,
   insertPlainImage,
   insertVideo,
+  insertAdaptiveVideo,
   applyNodeSettings,
   flush,
   getContent,

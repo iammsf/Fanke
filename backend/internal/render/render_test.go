@@ -275,6 +275,28 @@ func TestSanitizeVideoAndIframe(t *testing.T) {
 			in:   `<iframe src="//player.bilibili.com/player.html?bvid=BV1"></iframe><iframe src="http://player.bilibili.com/player.html?bvid=BV2"></iframe>`,
 			bad:  []string{`<iframe`, `</iframe>`, `BV1`, `BV2`},
 		},
+		{
+			name: "adaptive video data-src and data-poster allowed when safe",
+			in: `<video controls playsinline preload="none" src="/uploads/l.mp4" ` +
+				`data-src-landscape="/uploads/l.mp4" data-src-portrait="/uploads/p.mp4" data-src-square="/uploads/s.mp4" ` +
+				`data-poster-landscape="/uploads/l.jpg" data-poster-portrait="/uploads/p.jpg" data-poster-square="/uploads/s.jpg"></video>`,
+			want: []string{
+				`data-src-landscape="/uploads/l.mp4"`,
+				`data-src-portrait="/uploads/p.mp4"`,
+				`data-src-square="/uploads/s.mp4"`,
+				`data-poster-landscape="/uploads/l.jpg"`,
+				`data-poster-portrait="/uploads/p.jpg"`,
+				`data-poster-square="/uploads/s.jpg"`,
+				`preload="none"`,
+			},
+		},
+		{
+			name: "adaptive video strips unsafe javascript data and protocol-relative URLs",
+			in: `<video controls playsinline preload="none" ` +
+				`data-src-landscape="javascript:alert(1)" data-src-portrait="data:video/mp4;base64,AAAA" data-src-square="//evil.example/s.mp4" ` +
+				`data-poster-landscape="javascript:alert(2)" data-poster-portrait="data:image/svg+xml;base64,PHN2Zz4=" data-poster-square="//evil.example/s.jpg"></video>`,
+			bad: []string{`javascript:`, `data:video`, `data:image`, `//evil.example`},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

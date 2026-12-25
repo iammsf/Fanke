@@ -125,7 +125,17 @@ const nodeLabelOf = (tag: string) => editorNodes.value[tag]?.label || nodeLabel.
 const openMedia = (t: Exclude<MediaTarget, ''>) => {
   mediaTarget.value = t
 }
-const onEditorMedia = (mode: 'plain' | 'video') => openMedia(mode === 'video' ? 'insert-video' : 'insert-plain')
+const adaptiveVideoDlgOpen = ref(false)
+const onEditorMedia = (mode: 'plain' | 'video' | 'adaptive-video') => {
+  if (mode === 'adaptive-video') {
+    adaptiveVideoDlgOpen.value = true
+    return
+  }
+  openMedia(mode === 'video' ? 'insert-video' : 'insert-plain')
+}
+const onInsertAdaptiveVideo = (payload: any) => {
+  richEditor.value?.insertAdaptiveVideo?.(payload)
+}
 const onPickerNode = (tag: string) => {
   const reg = editorNodes.value[tag]
   const kind = editorCore.resolveNodeEditorKind(reg)
@@ -855,6 +865,9 @@ const openFullscreenBuilder = async () => {
         <el-button type="primary" @click="applyNode">{{ nodeInsertMode ? '插入' : '保存' }}</el-button>
       </template>
     </el-dialog>
+
+    <!-- 多比例自适应视频插入弹窗 -->
+    <AdaptiveVideoDialog v-model="adaptiveVideoDlgOpen" @insert="onInsertAdaptiveVideo" />
 
     <!-- 自定义弹窗编辑器：由插件通过 customEditorId 声明触发 -->
     <CodeBlockDialog
