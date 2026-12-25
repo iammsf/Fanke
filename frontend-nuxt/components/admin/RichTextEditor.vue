@@ -134,19 +134,51 @@ watch(
   { deep: true },
 )
 
-const openVideoEditor = (el: HTMLElement | null) => {
-  if (!el || el.nodeName !== 'VIDEO') return
-  pendingVideoEl = el
+const getVideoWrapper = (el: HTMLElement | null): HTMLElement | null => {
+  if (!el) return null
+  return el.closest?.('[data-mce-object="video"]') as HTMLElement | null
+}
+
+const findVideoElement = (node: HTMLElement | null): HTMLElement | null => {
+  if (!node) return null
+  if (node.nodeName === 'VIDEO') return node
+  const wrapper = node.getAttribute?.('data-mce-object') === 'video'
+    ? node
+    : (node.closest?.('[data-mce-object="video"]') as HTMLElement | null)
+  if (wrapper) {
+    const inner = wrapper.querySelector('video') as HTMLElement | null
+    return inner || wrapper
+  }
+  return node.closest?.('video') as HTMLElement | null
+}
+
+const readVideoAttr = (el: HTMLElement, wrapper: HTMLElement | null, name: string): string => {
+  const direct = el.getAttribute(name)
+  if (direct !== null && direct !== '') return direct
+  const pDirect = el.getAttribute(`data-mce-p-${name}`)
+  if (pDirect !== null && pDirect !== '') return pDirect
+  const pWrap = wrapper?.getAttribute(`data-mce-p-${name}`)
+  if (pWrap !== null && pWrap !== '') return pWrap
+  const wDirect = wrapper?.getAttribute(name)
+  if (wDirect !== null && wDirect !== '') return wDirect
+  return ''
+}
+
+const openVideoEditor = (node: HTMLElement | null) => {
+  const el = findVideoElement(node)
+  if (!el) return
+  const wrapper = getVideoWrapper(el)
+  pendingVideoEl = wrapper || el
   const sourceEl = el.querySelector('source')
   const payload = {
-    src: el.getAttribute('src') || sourceEl?.getAttribute('src') || '',
-    poster: el.getAttribute('poster') || '',
-    srcLandscape: el.getAttribute('data-src-landscape') || '',
-    srcPortrait: el.getAttribute('data-src-portrait') || '',
-    srcSquare: el.getAttribute('data-src-square') || '',
-    posterLandscape: el.getAttribute('data-poster-landscape') || '',
-    posterPortrait: el.getAttribute('data-poster-portrait') || '',
-    posterSquare: el.getAttribute('data-poster-square') || '',
+    src: readVideoAttr(el, wrapper, 'src') || sourceEl?.getAttribute('src') || '',
+    poster: readVideoAttr(el, wrapper, 'poster'),
+    srcLandscape: readVideoAttr(el, wrapper, 'data-src-landscape'),
+    srcPortrait: readVideoAttr(el, wrapper, 'data-src-portrait'),
+    srcSquare: readVideoAttr(el, wrapper, 'data-src-square'),
+    posterLandscape: readVideoAttr(el, wrapper, 'data-poster-landscape'),
+    posterPortrait: readVideoAttr(el, wrapper, 'data-poster-portrait'),
+    posterSquare: readVideoAttr(el, wrapper, 'data-poster-square'),
   }
   setTimeout(() => emit('edit-video', payload), 0)
 }
@@ -632,8 +664,7 @@ const init = computed(() => {
       tooltip: '编辑或替换视频源与封面',
       onAction: () => {
         const node = ed.selection?.getNode?.() as HTMLElement | null
-        const videoEl = node?.nodeName === 'VIDEO' ? node : (node?.closest?.('video') as HTMLElement | null)
-        openVideoEditor(videoEl)
+        openVideoEditor(node)
       },
     })
     ed.ui.registry.addButton('fankeVideoDelete', {
@@ -642,25 +673,29 @@ const init = computed(() => {
       tooltip: '删除当前视频',
       onAction: () => {
         const node = ed.selection?.getNode?.() as HTMLElement | null
-        const videoEl = node?.nodeName === 'VIDEO' ? node : (node?.closest?.('video') as HTMLElement | null)
+        const videoEl = findVideoElement(node)
         if (!videoEl) return
+        const target = getVideoWrapper(videoEl) || videoEl
         ed.undoManager.transact(() => {
-          ed.dom.remove(videoEl)
+          ed.dom.remove(target)
         })
         userEdited = true
         syncValue(ed)
       },
     })
     ed.ui.registry.addContextToolbar('fankeVideo', {
-      predicate: (el: Element) => el?.nodeName === 'VIDEO',
+      predicate: (el: Element) => {
+        if (!el) return false
+        return el.nodeName === 'VIDEO' || el.getAttribute?.('data-mce-object') === 'video'
+      },
       items: 'fankeVideoEdit fankeVideoDelete',
       position: 'node',
       scope: 'node',
     })
-    // 双击插件节点 → 用插件自己的 schema 弹面板；双击 <video> → 编辑/替换视频
+    // 双击插件节点 → 用插件自己的 schema 弹面板；双击 <video>（含 TinyMCE media 预览壳）→ 编辑/替换视频
     ed.on('dblclick', (e: any) => {
       const target = e.target as HTMLElement | null
-      const videoEl = target?.nodeName === 'VIDEO' ? target : (target?.closest?.('video') as HTMLElement | null)
+      const videoEl = findVideoElement(target)
       if (videoEl) {
         e?.preventDefault?.()
         openVideoEditor(videoEl)

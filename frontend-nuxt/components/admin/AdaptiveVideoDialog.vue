@@ -47,8 +47,8 @@ const form = reactive({
 })
 
 watch(
-  () => props.modelValue,
-  (isOpen) => {
+  [() => props.modelValue, () => props.initial],
+  ([isOpen]) => {
     if (!isOpen) return
     if (props.mode === 'edit' && props.initial) {
       const init = props.initial
