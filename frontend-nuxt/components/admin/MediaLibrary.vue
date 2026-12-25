@@ -45,11 +45,12 @@ const updateGrid = () => {
   if (rect.height < 20) return
   const cardMinW = 170
   const cardMinH = 190
+  const toolbarH = props.mode === 'pick' ? 44 : 0 // pick 模式顶部上传工具栏高度
   const paginationH = 52 // 底部分页器高度,需从可用高度中扣除
-  const gridH = Math.max(20, rect.height - paginationH)
-  // 向下取整算出最多能放几列几行
-  cols.value = Math.max(1, Math.floor((rect.width + gap) / (cardMinW + gap)))
-  rows.value = Math.max(1, Math.floor((gridH + gap) / (cardMinH + gap)))
+  const gridH = Math.max(20, rect.height - toolbarH - paginationH)
+  // 向下取整算出最多能放几列几行（行高/行数加安全上限，防止未约束容器触发 ResizeObserver 无限增长）
+  cols.value = Math.max(1, Math.min(8, Math.floor((rect.width + gap) / (cardMinW + gap))))
+  rows.value = Math.max(1, Math.min(6, Math.floor((gridH + gap) / (cardMinH + gap))))
   // 实际卡片尺寸:按列数/行数平分可用空间
   cardW.value = Math.max(cardMinW, Math.floor((rect.width - (cols.value - 1) * gap) / cols.value))
   cardH.value = Math.max(cardMinH, Math.floor((gridH - (rows.value - 1) * gap) / rows.value))
@@ -486,7 +487,7 @@ const dropMissing = async () => {
       </el-skeleton>
     </div>
     <ErrorBox v-else-if="error" :error="error" retry @retry="load" />
-    <div v-else-if="!filteredItems.length" style="padding: 48px 16px; text-align: center">
+    <div v-else-if="!filteredItems.length" style="flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 16px; text-align: center">
       <el-empty :description="emptyHint">
         <el-button v-if="mode === 'pick'" type="primary" size="small" :loading="pickUploading" @click="triggerPickUpload">
           {{ pickUploading ? `上传中 ${pickUploadPct}%` : uploadBtnLabel }}

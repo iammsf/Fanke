@@ -6,6 +6,9 @@
 
 ## 2026.12.25
 
+- 修复 `AdaptiveVideoDialog.vue` 嵌套媒体库弹窗 `ResizeObserver` 无限撑高与连续拉取 API 的 Bug：
+  - 根因：`AdaptiveVideoDialog.vue` 缺少 scoped `.media-slot` flex 高度约束（原仅定义在 `PostEditor.vue`），打开封面图片选择器时 `MediaLibrary` 高度随内容撑开触发 `ResizeObserver` → `PER` 递增 → 不断重新请求 `/api/v1/admin/media`（响应从 2.5KB 一路涨到 22.5KB+）。
+  - 修复：在 `AdaptiveVideoDialog.vue` 补齐 `.media-slot { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }`；同时在 `MediaLibrary.vue` `updateGrid()` 中扣除 pick 模式顶部上传工具栏高度（`44px`）并对列/行数加安全上限（最多 8×6），防止任何未约束容器再次触发无限循环。
 - 新增多比例自适应 `<video>` 播放（横屏 16:9 / 竖屏 9:16 / 方形·平板 1:1 或 4:3）：
   - 后端 `internal/render/render.go` 在 `<video>` 上放行 `data-src-{landscape,portrait,square}` 与 `data-poster-{landscape,portrait,square}`（复用 `safeSocialURLRe` 拒绝 `javascript:` / `data:` / `//`），补充正反例单测。
   - 新增 `composables/useAdaptiveVideo.ts` 实现确定性回退链（竖屏 `<0.85`：`portrait → square → landscape → src`；近方形 `0.85–1.25`：`square → landscape → portrait → src`；横屏 `>1.25`：`landscape → square → portrait → src`）、首帧 `preload="none"` 延迟赋值避免移动端双下载、200ms 防抖 `resize`/`orientationchange` 分桶切换、`loadedmetadata` 恢复播放进度与状态及卸载清理。
