@@ -1035,7 +1035,10 @@ func RegisterLifecycleHandler(slug, event string, fn LifecycleHandler)
 
 ### 6.4 `editor.register`
 
-**作用**：让后台富文本编辑器加载插件的 `editor.js`，插件通过 `window.FankeEditor.registerNode()` 接管某种自定义标签的插入菜单、画布渲染与属性面板。
+**作用**：让后台富文本编辑器加载插件的 `editor.js`，插件通过 **Plugin Contract v2** 的 `window.FankeEditor.defineNode()`（旧版 `registerNode()` 作为 v1 兼容垫片保留至 P4）接管自定义标签的插入菜单、工具栏按钮、画布样式/渲染、容器包裹规则与属性面板。
+
+- 现已支持 `kind: 'container'`、`preserveWhitespace`、`openEditor`、`customEditorId`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction` 等声明式字段（详见 `doc/plugins.md`）。
+- `icp-compliance` 已补齐 `editor.register` 声明与 `editor.ts`，`<icp-overseas>` 的 `valid_children`、画布样式、工具栏按钮及包裹动作均已从核心迁入插件本身；Go 后端的 `sanitize_tags` 仍保持为唯一权威来源。
 
 **宿主行为**：
 

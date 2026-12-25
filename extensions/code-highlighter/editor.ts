@@ -1,4 +1,5 @@
 interface FankeEditorApi {
+  defineNode?: (reg: any) => void
   registerNode: (reg: any) => void
   registerBlockConverter?: (tag: string, fn: (el: HTMLElement) => any) => void
   codeHelper?: {
@@ -156,11 +157,23 @@ interface Window {
     return rawPre ? (rawPre.textContent || '') : ''
   }
 
-  host.registerNode({
+  const define = typeof host.defineNode === 'function' ? host.defineNode : host.registerNode
+  define({
     tag: 'fanke-code',
     label: '高亮代码块',
     insertLabel: '高亮代码块',
+    kind: 'block',
+    preserveWhitespace: true,
+    openEditor: 'custom',
+    customEditorId: 'code-block',
     customEditor: 'code-block',
+    toolbarButton: {
+      id: 'fankeCode',
+      icon: 'code-sample',
+      text: '代码块',
+      tooltip: '插入高亮代码块（支持自动检测语言与代码格式化）',
+      action: 'insert',
+    },
     defaultAttrs: () => ({
       lang: 'typescript',
       title: '',

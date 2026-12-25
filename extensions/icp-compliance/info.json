@@ -15,7 +15,8 @@
     "ai.chat",
     "beforeCommentCreate",
     "addSettingsItems",
-    "addEditorPanel"
+    "addEditorPanel",
+    "editor.register"
   ],
   "sanitize_tags": {
     "icp-overseas": {

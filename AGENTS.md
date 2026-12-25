@@ -1,0 +1,36 @@
+# Fanke CMS — AGENTS.md（项目架构与硬性不变量）
+
+> 任何在本仓库工作的 AI / 开发者在修改代码前必须先阅读本文件、`README.md`、`doc/plugins.md`、`doc/hooks.md` 与 `doc/changelog.md`。
+
+## 1. 已确认的架构决策（禁止擅自推翻）
+
+- **编辑器引擎**：**保留并升级 TinyMCE 8**（`@tinymce/tinymce-vue` + `tinymce` 8.x）。**禁止迁移至 Tiptap v3**。
+- **彻底告别 Markdown**：博客已决定永久放弃 Markdown。P2 将移除**全部** Markdown 痕迹（包括 **`.md` 导出与 `.md` 导入**），正文以 HTML 为唯一真实来源（`editor_mode: 'richtext' | 'builder'`）。
+- **Plugin Contract v2**：
+  - 插件通过 `window.FankeEditor.defineNode(def)` 注册编辑器节点（兼容垫片 `registerNode` 仅保留至 P4）。
+  - **核心零硬编码规则**：`RichTextEditor.vue`、`PostEditor.vue`、`useFankeEditorCore.ts`、`useEditorRegistry.ts` 禁止写死任何具体插件标签或弹窗判断（如 `fanke-code`、`fanke-img`、`icp-overseas`）。
+    - 容器标签（如 `<icp-overseas>`）通过 `kind: 'container'`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction` 在插件自己的 `editor.ts` 声明。
+    - 媒体类节点（如 `<fanke-img>`）通过 `openEditor: 'media'` 或 `attrsFromMedia` 声明。
+    - 自定义弹窗节点（如 `<fanke-code>`）通过 `openEditor: 'custom'` + `customEditorId` 声明。
+    - 保留原始换行缩进的节点（如代码块）通过 `preserveWhitespace: true` 声明。
+- **标签安全与回落单一事实源**：
+  - `sanitize_tags` 以 **Go 后端**（`extensions/*/info.json` → `settings.tag_sanitize_rules` + `bluemonday` 热切换）为唯一权威来源，前端不得另起一套白名单。
+  - 标签回落账本（`settings.tag_fallbacks`、`.fanke-fallback-box`、`data-fanke-orig`）必须永久保留，确保插件禁用/卸载/损坏时历史文章可正常渲染且编辑不丢标签。
+- **仓库与环境隔离**：
+  - 禁止在未获用户明确批准时执行 `git push`。
+  - 禁止直接修改生产 `fanke` 数据库（任何变更前必须做只读 `pg_dump` + 快照校验）。
+  - 禁止在 Fanke 任务中修改 `fanke-xc`（政企/信创独立分支仓库）。
+  - 禁止覆盖或提交用户工作区预先存在的未提交修改 `frontend-nuxt/components/FocusImg.vue`（SHA-256 基准：`cb2afa50f77b2a739ee34c134317a4fecba11d36472fc72326193bb1569204bd`）。
+
+## 2. 验证与文档门禁
+
+- **禁止假静态 HTML 预览**：验证必须运行真实的构建、类型检查与单元测试（如 `npm run build`、`go build ./...`、`go vet ./...`、`go test ./...`）。
+- **改后必更文档**：每次任务完成后同步更新本文件（若不变量变化）、`doc/plugins.md`、`doc/hooks.md`（若 hook 变更）与 `doc/changelog.md`。
+
+## 3. P0–P4 路线图
+
+- **P0（已完成 2026-12-24）**：生产 `fanke` 只读 `pg_dump` + 27 篇文章 JSON/HTML 快照基线备份（`27` 篇 / `23` 公开）。
+- **P1（已完成 2026-12-24）**：抽取 `useFankeEditorCore` 与 `CodeBlockDialog.vue`，落地 Plugin Contract v2（`defineNode` + v1 `registerNode` 兼容垫片），彻底移除核心中 `fanke-code` / `fanke-img` / `icp-overseas` 3 处硬编码泄漏。
+- **P2（待执行）**：彻底清除所有 Markdown 痕迹（包含 `.md` 导出、`.md` 导入、编辑器/后端/DB 中 `content_md` 遗留逻辑）并修复站内链接误加 `rel="nofollow"`。
+- **P3（待执行）**：TinyMCE 8 体验与排版打磨、拖拽图片上传优化。
+- **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与历史 `wrapOverseas` 转发入口，完成插件协议 v2 收口。

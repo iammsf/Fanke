@@ -723,6 +723,22 @@ document.getElementById('scanBtn').addEventListener('click', function () {
 
 插件包可选提供 editor.ts，声明"这个插件要接管哪种标签、在编辑器里怎么显示、属性面板有哪些字段"：
 
+**Plugin Contract v2（推荐，`window.FankeEditor.defineNode`）**：
+
+- `version`：协议版本（`defineNode` 默认为 `2`；旧的 `registerNode` 兼容垫片默认为 `1`，计划在 P4 移除）。
+- `kind`：`'inline' | 'block' | 'container' | 'media'`。`container` 在 TinyMCE `custom_elements` 中不加 `~`，允许包裹块级子元素（如 `<icp-overseas>`）。
+- `preserveWhitespace`：`true` 时 `toEditor` 保留原始空白与换行（用于代码块）。
+- `openEditor`：`'media' | 'panel' | 'custom'`，显式声明插入/双击时打开媒体库、通用属性面板还是自定义弹窗。
+- `customEditorId`：自定义弹窗编辑器标识（如 `'code-block'`，由核心的 `CodeBlockDialog.vue` 通用承载；兼容旧字段 `customEditor`）。
+- `validChildren`：插件声明的 TinyMCE `valid_children` 规则数组。
+- `editorStyles`：插件声明的编辑器画布 CSS（动态注入 TinyMCE iframe）。
+- `toolbarButton`：声明式工具栏按钮（`id` / `text` / `icon` / `tooltip` / `action: 'insert' | 'wrap' | 'custom'` / `showInCodeMode`）。
+- `wrapAction`：容器标签包裹动作，供工具栏按钮与插件侧边栏面板通用调用。
+
+> **安全边界**：`sanitize_tags` 仍以 Go 后端（`info.json` → `settings.tag_sanitize_rules` + `bluemonday` 热切换）为唯一权威来源；`fallback` 回落账本（`settings.tag_fallbacks`）保持不变。
+
+> 现役 `code-highlighter`（`fanke-code`）、`image-viewer`（`fanke-img`）与 `icp-compliance`（`icp-overseas`）均已迁移至 `defineNode`；核心编辑器（`RichTextEditor.vue` / `PostEditor.vue`）不再包含任何具体插件硬编码。
+
 ```js
 window.FankeEditor.registerNode({
   tag: 'fanke-img',            // 落库标签名

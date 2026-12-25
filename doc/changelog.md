@@ -4,6 +4,27 @@
 
 ---
 
+## 2026.12.24（分支 `feat/editor-plugin-contract-v2`）
+
+### P0 + P1：生产基线备份、TinyMCE 8 编辑器解耦与 Plugin Contract v2
+
+- **已确认架构决策**：**保留并升级 TinyMCE 8**（不迁移 Tiptap v3）；博客永久告别 Markdown，**P2 将彻底移除全部 Markdown 痕迹（包含 `.md` 导出与 `.md` 导入）**。
+- **P0 只读基线备份**：对生产 `FankePG` 执行只读 `pg_dump -Fc` 并导出 27 篇文章 JSON/HTML 快照至仓库外备份目录 `Fanke-backups/`，校验 `pg_restore --list` 与行数（`27` 篇 / `23` 公开）零修改。
+- **P1 核心解耦**：
+  - 新增 `frontend-nuxt/composables/useFankeEditorCore.ts`，抽离 HTML ⇄ 画布转换、`custom_elements` / `valid_children` / `extended_valid_elements` / 工具栏按钮 / 画布样式动态构建、节点打开类型分发、词边界高亮正则等共享逻辑。
+  - 新增 `frontend-nuxt/components/admin/CodeBlockDialog.vue`，从 `PostEditor.vue` 剥离代码块弹窗 UI 与逻辑。
+- **P1 Plugin Contract v2 与移除 3 处核心硬编码泄漏**：
+  - `useEditorRegistry.ts` 新增 `window.FankeEditor.defineNode()`（支持 `kind`、`preserveWhitespace`、`openEditor`、`customEditorId`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction`），保留 `registerNode()` 作为 v1 兼容垫片（至 P4）。
+  - **泄漏 1（`fanke-code` → `codeDlgOpen`）**：`extensions/code-highlighter/editor.ts` 声明 `openEditor: 'custom'` + `customEditorId: 'code-block'` + `preserveWhitespace: true` + `toolbarButton`，`PostEditor.vue` 改为按协议通用分发。
+  - **泄漏 2（`fanke-img` → 媒体库）**：`extensions/image-viewer/editor.ts` 声明 `kind: 'media'` + `openEditor: 'media'` + `attrsFromMedia`，`PostEditor.vue` 移除 `tag === 'fanke-img'` 判断。
+  - **泄漏 3（`icp-overseas`）**：新增 `extensions/icp-compliance/editor.ts` 并在 `info.json` 添加 `editor.register`（`sanitize_tags` 保持 Go 单一事实源），将 `valid_children`、`editorStyles`、`fankeOverseas` 工具栏按钮与 `wrapOverseas` 包裹逻辑全部迁出 `RichTextEditor.vue`。
+- **文档与路线图**：新增 `AGENTS.md` 固化硬性不变量，同步更新 `doc/plugins.md`、`doc/hooks.md`。
+  - **P2（待执行）**：彻底清除 Markdown（含 `.md` 导出、`.md` 导入与 `content_md` 遗留）及修复站内链接误加 `rel="nofollow"`。
+  - **P3（待执行）**：TinyMCE 8 排版与拖拽上传体验打磨。
+  - **P4（待执行）**：移除 v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口。
+
+---
+
 ## 2026.12.20
 
 ### 修复窄屏卡片标题截断、封面发糊裁切与悬浮按钮压正文

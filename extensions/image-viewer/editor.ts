@@ -1,5 +1,6 @@
 // 宿主注入的编辑器注册 API（仅类型声明，编译后不产生运行时代码）
 interface FankeEditorApi {
+  defineNode?: (reg: any) => void
   registerNode: (reg: any) => void
 }
 interface Window {
@@ -173,10 +174,14 @@ interface Window {
     return (el.getAttribute('des') || '').trim()
   }
 
-  host.registerNode({
+  const define = typeof host.defineNode === 'function' ? host.defineNode : host.registerNode
+  define({
     tag: 'fanke-img',
     label: '图片',
     insertLabel: '插件图片（图注 / 位置 / 样式）',
+    kind: 'media',
+    openEditor: 'media',
+    attrsFromMedia: (media: { url: string; filename: string; mime: string }) => ({ src: media.url }),
     defaultAttrs: () => ({ des_pos: 'middle bottom' }),
     toEditor: (attrs, caption) => render(attrs, caption),
     fromEditor: (el) => {
