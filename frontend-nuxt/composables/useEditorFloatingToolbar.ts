@@ -31,11 +31,12 @@ export const MOBILE_QUICK_ACTIONS: MobileQuickAction[] = [
   { id: 'clear', label: '清', title: '清除格式', command: 'RemoveFormat' },
 ]
 
-/** TinyMCE 8 quickbars 配置：WP 风格选区气泡工具栏，禁用抢占输入视线的插入气泡 */
-export function getQuickbarsConfig() {
+/** TinyMCE 8 quickbars 配置：WP 风格选区气泡工具栏，窄屏/触屏关闭以避免与移动端快捷栏重叠 */
+export function getQuickbarsConfig(compact = false) {
   return {
-    quickbars_selection_toolbar:
-      'blocks bold italic underline strikethrough | forecolor backcolor | quicklink | alignleft aligncenter alignright | removeformat',
+    quickbars_selection_toolbar: compact
+      ? (false as const)
+      : 'blocks bold italic underline strikethrough | forecolor backcolor | quicklink | alignleft aligncenter alignright | removeformat',
     quickbars_insert_toolbar: false as const,
     quickbars_image_toolbar: false as const,
   }
@@ -266,6 +267,7 @@ export function useEditorFloatingToolbar(editorRef: { value: any }, isEditorRead
   return {
     mobileActions: MOBILE_QUICK_ACTIONS,
     activeStates,
+    isCompactViewport,
     mobileBarVisible,
     mobileBarStyle,
     getQuickbarsConfig,

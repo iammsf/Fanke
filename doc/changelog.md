@@ -35,7 +35,8 @@
   - 全面迁移 `friend-links`、`social-card`、`code-highlighter`、`image-viewer`、`icp-compliance` 至纯 `window.FankeEditor.defineNode()`。
   - 移除 `useEditorRegistry.ts` 中 v1 `registerNode` 兼容垫片，以及 `RichTextEditor.vue` / `PostEditor.vue` 中旧 `wrapOverseas` 转发入口（统一走 `runWrapAction`）。
   - 补齐 `doc/plugins.md` 的 `contextActions` 文档与 `AGENTS.md` 上线前检查清单（含重打包插件 zip、静态发布 `quickbars`、新前后端上线后再跑 `0018_drop_content_md.sql`）。
-- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`、P3 `420c836`）。
+- **文档与路线图**：同步更新 `AGENTS.md`、`doc/plugins.md`、`doc/changelog.md`（P1 `006ef94`、P2 `f24ee16`、P3 `420c836`、P4 `02ca251`）。
+- **B师兄验收跟进修复**：修正 `AGENTS.md` 上线检查清单（补充 `SITE_URL` 检查，明确 `db.Migrate()` 启动自动执行需「停旧启新」而非滚动发布），将 `useEditorFloatingToolbar.ts` 纳入核心零硬编码清单；窄屏/触屏禁用 `quickbars_selection_toolbar` 避免与移动端快捷栏重叠；清理 `normalize_images.go` 残留 Markdown 注释。
 
 ---
 

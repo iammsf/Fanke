@@ -8,7 +8,7 @@
 - **彻底告别 Markdown**：博客已决定永久放弃 Markdown。P2 已完成移除**全部** Markdown 痕迹（包括 `content_md`、`goldmark`、`html2md`、`.md` 导出与 `.md` 导入），并启用 CI 回归守卫 `scripts/check-no-markdown.sh`，正文以 HTML 为唯一真实来源（`editor_mode: 'richtext' | 'builder'`）。
 - **Plugin Contract v2**：
   - 插件统一通过 `window.FankeEditor.defineNode(def)` 注册编辑器节点（v1 `registerNode` 兼容垫片与旧 `wrapOverseas` 转发入口已在 P4 移除）。
-  - **核心零硬编码规则**：`RichTextEditor.vue`、`PostEditor.vue`、`useFankeEditorCore.ts`、`useEditorRegistry.ts` 禁止写死任何具体插件标签或弹窗判断（如 `fanke-code`、`fanke-img`、`icp-overseas`）。
+  - **核心零硬编码规则**：`RichTextEditor.vue`、`PostEditor.vue`、`useFankeEditorCore.ts`、`useEditorRegistry.ts`、`useEditorFloatingToolbar.ts` 禁止写死任何具体插件标签或弹窗判断（如 `fanke-code`、`fanke-img`、`icp-overseas`）。
     - 容器标签（如 `<icp-overseas>`）通过 `kind: 'container'`、`validChildren`、`editorStyles`、`toolbarButton`、`wrapAction` 在插件自己的 `editor.ts` 声明。
     - 媒体类节点（如 `<fanke-img>`）通过 `openEditor: 'media'` 或 `attrsFromMedia` 声明。
     - 自定义弹窗节点（如 `<fanke-code>`）通过 `openEditor: 'custom'` + `customEditorId` 声明。
@@ -37,7 +37,8 @@
 
 ## 4. 生产部署前检查清单（Pre-Deploy Checklist）
 
-1. 在部署窗口重新对生产 `FankePG` 执行只读 `pg_dump` 备份并校验 `pg_restore --list`。
-2. 重新打包并更新现网 5 个涉及 `editor.ts` 的插件 zip：`code-highlighter`、`image-viewer`、`icp-compliance`、`friend-links`、`social-card`（`post-revisions` 同步更新 `app.ts` 去除 `content_md`）。
-3. 确认前端静态产物 `.output/public/tinymce/plugins/quickbars/` 随镜像/静态目录一同发布。
-4. 按顺序发布新后端与新前端后，再对生产 `fanke` 执行迁移 `0018_drop_content_md.sql` 并验证 `posts` 行数与搜索正常。
+1. 在部署窗口重新对生产 `FankePG` 执行只读 `pg_dump` 备份并校验 `pg_restore --list`（`0018_drop_content_md.sql` 删列不可逆，回滚依赖此备份）。
+2. 确认生产环境已配置 `SITE_URL`（`render.SetSiteHost` 仅在启动时读取 `cfg.SiteURL` 一次，位于 `app.go:93`；若为空，站内绝对链接会被误判为外链并加 `nofollow`）。
+3. 重新打包并更新现网 5 个涉及 `editor.ts` 的插件 zip：`code-highlighter`、`image-viewer`、`icp-compliance`、`friend-links`、`social-card`（`post-revisions` 同步更新 `app.ts` 去除 `content_md`）。
+4. 确认前端静态产物 `.output/public/tinymce/plugins/quickbars/` 随镜像/静态目录一同发布。
+5. **停旧后端 → 启新后端**（禁止新旧并行滚动发布）：`db.Migrate()` 会在后端启动时自动执行 `0018_drop_content_md.sql`（`main.go:47`）；若旧后端仍在运行，查询 `content_md` 会报 500。启动新后端后发布新前端，并验证 `posts` 行数与搜索正常。

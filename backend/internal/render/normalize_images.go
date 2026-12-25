@@ -8,7 +8,7 @@ import (
 
 // NormalizePluginImages 只为插件图片补闭合标签；位置与样式一律留给渲染时套用插件默认配置。
 // 这样在插件里改了默认 des_pos/des_sty 后，已发布文章无需重新保存也会跟着更新。
-// 普通图片及其他原始字节保持不变；返回值仍须经过 SanitizeHTML 或 Markdown 的安全清洗。
+// 普通图片及其他原始字节保持不变；返回值仍须经过 SanitizeHTML 安全清洗。
 func NormalizePluginImages(src string) string {
 	t := html.NewTokenizer(strings.NewReader(src))
 	var out, text strings.Builder

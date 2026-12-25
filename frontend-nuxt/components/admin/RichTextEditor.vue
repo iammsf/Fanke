@@ -424,7 +424,7 @@ const init = computed(() => {
   plugins: 'autoresize codesample lists link quickbars table wordcount',
   toolbar:
     `undo redo | blocks | bold italic underline strikethrough | forecolor backcolor | alignleft aligncenter alignright | bullist numlist blockquote | ${toolbarTail}`,
-  ...floating.getQuickbarsConfig(),
+  ...floating.getQuickbarsConfig(floating.isCompactViewport.value),
   branding: false,
   promotion: false,
   convert_urls: false,
