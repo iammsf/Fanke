@@ -65,6 +65,38 @@ func TestUploadRequestTooLarge(t *testing.T) {
 	}
 }
 
+func TestParseMediaMIMEPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want string
+		ok   bool
+	}{
+		{"", "", true},
+		{"all", "", true},
+		{"ALL", "", true},
+		{"image", "image/", true},
+		{"image/", "image/", true},
+		{"VIDEO", "video/", true},
+		{"video/", "video/", true},
+		{"audio", "", false},
+		{"image/%; DROP TABLE media", "", false},
+	} {
+		got, ok := parseMediaMIMEPrefix(tc.raw)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("parseMediaMIMEPrefix(%q) = (%q, %v), want (%q, %v)", tc.raw, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestListMediaInvalidType(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/admin/media?type=bogus", nil)
+	w := httptest.NewRecorder()
+	(&App{}).ListMedia(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d, want 400", w.Code)
+	}
+}
+
 func TestUploadMultipartCleanup(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMP", tmp)

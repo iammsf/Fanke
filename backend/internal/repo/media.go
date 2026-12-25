@@ -8,12 +8,28 @@ import (
 )
 
 func (db *DB) ListMedia(ctx context.Context, limit, offset int) ([]Media, int, error) {
+	return db.ListMediaFiltered(ctx, limit, offset, "")
+}
+
+// ListMediaFiltered 按 MIME 前缀（如 "image/"、"video/"）分页查询媒体列表与精确总数。
+func (db *DB) ListMediaFiltered(ctx context.Context, limit, offset int, mimePrefix string) ([]Media, int, error) {
 	var total int
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM media`).Scan(&total); err != nil {
-		return nil, 0, err
+	var rows pgx.Rows
+	var err error
+	if mimePrefix != "" {
+		like := mimePrefix + "%"
+		if err = db.QueryRow(ctx, `SELECT count(*) FROM media WHERE mime LIKE $1`, like).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+		rows, err = db.Query(ctx, `SELECT id, filename, storage, key, url, mime, size, width, height, sha256, created_at
+			FROM media WHERE mime LIKE $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`, like, limit, offset)
+	} else {
+		if err = db.QueryRow(ctx, `SELECT count(*) FROM media`).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+		rows, err = db.Query(ctx, `SELECT id, filename, storage, key, url, mime, size, width, height, sha256, created_at
+			FROM media ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	}
-	rows, err := db.Query(ctx, `SELECT id, filename, storage, key, url, mime, size, width, height, sha256, created_at
-		FROM media ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -297,6 +297,19 @@ func orDefault(s, def string) string {
 	return s
 }
 
+func parseMediaMIMEPrefix(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "all":
+		return "", true
+	case "image", "image/":
+		return "image/", true
+	case "video", "video/":
+		return "video/", true
+	default:
+		return "", false
+	}
+}
+
 func (a *App) ListMedia(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("per"))
 	if limit <= 0 || limit > 200 {
@@ -306,7 +319,16 @@ func (a *App) ListMedia(w http.ResponseWriter, r *http.Request) {
 	if page < 1 {
 		page = 1
 	}
-	items, total, err := a.DB.ListMedia(r.Context(), limit, (page-1)*limit)
+	rawType := r.URL.Query().Get("type")
+	if rawType == "" {
+		rawType = r.URL.Query().Get("mime_prefix")
+	}
+	mimePrefix, ok := parseMediaMIMEPrefix(rawType)
+	if !ok {
+		a.fail(w, http.StatusBadRequest, "invalid type parameter")
+		return
+	}
+	items, total, err := a.DB.ListMediaFiltered(r.Context(), limit, (page-1)*limit, mimePrefix)
 	if err != nil {
 		a.fail(w, http.StatusInternalServerError, "query failed")
 		return

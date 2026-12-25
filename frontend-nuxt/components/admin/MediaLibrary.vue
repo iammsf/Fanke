@@ -10,6 +10,7 @@ const { api, fetchAuth } = useAuth()
 const { push } = useToast()
 const { run } = useBusy() // 与 DB/存储交互期间的全屏加载遮罩(兼防连点)
 const { isEnabled, refreshPublic, loaded, contributions, contributionsLoaded, refreshContributions } = useExtensions()
+const { uploadWithRetry, ensureContributions } = useMediaUpload()
 
 const focusActive = computed(() => isEnabled('image-focus'))
 const s3Storage = computed(() => contributions.value?.s3_storage === true)
@@ -98,7 +99,8 @@ const load = async () => {
   loading.value = true
   error.value = null
   try {
-    const res = await api<Page<MediaItem>>(`/admin/media?per=${PER.value}&page=${page.value}`)
+    const typeParam = props.accept === 'image' || props.accept === 'video' ? `&type=${props.accept}` : ''
+    const res = await api<Page<MediaItem>>(`/admin/media?per=${PER.value}&page=${page.value}${typeParam}`)
     if (my !== loadSeq) return
     data.value = res
   } catch (e: any) {
@@ -114,7 +116,62 @@ watch(PER, () => {
   selected.value.clear()
   load()
 })
+watch(() => props.accept, () => {
+  page.value = 1
+  selected.value.clear()
+  load()
+})
 defineExpose({ reload: load })
+
+// pick 模式内嵌直传：用户无需离开编辑器即可上传视频/图片
+const pickFileEl = ref<HTMLInputElement>()
+const pickUploading = ref(false)
+const pickUploadPct = ref(0)
+const uploadAccept = computed(() => {
+  if (props.accept === 'video') return '.mp4,.webm,.mov'
+  if (props.accept === 'image') return 'image/*'
+  return undefined
+})
+const uploadBtnLabel = computed(() => {
+  if (props.accept === 'video') return '上传视频'
+  if (props.accept === 'image') return '上传图片'
+  return '上传文件'
+})
+const emptyHint = computed(() => {
+  if (props.accept === 'video') return '暂无视频素材，点击上方上传视频'
+  if (props.accept === 'image') return '暂无图片素材，点击上方上传图片'
+  return props.mode === 'pick' ? '媒体库为空，请先上传。' : '媒体库为空。'
+})
+const triggerPickUpload = () => {
+  if (pickUploading.value) return
+  void ensureContributions()
+  pickFileEl.value?.click()
+}
+const onPickUpload = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || pickUploading.value) return
+  pickUploading.value = true
+  pickUploadPct.value = 0
+  try {
+    if (props.accept === 'video' && !file.type.startsWith('video/') && !/\.(mp4|webm|mov)$/i.test(file.name)) {
+      throw new Error('请选择视频文件（.mp4 / .webm / .mov）')
+    }
+    if (props.accept === 'image' && !file.type.startsWith('image/')) {
+      throw new Error('请选择图片文件')
+    }
+    const media = await uploadWithRetry(file, (pct) => { pickUploadPct.value = pct })
+    push(`已上传 ${media.filename}`, true)
+    page.value = 1
+    await load()
+  } catch (e: any) {
+    push(e.message || '上传失败', false)
+  } finally {
+    pickUploading.value = false
+    pickUploadPct.value = 0
+    input.value = ''
+  }
+}
 
 const toggle = (id: number) => {
   if (selected.value.has(id)) selected.value.delete(id)
@@ -406,6 +463,21 @@ const dropMissing = async () => {
 
 <template>
   <div :class="{ 'media-pick-root': mode === 'pick' }" ref="rootRef">
+    <!-- pick 模式顶部上传工具栏（含视频/图片直传，无需离开编辑器） -->
+    <div v-if="mode === 'pick'" style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap">
+      <input
+        ref="pickFileEl"
+        type="file"
+        :accept="uploadAccept"
+        hidden
+        @change="onPickUpload"
+      />
+      <el-button type="primary" size="small" :loading="pickUploading" @click="triggerPickUpload">
+        {{ pickUploading ? `上传中 ${pickUploadPct}%` : uploadBtnLabel }}
+      </el-button>
+      <span v-if="accept === 'video'" class="muted" style="font-size: 12px">支持 MP4 / WebM / MOV</span>
+    </div>
+
     <div v-if="loading" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px">
       <el-skeleton v-for="i in 8" :key="i" animated>
         <template #template>
@@ -414,10 +486,14 @@ const dropMissing = async () => {
       </el-skeleton>
     </div>
     <ErrorBox v-else-if="error" :error="error" retry @retry="load" />
-    <div v-else-if="!data?.items.length">
-      <p class="muted">{{ mode === 'pick' ? '媒体库为空,请先上传。' : '媒体库为空。' }}</p>
-      <!-- 媒体库记录为空时也要能进入同步(桶里有对象、记录一条都没有,正是最需要同步的场景) -->
-      <el-button v-if="mode === 'manage' && s3Storage && canSync" size="small" plain @click="openSync">同步 S3</el-button>
+    <div v-else-if="!filteredItems.length" style="padding: 48px 16px; text-align: center">
+      <el-empty :description="emptyHint">
+        <el-button v-if="mode === 'pick'" type="primary" size="small" :loading="pickUploading" @click="triggerPickUpload">
+          {{ pickUploading ? `上传中 ${pickUploadPct}%` : uploadBtnLabel }}
+        </el-button>
+        <!-- 媒体库记录为空时也要能进入同步(桶里有对象、记录一条都没有,正是最需要同步的场景) -->
+        <el-button v-else-if="mode === 'manage' && s3Storage && canSync" size="small" plain @click="openSync">同步 S3</el-button>
+      </el-empty>
     </div>
     <template v-else>
       <!-- 批量工具栏 -->
@@ -496,6 +572,7 @@ const dropMissing = async () => {
         </div>
       </div>
       <el-pagination
+        v-if="data && data.total > PER && filteredItems.length > 0"
         background
         layout="total, prev, pager, next"
         :page-size="PER"

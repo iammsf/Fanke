@@ -6,6 +6,9 @@
 
 ## 2026.12.25
 
+- 修复“插入视频”媒体库弹窗空白 Bug（`MediaLibrary.vue` 此前仅在前端过滤第 1 页导致只显示空白与 `共 126 条` 分页）：
+  - 后端 `GET /api/v1/admin/media` 新增可选 `?type=image|video`（兼容 `?mime_prefix=image/|video/`）参数，`repo.ListMediaFiltered` 在 SQL 层用 `WHERE mime LIKE ...` 同步过滤列表与总数，非法值返回 `400`；补充 `TestParseMediaMIMEPrefix` 与 `TestListMediaInvalidType` 单测。
+  - 前端 `MediaLibrary.vue` 在 `accept !== 'all'` 时透传服务端 `type` 过滤参数并监听 `accept` 变化重置到第 1 页；在 `mode === 'pick'` 顶部新增内嵌上传工具栏（`video` 限定 `.mp4,.webm,.mov`、`image` 限定 `image/*`），空列表展示 `el-empty` 与直传按钮，并在 `total <= PER` 或空列表时隐藏分页器。
 - 新增文章视频支持（原生 `<video controls>` + 来源白名单 B站/YouTube `<iframe>`）：
   - 后端 `internal/render/render.go` 在核心消毒策略放行 `<video>`/`<source>`（拒绝 `javascript:`/`data:`/`//` 协议相对 URL）及仅限 `player.bilibili.com` / `www.youtube.com` / `www.youtube-nocookie.com` 的 HTTPS `<iframe>`，并增加 `applyIframePolicy` 后置剥离无合法 `src` 的空 `<iframe>` 且强制 `sandbox` / `referrerpolicy` / `loading="lazy"`；补充 `TestSanitizeVideoAndIframe` 单测。
   - `MediaLibrary.vue` 增加 `accept` 属性（`all`/`image`/`video`）、视频 `<video preload="metadata" muted>` 缩略图与“插入视频”按钮；`PostEditor.vue` 与 `settings.vue` 在封面/图片选择场景强制 `accept="image"` 并在 `pickCover` 校验图片 MIME。
