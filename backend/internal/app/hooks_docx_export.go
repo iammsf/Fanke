@@ -12,12 +12,11 @@ import (
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -25,13 +24,18 @@ import (
 
 	"fanke/backend/internal/netutil"
 	"fanke/backend/internal/repo"
+	"golang.org/x/image/webp"
 	xhtml "golang.org/x/net/html"
 )
 
 const (
-	docxMIME          = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	docxMaxImageBytes = 10 << 20 // 10 MiB
-	docxMaxWidthEMU   = 5300000  // ~5.8 in, fits standard A4 with 1 in margins
+	docxMIME           = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	docxMaxImageBytes  = 10 << 20   // 10 MiB
+	docxMaxImagePixels = 25_000_000 // ~5000x5000 cap against decompression bombs
+	docxMaxImages      = 60         // per-document embedded image cap
+	docxMaxWidthEMU    = 5300000    // ~5.8 in, fits standard A4 with 1 in margins
+	docxMaxHeightEMU   = 7500000    // ~8.2 in, fits standard A4 page height
+	docxExportTimeout  = 45 * time.Second
 )
 
 var (
@@ -97,12 +101,12 @@ type docxBuilder struct {
 	nextRelID int
 	nextImgID int
 	warnings  []string
-	fetchImg  func(ctx context.Context, src string) ([]byte, string, string, error)
+	fetchImg  func(ctx context.Context, src string) ([]byte, error)
 	stripTags map[string]bool
 	ctx       context.Context
 }
 
-func newDocxBuilder(ctx context.Context, stripTags []string, fetchImg func(context.Context, string) ([]byte, string, string, error)) *docxBuilder {
+func newDocxBuilder(ctx context.Context, stripTags []string, fetchImg func(context.Context, string) ([]byte, error)) *docxBuilder {
 	st := map[string]bool{}
 	for _, t := range stripTags {
 		t = strings.ToLower(strings.TrimSpace(t))
@@ -132,35 +136,62 @@ func (b *docxBuilder) addRel(relType, target string, external bool) string {
 	return id
 }
 
-func (b *docxBuilder) addImage(data []byte, ext, contentType string) (relID string, cx, cy int64) {
-	ext = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(ext), "."))
-	if ext == "" {
-		ext = "png"
+// normalizeDocxImage sniffs actual image bytes via http.DetectContentType and enforces
+// a strict allowlist (PNG/JPEG/GIF/WebP -> PNG). Never trusts URL suffixes or data: subtypes.
+func normalizeDocxImage(data []byte) ([]byte, string, string, int, int, error) {
+	if len(data) == 0 {
+		return nil, "", "", 0, 0, errors.New("empty image data")
 	}
-	if contentType == "" {
-		switch ext {
-		case "jpg", "jpeg":
-			contentType = "image/jpeg"
-			ext = "jpeg"
-		case "gif":
-			contentType = "image/gif"
-		case "webp":
-			contentType = "image/webp"
-		default:
-			contentType = "image/png"
-			ext = "png"
+	sniffed := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0]))
+	switch sniffed {
+	case "image/png", "image/jpeg", "image/gif":
+		ext := "png"
+		if sniffed == "image/jpeg" {
+			ext = "jpg"
+		} else if sniffed == "image/gif" {
+			ext = "gif"
 		}
+		w, h := 800, 450
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
+			if int64(cfg.Width)*int64(cfg.Height) > docxMaxImagePixels {
+				return nil, "", "", 0, 0, errors.New("image pixel dimensions exceed limit")
+			}
+			w, h = cfg.Width, cfg.Height
+		}
+		return data, ext, sniffed, w, h, nil
+	case "image/webp":
+		cfg, err := webp.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+			return nil, "", "", 0, 0, errors.New("invalid webp image")
+		}
+		if int64(cfg.Width)*int64(cfg.Height) > docxMaxImagePixels {
+			return nil, "", "", 0, 0, errors.New("webp pixel dimensions exceed limit")
+		}
+		img, err := webp.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, "", "", 0, 0, fmt.Errorf("webp decode failed: %w", err)
+		}
+		var pngBuf bytes.Buffer
+		if err := png.Encode(&pngBuf, img); err != nil {
+			return nil, "", "", 0, 0, fmt.Errorf("webp to png encode failed: %w", err)
+		}
+		return pngBuf.Bytes(), "png", "image/png", cfg.Width, cfg.Height, nil
+	default:
+		return nil, "", "", 0, 0, fmt.Errorf("unsupported image content type: %s", sniffed)
+	}
+}
+
+func (b *docxBuilder) addImage(data []byte) (relID string, cx, cy int64, err error) {
+	normData, ext, contentType, w, h, err := normalizeDocxImage(data)
+	if err != nil {
+		return "", 0, 0, err
 	}
 	name := fmt.Sprintf("image%d.%s", b.nextImgID, ext)
 	b.nextImgID++
-	b.media = append(b.media, docxMedia{Name: name, ContentType: contentType, Data: data})
+	b.media = append(b.media, docxMedia{Name: name, ContentType: contentType, Data: normData})
 	b.mediaExts[ext] = contentType
 	relID = b.addRel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", "media/"+name, false)
 
-	w, h := 800, 450
-	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
-		w, h = cfg.Width, cfg.Height
-	}
 	const emuPerPx = 9525
 	cx = int64(w) * emuPerPx
 	cy = int64(h) * emuPerPx
@@ -169,10 +200,18 @@ func (b *docxBuilder) addImage(data []byte, ext, contentType string) (relID stri
 		cx = docxMaxWidthEMU
 		cy = int64(float64(cy) * scale)
 	}
+	if cy > docxMaxHeightEMU && cy > 0 {
+		scale := float64(docxMaxHeightEMU) / float64(cy)
+		cy = docxMaxHeightEMU
+		cx = int64(float64(cx) * scale)
+	}
+	if cx < 19050 {
+		cx = 19050
+	}
 	if cy < 19050 {
 		cy = 19050
 	}
-	return relID, cx, cy
+	return relID, cx, cy, nil
 }
 
 func xmlEsc(s string) string {
@@ -235,11 +274,10 @@ func alignFromNode(n *xhtml.Node) string {
 
 func (b *docxBuilder) runPropsXML(st docxRunStyle) string {
 	var p strings.Builder
+	// ECMA-376 CT_RPr order: rFonts -> b -> i -> strike -> color -> sz -> szCs -> u -> shd
+	safeLink := st.Href != "" && isSafeDocxHref(st.Href)
 	if st.Code {
-		p.WriteString(`<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="20"/><w:szCs w:val="20"/>`)
-		if st.Fill == "" {
-			p.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/>`)
-		}
+		p.WriteString(`<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>`)
 	}
 	if st.Bold {
 		p.WriteString(`<w:b/>`)
@@ -247,19 +285,24 @@ func (b *docxBuilder) runPropsXML(st docxRunStyle) string {
 	if st.Italic {
 		p.WriteString(`<w:i/>`)
 	}
-	if st.Underline {
-		p.WriteString(`<w:u w:val="single"/>`)
-	}
 	if st.Strike {
 		p.WriteString(`<w:strike/>`)
 	}
-	if st.Href != "" && st.Color == "" {
-		p.WriteString(`<w:color w:val="2563EB"/><w:u w:val="single"/>`)
+	if safeLink && st.Color == "" {
+		p.WriteString(`<w:color w:val="2563EB"/>`)
 	} else if st.Color != "" {
 		fmt.Fprintf(&p, `<w:color w:val="%s"/>`, st.Color)
 	}
+	if st.Code {
+		p.WriteString(`<w:sz w:val="20"/><w:szCs w:val="20"/>`)
+	}
+	if st.Underline || safeLink {
+		p.WriteString(`<w:u w:val="single"/>`)
+	}
 	if st.Fill != "" {
 		fmt.Fprintf(&p, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, st.Fill)
+	} else if st.Code {
+		p.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/>`)
 	}
 	if p.Len() == 0 {
 		return ""
@@ -334,7 +377,16 @@ func (b *docxBuilder) writeImageBlock(src, caption string) {
 		}
 		return
 	}
-	data, ext, ct, err := b.fetchImg(b.ctx, src)
+	if b.nextImgID > docxMaxImages {
+		b.warnings = append(b.warnings, fmt.Sprintf("超过单篇最大嵌入图片数量上限(%d)，已跳过: %s", docxMaxImages, src))
+		label := caption
+		if label == "" {
+			label = "[图片: " + src + "]"
+		}
+		b.writeParagraph(b.renderRunText(label, docxRunStyle{Italic: true, Color: "6B7280"}), "", "center")
+		return
+	}
+	data, err := b.fetchImg(b.ctx, src)
 	if err != nil || len(data) == 0 {
 		b.warnings = append(b.warnings, fmt.Sprintf("图片未能嵌入（已保留说明文字）: %s", src))
 		label := caption
@@ -344,7 +396,16 @@ func (b *docxBuilder) writeImageBlock(src, caption string) {
 		b.writeParagraph(b.renderRunText(label, docxRunStyle{Italic: true, Color: "6B7280"}), "", "center")
 		return
 	}
-	rid, cx, cy := b.addImage(data, ext, ct)
+	rid, cx, cy, err := b.addImage(data)
+	if err != nil {
+		b.warnings = append(b.warnings, fmt.Sprintf("图片格式不支持或已损坏（已保留说明文字）: %s (%v)", src, err))
+		label := caption
+		if label == "" {
+			label = "[图片: " + src + "]"
+		}
+		b.writeParagraph(b.renderRunText(label, docxRunStyle{Italic: true, Color: "6B7280"}), "", "center")
+		return
+	}
 	imgNum := b.nextImgID - 1
 	drawing := fmt.Sprintf(
 		`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">`+
@@ -519,15 +580,16 @@ func (b *docxBuilder) walkBlocks(n *xhtml.Node) {
 				b.writeParagraph(runs.String(), "Quote", "")
 			}
 		case "fanke-friend-links":
+			txt := strings.TrimSpace(nodeText(c))
+			if txt == "" {
+				continue
+			}
 			title := strings.TrimSpace(getAttr(c, "title"))
 			if title == "" {
 				title = "友情链接"
 			}
 			b.writeParagraph(b.renderRunText(title, docxRunStyle{Bold: true}), "Heading3", "")
-			txt := strings.TrimSpace(nodeText(c))
-			if txt != "" {
-				b.writeParagraph(b.renderRunText(txt, docxRunStyle{Color: "4B5563"}), "", "")
-			}
+			b.writeParagraph(b.renderRunText(txt, docxRunStyle{Color: "4B5563"}), "", "")
 		case "ul":
 			b.renderList(c, false, 0)
 		case "ol":
@@ -537,9 +599,52 @@ func (b *docxBuilder) walkBlocks(n *xhtml.Node) {
 		case "hr":
 			b.writeParagraph(b.renderRunText("────────────────────", docxRunStyle{Color: "D1D5DB"}), "", "center")
 		default:
-			b.walkBlocks(c)
+			if hasBlockChild(c) {
+				b.walkBlocks(c)
+			} else {
+				b.renderMixedParagraph(c, "")
+			}
 		}
 	}
+}
+
+func hasBlockChild(n *xhtml.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != xhtml.ElementNode {
+			continue
+		}
+		switch strings.ToLower(c.Data) {
+		case "p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6",
+			"ul", "ol", "li", "table", "blockquote", "pre", "figure",
+			"fanke-code", "fanke-img", "social-card", "fanke-friend-links", "hr":
+			return true
+		}
+	}
+	return false
+}
+
+// findEmbeddedImage detects <img> / <fanke-img> wrapped inside inline tags like <a><img alt=""></a>.
+func findEmbeddedImage(n *xhtml.Node) (src, caption string, ok bool) {
+	if n == nil || n.Type != xhtml.ElementNode {
+		return "", "", false
+	}
+	tag := strings.ToLower(n.Data)
+	if tag == "img" {
+		return getAttr(n, "src"), getAttr(n, "alt"), true
+	}
+	if tag == "fanke-img" {
+		capTxt := strings.TrimSpace(getAttr(n, "des"))
+		if capTxt == "" {
+			capTxt = strings.TrimSpace(nodeText(n))
+		}
+		return getAttr(n, "src"), capTxt, true
+	}
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if s, capTxt, found := findEmbeddedImage(ch); found {
+			return s, capTxt, true
+		}
+	}
+	return "", "", false
 }
 
 func (b *docxBuilder) renderMixedParagraph(p *xhtml.Node, styleID string) {
@@ -552,16 +657,29 @@ func (b *docxBuilder) renderMixedParagraph(p *xhtml.Node, styleID string) {
 		}
 	}
 	for c := p.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == xhtml.ElementNode && strings.ToLower(c.Data) == "img" {
-			flush()
-			b.writeImageBlock(getAttr(c, "src"), getAttr(c, "alt"))
-			continue
-		}
-		if c.Type == xhtml.TextNode {
-			runs.WriteString(b.renderRunText(c.Data, docxRunStyle{}))
-		} else if c.Type == xhtml.ElementNode {
+		if c.Type == xhtml.ElementNode {
 			tag := strings.ToLower(c.Data)
 			if b.stripTags[tag] || tag == "script" || tag == "style" {
+				continue
+			}
+			if tag == "img" {
+				flush()
+				b.writeImageBlock(getAttr(c, "src"), getAttr(c, "alt"))
+				continue
+			}
+			if tag == "fanke-img" {
+				flush()
+				capTxt := strings.TrimSpace(getAttr(c, "des"))
+				if capTxt == "" {
+					capTxt = strings.TrimSpace(nodeText(c))
+				}
+				b.writeImageBlock(getAttr(c, "src"), capTxt)
+				continue
+			}
+			// Handle linked/wrapped images like <a><img src="..." alt=""></a> cleanly.
+			if imgSrc, imgCap, found := findEmbeddedImage(c); found {
+				flush()
+				b.writeImageBlock(imgSrc, imgCap)
 				continue
 			}
 			if tag == "br" {
@@ -576,6 +694,10 @@ func (b *docxBuilder) renderMixedParagraph(p *xhtml.Node, styleID string) {
 			tmp.FirstChild = &clone
 			tmp.LastChild = &clone
 			runs.WriteString(b.collectInline(tmp, docxRunStyle{}))
+			continue
+		}
+		if c.Type == xhtml.TextNode {
+			runs.WriteString(b.renderRunText(c.Data, docxRunStyle{}))
 		}
 	}
 	flush()
@@ -586,7 +708,7 @@ func (b *docxBuilder) renderQuote(q *xhtml.Node) {
 	for c := q.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == xhtml.ElementNode {
 			switch strings.ToLower(c.Data) {
-			case "p", "ul", "ol", "pre", "blockquote":
+			case "p", "ul", "ol", "pre", "fanke-code", "blockquote", "figure", "fanke-img", "img":
 				hasChildBlock = true
 			}
 		}
@@ -595,20 +717,69 @@ func (b *docxBuilder) renderQuote(q *xhtml.Node) {
 		b.writeParagraph(b.collectInline(q, docxRunStyle{Color: "4B5563"}), "Quote", alignFromNode(q))
 		return
 	}
+	var inlineBuf strings.Builder
+	flushInline := func() {
+		if inlineBuf.Len() > 0 {
+			b.writeParagraph(inlineBuf.String(), "Quote", "")
+			inlineBuf.Reset()
+		}
+	}
 	for c := q.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == xhtml.TextNode {
-			if txt := strings.TrimSpace(c.Data); txt != "" {
-				b.writeParagraph(b.renderRunText(txt, docxRunStyle{Color: "4B5563"}), "Quote", "")
+			if strings.TrimSpace(c.Data) != "" {
+				inlineBuf.WriteString(b.renderRunText(c.Data, docxRunStyle{Color: "4B5563"}))
 			}
 			continue
 		}
-		if c.Type == xhtml.ElementNode && strings.ToLower(c.Data) == "p" {
+		if c.Type != xhtml.ElementNode {
+			continue
+		}
+		tag := strings.ToLower(c.Data)
+		if b.stripTags[tag] || tag == "script" || tag == "style" {
+			continue
+		}
+		switch tag {
+		case "p":
+			flushInline()
 			b.renderMixedParagraph(c, "Quote")
-		} else if c.Type == xhtml.ElementNode {
-			b.walkBlocks(&xhtml.Node{FirstChild: c})
-			break
+		case "ul":
+			flushInline()
+			b.renderList(c, false, 0)
+		case "ol":
+			flushInline()
+			b.renderList(c, true, 0)
+		case "pre":
+			flushInline()
+			b.writeCodeBlock(nodeText(c), "")
+		case "fanke-code":
+			flushInline()
+			b.writeCodeBlock(nodeText(c), strings.TrimSpace(getAttr(c, "lang")))
+		case "blockquote":
+			flushInline()
+			b.renderQuote(c)
+		case "img":
+			flushInline()
+			b.writeImageBlock(getAttr(c, "src"), getAttr(c, "alt"))
+		case "fanke-img":
+			flushInline()
+			capTxt := strings.TrimSpace(getAttr(c, "des"))
+			if capTxt == "" {
+				capTxt = strings.TrimSpace(nodeText(c))
+			}
+			b.writeImageBlock(getAttr(c, "src"), capTxt)
+		case "br":
+			inlineBuf.WriteString("<w:r><w:br/></w:r>")
+		default:
+			tmp := &xhtml.Node{Type: xhtml.ElementNode, Data: "span"}
+			clone := *c
+			clone.PrevSibling = nil
+			clone.NextSibling = nil
+			tmp.FirstChild = &clone
+			tmp.LastChild = &clone
+			inlineBuf.WriteString(b.collectInline(tmp, docxRunStyle{Color: "4B5563"}))
 		}
 	}
+	flushInline()
 }
 
 func (b *docxBuilder) renderList(list *xhtml.Node, ordered bool, depth int) {
@@ -671,30 +842,55 @@ func (b *docxBuilder) renderTable(tbl *xhtml.Node) {
 	if len(rows) == 0 {
 		return
 	}
-	b.body.WriteString(`<w:tbl><w:tblPr><w:tblBorders>` +
+	var parsedRows [][]*xhtml.Node
+	maxCols := 0
+	for _, tr := range rows {
+		var cells []*xhtml.Node
+		for td := tr.FirstChild; td != nil; td = td.NextSibling {
+			if td.Type != xhtml.ElementNode {
+				continue
+			}
+			tag := strings.ToLower(td.Data)
+			if tag == "td" || tag == "th" {
+				cells = append(cells, td)
+			}
+		}
+		if len(cells) == 0 {
+			continue
+		}
+		if len(cells) > maxCols {
+			maxCols = len(cells)
+		}
+		parsedRows = append(parsedRows, cells)
+	}
+	if len(parsedRows) == 0 || maxCols == 0 {
+		return
+	}
+	b.body.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>` +
 		`<w:top w:val="single" w:sz="4" w:space="0" w:color="D1D5DB"/>` +
 		`<w:left w:val="single" w:sz="4" w:space="0" w:color="D1D5DB"/>` +
 		`<w:bottom w:val="single" w:sz="4" w:space="0" w:color="D1D5DB"/>` +
 		`<w:right w:val="single" w:sz="4" w:space="0" w:color="D1D5DB"/>` +
 		`<w:insideH w:val="single" w:sz="4" w:space="0" w:color="D1D5DB"/>` +
 		`<w:insideV w:val="single" w:sz="4" w:space="0" w:color="D1D5DB"/>` +
-		`</w:tblBorders></w:tblPr>`)
-	for _, tr := range rows {
+		`</w:tblBorders></w:tblPr><w:tblGrid>`)
+	for i := 0; i < maxCols; i++ {
+		b.body.WriteString(`<w:gridCol/>`)
+	}
+	b.body.WriteString(`</w:tblGrid>`)
+	for _, cells := range parsedRows {
 		b.body.WriteString("<w:tr>")
-		for td := tr.FirstChild; td != nil; td = td.NextSibling {
-			if td.Type != xhtml.ElementNode {
-				continue
-			}
+		for _, td := range cells {
 			tag := strings.ToLower(td.Data)
-			if tag != "td" && tag != "th" {
-				continue
-			}
 			st := docxRunStyle{Bold: tag == "th"}
 			shd := ""
 			if tag == "th" {
 				shd = `<w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/></w:tcPr>`
 			}
 			fmt.Fprintf(&b.body, `<w:tc>%s<w:p>%s</w:p></w:tc>`, shd, b.collectInline(td, st))
+		}
+		for i := len(cells); i < maxCols; i++ {
+			b.body.WriteString(`<w:tc><w:p/></w:tc>`)
 		}
 		b.body.WriteString("</w:tr>")
 	}
@@ -798,8 +994,8 @@ func (b *docxBuilder) buildZip(title, summary, contentHTML string) ([]byte, erro
 		`<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:spacing w:before="240" w:after="120"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/><w:szCs w:val="30"/></w:rPr></w:style>` +
 		`<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:pPr><w:spacing w:before="200" w:after="100"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>` +
 		`<w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:pPr><w:spacing w:before="160" w:after="80"/></w:pPr><w:rPr><w:b/><w:sz w:val="23"/><w:szCs w:val="23"/></w:rPr></w:style>` +
-		`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="9CA3AF"/></w:pBdr><w:ind w:left="280"/><w:shd w:val="clear" w:color="auto" w:fill="F9FAFB"/></w:pPr></w:style>` +
-		`<w:style w:type="paragraph" w:styleId="CodeBlock"><w:name w:val="CodeBlock"/><w:pPr><w:spacing w:before="120" w:after="120" w:line="260" w:lineRule="auto"/><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/><w:ind w:left="140" w:right="140"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:style>` +
+		`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="9CA3AF"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F9FAFB"/><w:ind w:left="280"/></w:pPr></w:style>` +
+		`<w:style w:type="paragraph" w:styleId="CodeBlock"><w:name w:val="CodeBlock"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/><w:spacing w:before="120" w:after="120" w:line="260" w:lineRule="auto"/><w:ind w:left="140" w:right="140"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:style>` +
 		`</w:styles>`
 	if err := writeFile("word/styles.xml", stylesXML); err != nil {
 		return nil, err
@@ -836,88 +1032,131 @@ func (b *docxBuilder) buildZip(title, summary, contentHTML string) ([]byte, erro
 	return buf.Bytes(), nil
 }
 
-func makeDocxFetcher(a *App) func(context.Context, string) ([]byte, string, string, error) {
-	return func(ctx context.Context, src string) ([]byte, string, string, error) {
+func normDocxHost(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil {
+			s = u.Hostname()
+		}
+	} else if u, err := url.Parse("https://" + s); err == nil && u.Hostname() != "" {
+		s = u.Hostname()
+	}
+	return strings.ToLower(strings.TrimPrefix(s, "www."))
+}
+
+func makeDocxFetcher(a *App) func(context.Context, string) ([]byte, error) {
+	// Reuse a single HTTP client with idle timeout to avoid leaking transport goroutines.
+	client := &http.Client{
+		Timeout: 12 * time.Second,
+		Transport: &http.Transport{
+			DialContext:     netutil.SafeDialContext(""),
+			IdleConnTimeout: 15 * time.Second,
+		},
+	}
+	var siteHost string
+	var mediaDir, realMediaDir, mediaBasePath string
+	if a != nil && a.Cfg != nil {
+		siteHost = normDocxHost(a.Cfg.SiteURL)
+		mediaDir = a.Cfg.MediaLocalDir
+		if mediaDir != "" {
+			if real, err := filepath.EvalSymlinks(mediaDir); err == nil {
+				realMediaDir = filepath.Clean(real)
+			}
+		}
+		if base := strings.TrimRight(strings.TrimSpace(a.Cfg.MediaBaseURL), "/"); base != "" {
+			if bu, err := url.Parse(base); err == nil {
+				mediaBasePath = strings.TrimRight(bu.Path, "/")
+			}
+		}
+	}
+
+	return func(ctx context.Context, src string) ([]byte, error) {
 		src = strings.TrimSpace(src)
-		if strings.HasPrefix(src, "data:image/") {
+		if strings.HasPrefix(strings.ToLower(src), "data:") {
 			comma := strings.IndexByte(src, ',')
 			if comma <= 0 {
-				return nil, "", "", errors.New("invalid data uri")
+				return nil, errors.New("invalid data uri")
 			}
-			meta := src[:comma]
+			meta := strings.ToLower(src[:comma])
+			if !strings.HasPrefix(meta, "data:image/") || !strings.Contains(meta, ";base64") {
+				return nil, errors.New("unsupported data uri")
+			}
 			raw, err := base64.StdEncoding.DecodeString(src[comma+1:])
 			if err != nil {
-				return nil, "", "", err
+				return nil, err
 			}
 			if len(raw) > docxMaxImageBytes {
-				return nil, "", "", errors.New("image too large")
+				return nil, errors.New("image too large")
 			}
-			ct := strings.TrimPrefix(strings.Split(meta, ";")[0], "data:")
-			ext := strings.TrimPrefix(ct, "image/")
-			if ext == "jpeg" {
-				ext = "jpeg"
-			}
-			return raw, ext, ct, nil
+			return raw, nil
 		}
 
-		// Local media file under MediaLocalDir
-		if a != nil && a.Cfg != nil && a.Cfg.MediaLocalDir != "" {
-			baseURL := strings.TrimRight(a.Cfg.MediaBaseURL, "/")
+		u, err := url.Parse(src)
+		if err != nil {
+			return nil, errors.New("invalid image url")
+		}
+
+		// Local media file under MediaLocalDir (also handles same-host SITE_URL URLs, query strings, and Chinese paths).
+		if mediaDir != "" && realMediaDir != "" {
+			urlPath := u.Path
+			isLocalHost := u.Host == "" || (siteHost != "" && normDocxHost(u.Host) == siteHost)
 			var rel string
-			if baseURL != "" && strings.HasPrefix(src, baseURL+"/") {
-				rel = strings.TrimPrefix(src, baseURL+"/")
-			} else if strings.HasPrefix(src, "/uploads/") {
-				rel = strings.TrimPrefix(src, "/uploads/")
+			if isLocalHost {
+				if mediaBasePath != "" && strings.HasPrefix(urlPath, mediaBasePath+"/") {
+					rel = strings.TrimPrefix(urlPath, mediaBasePath+"/")
+				} else if strings.HasPrefix(urlPath, "/uploads/") {
+					rel = strings.TrimPrefix(urlPath, "/uploads/")
+				}
 			}
 			if rel != "" {
+				if unesc, err := url.PathUnescape(rel); err == nil {
+					rel = unesc
+				}
 				clean := filepath.Clean(filepath.FromSlash(rel))
 				if !strings.HasPrefix(clean, "..") && !filepath.IsAbs(clean) {
-					full := filepath.Join(a.Cfg.MediaLocalDir, clean)
-					if data, err := os.ReadFile(full); err == nil && len(data) <= docxMaxImageBytes {
-						ext := strings.TrimPrefix(strings.ToLower(path.Ext(rel)), ".")
-						return data, ext, "", nil
+					full := filepath.Join(mediaDir, clean)
+					if realFull, err := filepath.EvalSymlinks(full); err == nil {
+						realFull = filepath.Clean(realFull)
+						if strings.HasPrefix(realFull, realMediaDir+string(os.PathSeparator)) {
+							if fi, err := os.Stat(realFull); err == nil && !fi.IsDir() && fi.Size() <= docxMaxImageBytes {
+								if data, err := os.ReadFile(realFull); err == nil && len(data) <= docxMaxImageBytes {
+									return data, nil
+								}
+							}
+						}
 					}
 				}
 			}
 		}
 
 		// Safe HTTP fetch for absolute http(s) URLs
-		u, err := url.Parse(src)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, "", "", errors.New("unsupported image source")
+		if u.Scheme != "http" && u.Scheme != "https" {
+			return nil, errors.New("unsupported image source")
 		}
 		if _, err := netutil.ValidateURL(src, "", false); err != nil {
-			return nil, "", "", err
-		}
-		client := &http.Client{
-			Timeout: 12 * time.Second,
-			Transport: &http.Transport{
-				DialContext: netutil.SafeDialContext(""),
-			},
+			return nil, err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
 		if err != nil {
-			return nil, "", "", err
+			return nil, err
 		}
 		req.Header.Set("User-Agent", "FankeCMS-DocxExport/1.0")
 		resp, err := client.Do(req)
 		if err != nil {
-			return nil, "", "", err
+			return nil, err
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, "", "", fmt.Errorf("image HTTP %d", resp.StatusCode)
+			return nil, fmt.Errorf("image HTTP %d", resp.StatusCode)
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, docxMaxImageBytes+1))
 		if err != nil || len(data) > docxMaxImageBytes {
-			return nil, "", "", errors.New("image read failed or too large")
+			return nil, errors.New("image read failed or too large")
 		}
-		ext := strings.TrimPrefix(strings.ToLower(path.Ext(u.Path)), ".")
-		ct := strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0])
-		if !strings.HasPrefix(ct, "image/") {
-			ct = ""
-		}
-		return data, ext, ct, nil
+		return data, nil
 	}
 }
 
@@ -967,7 +1206,9 @@ func hookDocxExportGenerate(ctx context.Context, a *App, _ *repo.Extension, payl
 	if len(stripTags) == 0 {
 		stripTags = defaultWeChatStripTags
 	}
-	builder := newDocxBuilder(ctx, stripTags, makeDocxFetcher(a))
+	exportCtx, cancel := context.WithTimeout(ctx, docxExportTimeout)
+	defer cancel()
+	builder := newDocxBuilder(exportCtx, stripTags, makeDocxFetcher(a))
 	raw, err := builder.buildZip(title, summary, contentHTML)
 	if err != nil {
 		return nil, fmt.Errorf("生成 .docx 失败: %w", err)

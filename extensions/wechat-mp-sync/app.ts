@@ -827,9 +827,15 @@ async function exportCurrentDocx() {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
 
     const warns = Array.isArray(res?.warnings) ? res.warnings : []
-    if (warns.length) {
-      $('panelWarn').classList.remove('hidden')
-      $('panelWarn').innerHTML = warns.map((w: string) => `<div>• [DOCX] ${esc(w)}</div>`).join('')
+    const warnEl = $('panelWarn')
+    if (warnEl) {
+      if (warns.length) {
+        warnEl.classList.remove('hidden')
+        warnEl.innerHTML = warns.map((w: string) => `<div>• [DOCX] ${esc(w)}</div>`).join('')
+      } else {
+        warnEl.classList.add('hidden')
+        warnEl.innerHTML = ''
+      }
     }
     const imgCount = Number(res?.image_count || 0)
     showToast(`已导出 ${filename}（嵌入 ${imgCount} 张图片）`, true)
